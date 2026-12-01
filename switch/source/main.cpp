@@ -777,8 +777,7 @@ int main(int argc,char** argv){
 #if !defined(OUTRUN_SWITCH_STUB)
     outrun::switch_runtime::pack_http_install();   // DOWNLOAD PACK (enhancements/pack_download.hpp)
 #endif
-    std::printf("OutRunSwitch r155 - authored frontend/title ownership\n\n");
-    std::printf("A/+ confirm original frontend; X/Y shortcuts disabled; L+R+Plus exits.\n\n");
+    std::printf("OutRun 2006: Coast 2 Coast (Switch) 0.9\n\n");
 
     // Mount before options can start background pack discovery. Reuse libnx's
     // existing SD mount rather than opening another filesystem session.
@@ -1421,7 +1420,7 @@ int main(int argc,char** argv){
     if(!renderer_started){
         write_failure_log(5u,"renderer",error.c_str());
         outrun::enhancements::texture_packs_shutdown();
-        open_console();console_live=true;std::printf("OutRunSwitch r155 renderer initialization failed.\n\n%s\n\nPress + to exit.\n",error.c_str());write_failure_log(5u,"renderer",error.c_str());consoleUpdate(nullptr);wait_for_plus(pad);
+        open_console();console_live=true;std::printf("OutRunSwitch 0.9 renderer initialization failed.\n\n%s\n\nPress + to exit.\n",error.c_str());write_failure_log(5u,"renderer",error.c_str());consoleUpdate(nullptr);wait_for_plus(pad);
         release_filesystems();
         close_console();
         return 5;
@@ -1681,7 +1680,7 @@ const bool core_passed=loader_bytes_match&&rc==0u&&ev405.function_id==36u&&ev405
         frontend.state2_ui_valid_calls==frontend.state2_ui_open_calls&&
         !diag.render_failed&&result_log!=nullptr;
     outrun::platform::translated_count_dump();   // OR2_TR_COUNT, before the long report
-    result_printf(result_log,"OutRunSwitch r155 - original welcome and frontend stack integration\n\n");
+    result_printf(result_log,"OutRunSwitch 0.9 - original welcome and frontend stack integration\n\n");
     result_printf(result_log,"verdict=%s\n",
         start_probe||menu_partial||passed?"PARTIAL":"FAIL");
     result_printf(result_log,"checks: collision=%u pc_vehicle=%u frontend=%u game_transition=%u course_runtime=%u loader_bytes=%u log=%u\n",

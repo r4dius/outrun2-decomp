@@ -32,8 +32,8 @@ override ROMFS := $(BUILD_DIR)/romfs
 endif
 OUT_SHADERS := shaders
 APP_TITLE   := OutRun 2006: Coast 2 Coast
-APP_AUTHOR  := OutRunSwitch
-APP_VERSION := r155
+APP_AUTHOR  := r4dius
+APP_VERSION := 0.9
 
 ARCH := -march=armv8-a+crc+crypto -mtune=cortex-a57 -mtp=soft -fPIE
 # Optimisation (port performance): -O3 with link-time optimisation; the FP
