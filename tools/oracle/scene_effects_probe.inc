@@ -12,7 +12,6 @@ if(only=="scene_effects_probe"){
     // stack pointer/depth are compared.
     using namespace outrun::platform;
     if(argc<=7||std::string(argv[7])=="-")throw std::runtime_error("scene effects oracle requires pinned d3dx9_29.dll");
-    map_original_arithmetic_bridge(file);
     {   unsigned restored=0;
         const std::size_t text_file=pe_file_offset(file,0x401000u);
         for(std::uint32_t a=0x401000u;a<0x401000u+0x194881u;a+=0x100u){

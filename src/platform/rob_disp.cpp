@@ -253,7 +253,7 @@ struct Draw {
                     const std::int32_t count=std::int16_t(m.u16(r+2));
                     for(std::int32_t j=0;j<count;++j){
                         const std::uint32_t w=m.u16(r+4+std::uint32_t(j)*2u);
-                        if(!(bones>std::int32_t(w&0x7fffu)))continue;       // bridge 103CB43: w & 0x7FFF
+                        if(!(bones>std::int32_t(w&0x7fffu)))continue;       // w & 0x7FFF
                         load(Saved);
                         std::uint32_t idx;
                         if(w&0x8000u){

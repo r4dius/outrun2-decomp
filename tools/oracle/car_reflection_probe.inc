@@ -16,7 +16,7 @@ if(only=="car_reflection_probe"){
     constexpr unsigned base=0x3a800000u,stubs=base,trace=base+0x10000u,times=base+0x20000u,fix=base+0x30000u;
     constexpr unsigned Stride=0x80u,TraceCap=0x100u;
     constexpr unsigned CAR=fix,CAM=fix+0x2000u,SCN=fix+0x3000u;
-    map_at(base,0x40000,PROT_READ|PROT_WRITE|PROT_EXEC);map_original_arithmetic_bridge(file);
+    map_at(base,0x40000,PROT_READ|PROT_WRITE|PROT_EXEC);
     {   unsigned restored=0;                         // remove the dispatcher's start-up .text patches
         const std::size_t text_file=pe_file_offset(file,0x401000u);
         for(std::uint32_t a=0x401000u;a<0x401000u+0x194881u;a+=0x100u){

@@ -1,0 +1,26 @@
+--- a/src/system/perf.hpp
++++ b/src/system/perf.hpp
+@@ -27,19 +27,19 @@
+ // The PS Vita sampling profiler (vita/source/vita_sampler.cpp): each registered thread keeps the
+ // zones and profile scopes it is inside (tags, no clock read); a thread on another core reads
+ // them thousands of times a second. A thread is told apart by its TPIDRURO register (one load).
+-struct PcSampleStack {std::uint32_t owner{};volatile std::uint32_t depth{};volatile std::uint64_t tags[32]{};};
+-inline PcSampleStack& pc_sample_stack(unsigned i){static PcSampleStack s[2];return s[i];}
++struct PcSampleStack {std::uint32_t owner{};std::int32_t kernel_id{-1};volatile std::uint32_t depth{};volatile std::uint64_t tags[128]{};};   // Vita R18n: 128 (instrumented profiling builds)
++inline PcSampleStack& pc_sample_stack(unsigned i){static PcSampleStack s[4];return s[i];}
+ inline bool& pc_sampling(){static bool on=false;return on;}
+ inline PcSampleStack* pc_sample_mine(){
+     if(!pc_sampling())return nullptr;
+     std::uint32_t t;__asm__ volatile("mrc p15, 0, %0, c13, c0, 3":"=r"(t));
+-    for(unsigned i=0;i<2;++i)if(pc_sample_stack(i).owner==t)return &pc_sample_stack(i);
++    for(unsigned i=0;i<4;++i)if(pc_sample_stack(i).owner==t)return &pc_sample_stack(i);
+     return nullptr;
+ }
+ // Tags: a zone pointer (below 2^32) or a frame-profile key (its kind in bits 56..63).
+ inline PcSampleStack* pc_sample_push(std::uint64_t tag){
+     auto* s=pc_sample_mine();if(!s)return nullptr;
+-    const std::uint32_t d=s->depth;if(d<32u)s->tags[d]=tag;s->depth=d+1u;return s;
++    const std::uint32_t d=s->depth;if(d<128u)s->tags[d]=tag;s->depth=d+1u;return s;
+ }
+ inline void pc_sample_pop(PcSampleStack* s){if(s)s->depth=s->depth-1u;}
+ struct PcPerfScope {

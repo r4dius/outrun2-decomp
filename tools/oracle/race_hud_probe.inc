@@ -10,7 +10,7 @@ if(only=="race_hud_sprani_probe"||only=="race_hud_gad_pub_probe"||only=="race_hu
     if(argc<=7||std::string(argv[7])=="-")throw std::runtime_error("race HUD sprite probe requires the pinned d3dx9_29.dll path");
     // Restore the original call sites the harness redirects for other oracles by default.
     set_r046_road_patches(false);set_r046_common_parent_patches(false);set_r048_parent_patches(false);
-    map_original_arithmetic_bridge(file);map_original_read_page(file,0x01039000u);init_matrix_oracle_globals();wire_d3dx_imports(map_d3dx29(argv[7]));
+    init_matrix_oracle_globals();wire_d3dx_imports(map_d3dx29(argv[7]));
     // 4656B0 also uses D3DXMatrixScaling: its generic body follows the export's dispatch jump.
     if(mprotect(reinterpret_cast<void*>(0x596000u),4096,PROT_READ|PROT_WRITE))throw std::runtime_error("IAT");
     *reinterpret_cast<std::uint32_t*>(0x5962b4u)=D3DX_BASE+(0x441288u-0x400000u);mprotect(reinterpret_cast<void*>(0x596000u),4096,PROT_READ);
@@ -205,7 +205,7 @@ if(only=="race_hud_snippet_probe"){
     // global the snippet loads (EAX = [X] -> X).
     const char* list=std::getenv("OR2_SNIPPETS");if(!list)throw std::runtime_error("set OR2_SNIPPETS");
     constexpr unsigned base=0x3a800000,buf=base+0x100,stub=base+0x200;
-    map_at(base,0x10000,PROT_READ|PROT_WRITE|PROT_EXEC);map_original_arithmetic_bridge(file);
+    map_at(base,0x10000,PROT_READ|PROT_WRITE|PROT_EXEC);
     for(std::uint32_t page=0x62f000u;page<0x98d000u;page+=0x1000u)mprotect(reinterpret_cast<void*>(page),4096,PROT_READ|PROT_WRITE);
     {   std::vector<std::uint8_t> c;auto imm=[&](std::uint32_t v){for(unsigned i=0;i<4;++i)c.push_back(std::uint8_t(v>>(i*8)));};
         c.push_back(0xa3);imm(buf);

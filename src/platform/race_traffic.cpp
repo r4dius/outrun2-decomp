@@ -1,4 +1,9 @@
 #include "platform/race_traffic.hpp"
+#include "system/dev_hooks.hpp"
+#include "enhancements/frame_rate.hpp"
+#include "enhancements/object_motion.hpp"
+#include "enhancements/hud_widescreen.hpp"
+#include "enhancements/tweaks.hpp"
 #include "platform/pc_screen.hpp"
 #include "driving/pc_matrix_stack.hpp"
 #include "driving/pc_d3dx.hpp"
@@ -12,6 +17,7 @@
 #include <cstring>
 #include <cstdio>
 #include <cstdlib>
+#include "platform/gameplay_diagnostics.hpp"   // OR2_HIT_CARS_REFERENCE (diag reference)
 #include <functional>
 #include <stdexcept>
 namespace outrun::platform {
@@ -290,7 +296,7 @@ struct T {
     // ---- 477C90: mission order of the racers (80FB30 pairs) -------------------------
     void order_477c90(){
         if(flag_44ff10())return;
-        if(!racers())return;                               // bridge 477C9D: EAX = [80FB00]
+        if(!racers())return;                               // 477C9D: EAX = [80FB00]
         if(!u32(0x80fb30u))return;
         if(!call(0x495b20u,{}))return;
         const std::uint32_t pl=player();
@@ -465,7 +471,9 @@ struct T {
             const std::uint32_t va=u32(a+0x14),vb=u32(b+0x14);
             if(va>vb)return -1;
             return va!=vb?1:0;}
-        default:throw std::logic_error("race traffic: qsort comparator not ported");
+        // Any other comparator: called as the CRT qsort calls it (cdecl, the two element
+        // pointers), through the service (its port or translation).
+        default:return std::int32_t(call(fn,{a,b}));
         }
     }
     void qsort_580cb0(std::uint32_t base,std::uint32_t num,std::uint32_t width,std::uint32_t fn){
@@ -521,10 +529,15 @@ struct T {
     std::uint32_t sp{TrafficStackBase+TrafficStackSize};
     struct Frame {
         T& t;std::uint32_t saved,base;
-        Frame(T& tt,std::uint32_t n):t(tt),saved(tt.sp){
+        // zero = false: the frame keeps what the previous call at the same depth left (a local the
+        // original reads before writing it).
+        Frame(T& tt,std::uint32_t n,bool zero=true):t(tt),saved(tt.sp){
             t.sp=(t.sp-n)&~0xfu;base=t.sp;
             if(base<TrafficStackBase)throw std::logic_error("race traffic: scratch stack overflow");
-            for(std::uint32_t k=0;k<n;k+=4)t.m.put32(base+k,0);
+            // Port: the scratch stack is one writable region, cleared in one pass (the former per-dword
+            // mapped writes: OR2_TRAFFIC_FRAME_REFERENCE=1, diag).
+            static const bool reference=gameplay_diag::Built&&std::getenv("OR2_TRAFFIC_FRAME_REFERENCE")!=nullptr;
+            if(zero&&n){if(reference)for(std::uint32_t k=0;k<n;k+=4)t.m.put32(base+k,0);else{const std::uint32_t bytes=(n+3u)&~3u;std::memset(t.m.at(base,bytes,true),0,bytes);}}
         }
         ~Frame(){t.sp=saved;}
         std::uint32_t operator()(std::uint32_t off)const{return base+off;}
@@ -591,7 +604,7 @@ struct T {
     // angle word * (2pi/65536) as the PC computes it: fild + fmul [628254], fstp m32.
     float word_radians(std::int32_t w){return driving::x87_float(X87(w)*X87(K(0x628254u)));}
     // ---- road places (OnRoadPlace: +0 kind, +4 branch, +8 cs word, +A lane, +C stage) -----
-    // 46C500: network race (55A930 on 7F9460 and [7F94C8] == 1).
+    // 46C500: a C2C request race with a forced stage (55A930 on 7F9460 and [7F94C8] == 1).
     std::uint32_t net_46c500(){
         if(!call(0x55a930u,{},0,0x7f9460u))return 0;
         return u32(0x7f94c8u)==1u?1u:0u;
@@ -609,7 +622,7 @@ struct T {
     }
     // 46F990(a, b): othcarCalcCsLenDiff.
     std::int32_t diff_46f990(std::uint32_t a,std::uint32_t b){
-        const std::uint32_t gate=u32(0x80fb14u);                       // bridge 46F990: EAX = [80FB14]
+        const std::uint32_t gate=u32(0x80fb14u);                       // 46F990: EAX = [80FB14]
         if((gate&&i16(0x804388u)>0)||net_46c500())return diff_46f920(a,b);
         const std::int32_t sa=std::int32_t(call(0x44c940u,{u32(a+0xc)}));
         const std::int32_t sb=std::int32_t(call(0x44c940u,{u32(b+0xc)}));
@@ -631,7 +644,7 @@ struct T {
     }
     // 46FE70(place, delta): advance along the course, across the course kinds.
     std::uint32_t advance_46fe70(std::uint32_t pl,std::int32_t delta){
-        std::uint32_t ebp=1;                                           // bridge 46FE79: EBP = 1
+        std::uint32_t ebp=1;                                           // 46FE79: EBP = 1
         const std::uint32_t end=std::uint32_t(end_43d470(u32(pl)));
         const std::uint16_t cs=std::uint16_t(u16(pl+8)+std::uint16_t(delta));
         p16(pl+8,cs);
@@ -685,7 +698,7 @@ struct T {
         if(!sample_470120(u32(pl),row,i8(pl+0xa),i16(pl+8),L24))return 0;
         for(std::uint32_t k=0;k<0x10;k+=4)p32(L14+k,u32(pl+k));
         (void)advance_46fe70(L14,1);
-        const std::int32_t index=i16(L14+8);                           // bridge 470295: movsx word [esp+0x24]
+        const std::int32_t index=i16(L14+8);                           // 470295: movsx word [esp+0x24]
         const std::uint32_t kind2=u32(L14);
         if(!sample_470120(kind2,row,i8(L14+0xa),index,L38))return 0;
         push_load(call(0x44bed0u,{u32(pl)}));
@@ -709,7 +722,7 @@ struct T {
     }
     // 470930(esi = car): which side of the course the car is on (+4 bits 24/25, +60, lane).
     void side_470930(std::uint32_t car){
-        std::uint32_t e=(u32(car+4)&0xfeffffffu)|0x2000000u;          // bridge 470933: and eax,0xFEFFFFFF
+        std::uint32_t e=(u32(car+4)&0xfeffffffu)|0x2000000u;          // 470933: and eax,0xFEFFFFFF
         p32(car+4,e);
         if(!u32(car+0x5c))return;
         if(i16(car+0x64)<=7&&!(e&0x20000u)&&i8(car+0x280)>=0)return;
@@ -761,7 +774,7 @@ struct T {
         pf(o,gt(f32(mt+0x24),0.0f)?K(0x62825cu):K(0x628260u));
         pf(o+4,atan2f_(ssub(0.0f,f32(mt+8)),f32(mt)));
     }
-    // 4866C0(model): the 0x44-byte model record (bridge 4866C7: + 0x650500).
+    // 4866C0(model): the 0x44-byte model record (4866C7: + 0x650500).
     static std::uint32_t model_4866c0(std::int32_t model){return std::uint32_t(model*0x44)+0x650500u;}
     // ---- lights (46C6E0 / 46C5B0) ---------------------------------------------------
     // 46C5B0(t, mode, flag, *count, *a, *b, *fa, *c, *fb): the time-of-day light
@@ -794,7 +807,7 @@ struct T {
     // 46C6E0(esi = car): lights state into +C bits 9/10/12-13/16, +BD4, +BD8.
     void lights_46c6e0(std::uint32_t car){
         Frame f(*this,0x18);
-        lights_46c5b0(f32(car+0xbd0),u8(car+0xc36),f(0x08),f(0x04),f(0x10),f(0x00),f(0x0c),f(0x14));   // bridge 46C6FF: movzx ecx,[esi+C36]
+        lights_46c5b0(f32(car+0xbd0),u8(car+0xc36),f(0x08),f(0x04),f(0x10),f(0x00),f(0x0c),f(0x14));   // 46C6FF: movzx ecx,[esi+C36]
         std::uint32_t e=((u32(f(0x04))&1u)<<4)|(u32(f(0x08))&3u);
         e=(e<<2)|(u32(f(0x0c))&1u);
         e=(e<<1)|(u32(f(0x10))&1u);
@@ -910,7 +923,7 @@ struct T {
     // 478640(edx = player, esi = place, edi = appear record; arg row): choose the lane of a
     // new car at `place`; 1 when the lane exists.
     std::uint32_t lane_478640(std::uint32_t player_,std::uint32_t pl,std::uint32_t rec,std::int32_t row){
-        p32(0x803748u,pl);                                             // bridge 478641: [803748] = esi
+        p32(0x803748u,pl);                                             // 478641: [803748] = esi
         const std::uint8_t blocked=0xff;
         if(u32(pl)!=0u){
             std::uint8_t cl=u8(0x800d38u);p8(pl+0xa,cl);++cl;
@@ -1048,7 +1061,7 @@ struct T {
         take(tab,a);take(tab+4,b);take(tab+8,c2);
     }
     void wobble_476ca0(std::uint32_t r){
-        if(u32(r+0x6c)||u32(r+0x3c)>u32(0x803710u)){p8(r+0x71,u8(r+0x71)&0xfeu);return;}   // bridge 476CB1: cmp eax,[803710]
+        if(u32(r+0x6c)||u32(r+0x3c)>u32(0x803710u)){p8(r+0x71,u8(r+0x71)&0xfeu);return;}   // 476CB1: cmp eax,[803710]
         float a=K(0x628194u),b=1.0f,c2=K(0x5b4434u);
         const std::uint32_t cfg=u32(0x80fb0cu);
         if(cfg&&u32(cfg+0x44))params3(u32(cfg+0x44),a,b,c2);
@@ -1160,7 +1173,7 @@ struct T {
     // F(x) = the PC frame [esp+x] after the prologue.
     void appear_47bc90(std::uint32_t r,std::uint32_t pl,float rate,float speed){
         Frame F(*this,0x70);
-        const std::uint32_t game=u32(0x78026cu);                        // bridge 47BC90: EAX = [78026C]
+        const std::uint32_t game=u32(0x78026cu);                        // 47BC90: EAX = [78026C]
         if(game==0x10u&&std::int16_t(call(0x49b2d0u,{}))<0x3c){
             const float v=sadd(smul(smul(f32(r+0x44),rate),speed),f32(r+0x40));
             pf(F(0x24),v);pf(r+0x40,v);p32(r+0x3c,ftol(X87(v))&0xffffu);
@@ -1708,7 +1721,7 @@ struct T {
         return 0;
     }
     // 46D180(car, angles): how square the car's yaw (+160 word) is to the pair's yaw (angles +4).
-    // Its first instructions are a protected bridge, measured: ECX = (short)[car+160].
+    // 46D184: ECX = (short)[car+160].
     std::uint8_t heading_46d180(std::uint32_t car,std::uint32_t ang){
         const float d=driving::x87_float(X87(std::int32_t(i16(car+0x160)))*X87(K(0x628254u))-x(ang+4));
         const float a=driving::x87_float(driving::x87_abs(X87(wrap_449470(d))));
@@ -2517,7 +2530,7 @@ struct T {
         impact_se_4f65d0(B,A,3);
         (void)call(0x43d470u,{u32(A+0x5c)});   // the rest only feeds 49A650 (an empty function)
     }
-    // 4F76E0(eax = A, B): the contact reaction of a traffic car A against B (bridge 4F76EC:
+    // 4F76E0(eax = A, B): the contact reaction of a traffic car A against B (4F76EC:
     // EAX = [A+2F0], measured).
     void react_4f76e0(std::uint32_t A,std::uint32_t B){
         Frame H(*this,0x40);
@@ -2794,9 +2807,11 @@ struct T {
         project_449e70(f32(cam+0xb4),in,out);
         if(gt(f32(cam+0xbc),ssub(f32(in+0xc),f32(out+8))))return 0;
         if(gt(ssub(ssub(0.0f,f32(out+8)),f32(in+0xc)),f32(cam+0xc0)))return 0;
-        // x bounds 5DA2D4 / 6281C8 (-320 / 320): the port's widescreen view widens them.
-        const float half=g_pc_view_half_width==320.0f?K(0x6281c8u):g_pc_view_half_width;
-        const float low=g_pc_view_half_width==320.0f?K(0x5da2d4u):-g_pc_view_half_width;
+        // x bounds 5DA2D4 / 6281C8 (-320 / 320): the port's widescreen view widens them
+        // (screen_edge_cull_fix, enhancements/tweaks.hpp).
+        const float wide=enhancements::tweak_cull_half_width();
+        const float half=wide==320.0f?K(0x6281c8u):wide;
+        const float low=wide==320.0f?K(0x5da2d4u):-wide;
         if(gt(low,sadd(f32(out+0xc),f32(out))))return 0;
         if(gt(ssub(f32(out),f32(out+0xc)),half))return 0;
         if(gt(K(0x5c6fc8u),sadd(f32(out+4),f32(out+0xc))))return 0;
@@ -2920,9 +2935,52 @@ struct T {
             }
         }
     }
+    // 4AA370(object): a C2C request object's hit test against the cars. The object kind +64 picks
+    // the cars tested (byte table 4AA544 for +64 - 570021 in 0..18: 0 the player only, else the
+    // 24 cars 799D18..; another kind: 24). For each running car (79FB50 & 3 = 2): the object
+    // point +40 taken into the car's frame (identity, translate by the car +D28, times the car
+    // matrix +70, inverted; 40EFA0 +40 - +D28 into an unused local first); it hits when its z is
+    // within +90 + (+340 - +34C) * 0.5 and its x within +90 + (+338 - +344) * 0.5 (SSE, ordered
+    // compares). A hit in mode 16 on an active (+4 & 3 = 1) car plays +78 (424940); +80 = car
+    // index + 8. The matrix is pushed (409EF0) and popped (40A010) around. EAX: 1 on a hit.
+    std::uint32_t hit_4aa370(std::uint32_t o){
+        static constexpr std::uint8_t Kinds[25]{0,0,0,0,1,1,1,1,1,0,0,0,1,1,1,1,0,1,1,1,1,1,1,1,0};
+        const std::uint32_t t=u32(o+0x64)-0x570021u;
+        const std::uint32_t count=(t<=0x18u&&Kinds[t]==0)?1u:0x18u;
+        Frame P(*this,0x90);
+        push_409ef0();
+        std::uint32_t hit=0;
+        const float half=K(0x628064u);
+        for(std::uint32_t i=0,rec=0x799d18u;i<count;++i,rec+=0x3cu){
+            if((u8(0x79fb50u+i)&3u)!=2u)continue;
+            const std::uint32_t car=u32(rec);
+            for(std::uint32_t q=0;q<12;q+=4)p32(P(0x2c)+q,u32(car+0xd28+q));
+            const float a=(f32(car+0x338)-f32(car+0x344))*half;
+            const float b=(f32(car+0x340)-f32(car+0x34c))*half;
+            sub_40efa0(P(0x44),o+0x40,P(0x2c));
+            identity_40a020();
+            translate_40a2d0(P(0x2c));
+            multiply_40a220(car+0x70);
+            get_40a0d0(P(0x50));
+            invert_40a240();
+            point_40a7d0(P(0x38),o+0x40);
+            const float z=f32(o+0x90)+b,rz=f32(P(0x40));
+            if(0.0f-z>rz||rz>z)continue;
+            const float x=f32(o+0x90)+a,rx=f32(P(0x38));
+            if(rx>x||0.0f-x>rx)continue;
+            if(u32(0x78026cu)==0x10u&&(u32(car+4)&3u)==1u&&u32(o+0x78))call(0x424940u,{u32(o+0x78)});
+            hit=1;p32(o+0x80,i+8u);
+        }
+        pop();
+        return hit;
+    }
     // 479580: the shortest road width ahead of the player (803714).
+    // The course record B+1C is never initialised: 43E6C0 measures +54 = |+3C - +48| from what the
+    // previous call from the same depth left there. In 47EC00 that is 479500, whose frame sits
+    // 0x10 above this one (EXE: [esp+X] here = 479500's [esp+X-0x10]), so +3C..+53 are its
+    // sorted car list slots 14..19 (event ids as floats: a denormal width). The frame is kept.
     void gap_479580(){
-        Frame B(*this,0x80);
+        Frame B(*this,0x80,false);
         const std::uint32_t pl=player();
         for(std::uint32_t k=0;k<0x10;k+=4)p32(B(0xc)+k,u32(pl+0x5c+k));
         pf(0x803714u,K(0x59943cu));
@@ -3636,7 +3694,7 @@ struct T {
         p16(r+0x28,0x208);p16(r+0x2a,0x46);p16(r+0x2c,0x4b);p16(r+0x2e,0x50);p16(r+0x30,0x55);p16(r+0x32,0x5a);
         p16(r+0x38,0x4b);p16(r+0x3a,0x50);p16(r+0x3c,0x55);p16(r+0x3e,0x5a);p16(r+0x42,0x62);p16(r+0x44,0x62);
     }
-    // 4F0030(place, record): the 0x46-byte speed record of the place in 84C6F8 (bridge 4F0030:
+    // 4F0030(place, record): the 0x46-byte speed record of the place in 84C6F8 (4F0030:
     // eax = [84CC18], measured: a forced record is returned as is).
     std::uint32_t speed_rec_4f0030(std::uint32_t pl,std::uint32_t rec){
         if(const std::uint32_t forced=u32(0x84cc18u))return forced;
@@ -5140,7 +5198,7 @@ struct T {
         return 1;
     }
     // 4743B0(esi = car; other, lane, range, keep, speed, weave): move +C30 toward/away from the other car's lane.
-    // Bridge 4743B7: cl = byte [other+C32].
+    // 4743B7: cl = byte [other+C32].
     std::uint32_t tactic_4743b0(std::uint32_t w,std::uint32_t other,std::int8_t lane,std::int8_t range,std::uint32_t keep,std::uint32_t speed,std::uint32_t weave){
         std::int8_t cl=i8(other+0xc32);
         const std::int8_t al=i8(w+0xc32);
@@ -6002,6 +6060,8 @@ void traffic_appear_47c8a0(PcRaceContext& c){T t(c);t.appear_47c8a0();}
 void traffic_tables_4ef890(PcRaceContext& c){T t(c);t.tables_4ef890();}
 void traffic_control_47ec00(PcRaceContext& c){T t(c);t.control_47ec00();}
 void traffic_car_init_4ad280(PcRaceContext& c,std::uint32_t car){T t(c);t.car_init_4ad280(car);}
+// 580CB0 (CRT qsort): one comparator call.
+std::int32_t traffic_compare(PcRaceContext& c,std::uint32_t compare,std::uint32_t a,std::uint32_t b){T t(c);return t.compare(compare,a,b);}
 void traffic_car_init(PcRaceContext& c,std::uint32_t callback,std::uint32_t car){
     T t(c);
     if(callback==0x4ad280u)t.car_init_4ad280(car);
@@ -6010,7 +6070,9 @@ void traffic_car_init(PcRaceContext& c,std::uint32_t callback,std::uint32_t car)
     else throw std::logic_error("race traffic: car init callback outside 4AD280 / 4704A0 / 4AD310");
 }
 std::uint32_t traffic_appear_rec_4efb90(PcRaceContext& c,std::uint32_t place){T t(c);return t.appear_rec_4efb90(place);}
+std::uint32_t traffic_boxes_4f9000(PcRaceContext& c,std::uint32_t out,std::uint32_t a,std::uint32_t b,std::uint32_t ia,std::uint32_t ib){T t(c);return t.boxes_4f9000(out,a,b,ia,ib);}
 std::uint32_t traffic_speed_rec_4f0030(PcRaceContext& c,std::uint32_t place,std::uint32_t rec){T t(c);return t.speed_rec_4f0030(place,rec);}
+std::uint32_t traffic_hit_4aa370(PcRaceContext& c,std::uint32_t object){T t(c);return t.hit_4aa370(object);}
 std::uint32_t traffic_progress_4a6cf0(PcRaceContext& c,std::uint32_t car){T t(c);return bits(driving::x87_float(t.progress_4a6cf0(car)));}
 void traffic_car_control_47e780(PcRaceContext& c,std::uint32_t car){T t(c);t.control_47e780(car);}
 bool traffic_network_call(PcRaceContext& c,std::uint32_t pc,std::uint32_t ecx,const std::uint32_t* a,std::size_t n,std::uint32_t& eax){
@@ -6031,6 +6093,13 @@ bool traffic_network_call(PcRaceContext& c,std::uint32_t pc,std::uint32_t ecx,co
     case 0x4f9ea0u:t.collide_4f9ea0();eax=0;return true;
     default:return false;
     }
+}
+std::uint32_t traffic_place_pose_470240(PcRaceContext& c,std::uint32_t place,std::int32_t row,std::uint32_t pos,std::uint32_t angles,std::uint32_t side){
+    T t(c);return t.place_pose_470240(place,row,pos,angles,side);
+}
+void traffic_set_work_46e830(PcRaceContext& c,std::uint32_t w,std::uint32_t id,std::int8_t model,std::uint8_t colour,std::uint32_t pos,
+                             std::uint32_t angles,float speed,std::uint32_t place,std::uint32_t row,std::uint32_t cs,std::uint32_t a14){
+    T t(c);t.set_work_46e830(w,id,model,colour,pos,angles,speed,place,row,cs,a14);
 }
 std::uint32_t traffic_control_part(PcRaceContext& c,std::uint32_t pc,std::uint32_t a0,std::uint32_t a1,std::uint32_t a2){
     T t(c);
@@ -6109,7 +6178,17 @@ std::uint32_t traffic_control_part(PcRaceContext& c,std::uint32_t pc,std::uint32
     default:throw std::logic_error("race traffic: unknown control part");
     }
 }
-bool traffic_object_callback(PcRaceContext& c,std::uint32_t callback,std::uint32_t work){T t(c);return t.object_callback(callback,work);}
+bool traffic_object_callback(PcRaceContext& c,std::uint32_t callback,std::uint32_t work){
+    T t(c);
+    const bool rigid=callback==0x4acd50u||callback==0x4acbc0u||callback==0x4acde0u;
+    if(!c.object_motion||!rigid)return t.object_callback(callback,work);
+    if(!enhancements::display_frames()){c.object_motion->forget(work);return t.object_callback(callback,work);}
+    std::array<std::uint32_t,16> previous{};
+    std::memcpy(previous.data(),c.m.bytes(work,64).data(),64);
+    const bool handled=t.object_callback(callback,work);
+    if(handled)c.object_motion->record(work,c.m.u32(work+0x64),previous,c.m.bytes(work,64).data());
+    return handled;
+}
 std::uint32_t traffic_object_debug(PcRaceContext& c,std::uint32_t pc,std::uint32_t a0,std::uint32_t a1,std::uint32_t a2,std::uint32_t a3,std::uint32_t a4){T t(c);return t.object_debug(pc,a0,a1,a2,a3,a4);}
 void traffic_qsort_580cb0(PcRaceContext& c,std::uint32_t base,std::uint32_t num,std::uint32_t width,std::uint32_t compare){T t(c);t.qsort_580cb0(base,num,width,compare);}
 }

@@ -41,8 +41,8 @@ void rob_chr_load_488b80(PcRaceMemory&,const PcRaceService&);
 // +10) made absolute; resource << 16 into the handles of both lists.
 void rob_chr_relocate_487e10(PcRaceMemory&,std::uint32_t data,std::uint32_t resource);
 // 5148D0 set_hand_gu(work) -> 513A30 / 5148F0 set_hand_pa(work) -> 513BA0:
-// hand objects +58/+5C of the display work by kind (5148D0 reaches 513A30
-// through the bridge 1039BE8).
+// hand objects +58/+5C of the display work by kind (5148D0 calls 513A30 on
+// 8577D8 + kind * 0x60).
 void rob_disp_hand_gu_5148d0(PcRaceContext&,std::uint32_t work);
 void rob_disp_hand_pa_5148f0(PcRaceContext&,std::uint32_t work);
 // 5147D0 rob_disp_ctrl(work): display work +08 counts down to 0.

@@ -11,7 +11,7 @@
 // The light table is the 0x960-byte 899B98..89A4F8 block, the fog records
 // the 0x54-byte 7D3A10 block.
 #include "driving/pc_environment_blend.hpp"
-#include "platform/pc_d3d9.hpp"
+#include "platform/pc_scene_services.hpp"
 #include <array>
 #include <functional>
 namespace outrun::platform {
@@ -24,21 +24,18 @@ struct PcSceneEnvironment {
     std::uint32_t phase_7d28c8{};
 };
 // 449FC0. matrices: the 89B564 stack used by 44A430.
-void scene_environment_init_449fc0(PcSceneEnvironment&,PcD3D9Device&,driving::PcMatrixStack&);
-// 407940 alone (light table defaults), 4518E0 and 4518C0 alone, 408310 alone.
-void scene_environment_lights_407940(PcSceneEnvironment&,PcD3D9Device&,driving::PcMatrixStack&);
+void scene_environment_init_449fc0(PcSceneEnvironment&,PcSceneServices&,driving::PcMatrixStack&);
+// 407940 alone (light table defaults), 4518E0 alone, 408310 on the 0x960-byte light table.
+void scene_environment_lights_407940(PcSceneEnvironment&,PcSceneServices&,driving::PcMatrixStack&);
 void scene_environment_fog_defaults_4518e0(PcSceneEnvironment&);
-void scene_environment_fog_off_4518c0(PcSceneEnvironment&);
-void scene_environment_positions_408310(PcSceneEnvironment&);
-// 44A890. update runs the 44A8DF sequence (course_environment_update_44a8df
-// over the owner's resolved lists); bridge_49eed0 and timer_49b2d0 are the
-// protected queries of the table-0 and table-2 gates.
-struct PcSceneEnvironmentControl {
-    std::uint32_t mode_78026c{};
-    std::uint32_t race_mode_780258{};
-    std::function<std::uint32_t()> bridge_49eed0;
-    std::function<std::uint16_t()> timer_49b2d0;
-    std::function<void()> update_44a8df;
-};
-void scene_environment_control_44a890(PcSceneEnvironment&,const PcSceneEnvironmentControl&);
+void scene_environment_positions_408310(driving::Bytes lights_899b98);
+// 44A890 over PC memory (the game's call: PcSceneRenderer::environment_frame_44a890 maps the
+// renderer's and START's state at these addresses; lockstep and game_selftest run it too): the root mode
+// 78026C, race mode 780258, the fog / sun / light list pointers 7D3A00 / 7D26A8 / 7D26B4, the car
+// [799D18], the camera [79F574], flags 7D28B0, phase 7D28C8, time 7D2934, duration 7D28D8, saved
+// blends 7D26D0 / 7D28E0, lights 899B98, fog 7D3A10, nearest 7D2D58, matrix 7D2DA0, the primary
+// collision course roots 780100.. (type 0), the AREA flags 79FCCE and its record chain 7D3188 are
+// read at their PC addresses; 49EED0 and 49B2D0 go to ctx.service. Returns the EAX the EXE leaves (408310 keeps the caller's: 0, 49B2D0's answer or 44A000's).
+struct PcRaceContext;
+std::uint32_t course_environment_frame_44a890(PcRaceContext&);
 }

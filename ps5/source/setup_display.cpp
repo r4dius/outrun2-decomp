@@ -1,18 +1,14 @@
 #include "setup_display.hpp"
-#ifdef OR2_PS5_OPENGL
-#include "gl_display.hpp"
-#elif defined(OR2_PS5_VULKAN)
-#include "vk_display.hpp"
+#if defined(OR2_PS5_VULKAN)
+#include "render/vulkan/vk_display.hpp"
 #else
 #include "sdl_backend.hpp"
 #endif
 #include <string>
 namespace outrun::ps5_runtime {
 struct SetupDisplay::Impl {
-#ifdef OR2_PS5_OPENGL
-    GlDisplay display;
-#elif defined(OR2_PS5_VULKAN)
-    VulkanDisplay display;
+#if defined(OR2_PS5_VULKAN)
+    render::VulkanDisplay display;
 #else
     SdlDisplay display;
 #endif

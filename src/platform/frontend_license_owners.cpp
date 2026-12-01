@@ -1,5 +1,7 @@
 #include "frontend_license_owners.hpp"
 #include "native_runtime.hpp"
+#include "pc_network.hpp"
+#include <cstring>
 namespace outrun::platform {
 using driving::Bytes;
 namespace {unsigned index(unsigned key){return key==21?0:key==24?1:2;}}
@@ -14,6 +16,11 @@ bool FrontendLicenseOwners::save_active(){
     const auto saved=frontend_profiles_save_416420(runtime_.event_function36.frontend_profiles,save_directory_,saves_enabled_);
     ++save_calls_;persistence_error_=saved.error;return true;
 }
+unsigned FrontendLicenseOwners::save_common(){
+    if(save_directory_.empty())return 1u;
+    const auto saved=frontend_profiles_save_common_4164d0(runtime_.event_function36.frontend_profiles,save_directory_);
+    ++save_calls_;persistence_error_=saved.error;return saved.pc_result;
+}
 void FrontendLicenseOwners::platform(void* user,bool(*call)(void*,unsigned,const unsigned*,std::size_t,unsigned&)){
     platform_user_=user;platform_call_=call;
     ui_.effect_user=this;ui_.effect_4249f0=[](void* p,unsigned id){
@@ -25,7 +32,22 @@ void FrontendLicenseOwners::reset(){
     widgets_[1].reset();widgets_[0].reset();keyboard_focus_=false;fault_={};editing_existing_=0;chooser_state_={};
     ui_.missing_pc=0;
 }
-void FrontendLicenseOwners::begin_frame(){for(auto& w:widgets_)if(w)w->begin_frame();}
+void FrontendLicenseOwners::refresh_special(){
+    special_bindings_.clear();special_={};
+    if(!native_network_mapped())return;                            // offline: no session, [7D68AC] = 0
+    special_.selected=std::int32_t(native_network_u32(0x659940u));
+    special_.manager=native_network_u32(0x7d68acu);
+    if(special_.manager&&special_.selected>=0){
+        const std::uint32_t table=0x18u+std::uint32_t(special_.selected)*4u+4u;   // manager +18 pointer table
+        if(auto* m=native_network_view(special_.manager,table)){
+            special_bindings_.push_back({special_.manager,m,table});
+            std::uint32_t record;std::memcpy(&record,m+table-4u,4);
+            if(record)if(auto* r=native_network_view(record,0x94u))special_bindings_.push_back({record,r,0x94u});
+        }
+    }
+    special_.handles={special_bindings_.data(),special_bindings_.size()};
+}
+void FrontendLicenseOwners::begin_frame(){refresh_special();for(auto& w:widgets_)if(w)w->begin_frame();}
 void* FrontendLicenseOwners::storage(unsigned key){return key==21?chooser_.data():key==24?editor_.data():nullptr;}
 std::size_t FrontendLicenseOwners::size(unsigned key)const{return key==21?chooser_.size():key==24?editor_.size():0;}
 unsigned FrontendLicenseOwners::missing(unsigned key)const{return index(key)<2?fault_[index(key)]:0x443eb0;}
@@ -39,6 +61,7 @@ bool FrontendLicenseOwners::construct(unsigned key){
     w->profiles(state.frontend_profiles,&runtime_,[](void* p,const PcLicense& l,double& result){
         return native_runtime_license_completion(*static_cast<NativeRuntimeContext*>(p),l,result);
     });
+    refresh_special();w->special_profile_source(special_);
     w->chooser_state(chooser_state_);w->input(state.frontend_input,state.title_base_global_6591e4);
     w->external(this,[](void* p,LicenseEditorServices& s,unsigned pc,std::size_t off,const unsigned* a,std::size_t n,unsigned& r){
         return static_cast<FrontendLicenseOwners*>(p)->external(s,pc,off,a,n,r);

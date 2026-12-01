@@ -21,7 +21,7 @@ if(only=="record_car_probe"){
     init_matrix_oracle_globals();wire_d3dx_imports(map_d3dx29(argv[7]));
     constexpr unsigned base=0x3b900000u,stubs=base,trace=base+0x4000u,values=base+0x8000u,Records=base+0x10000u,Buffers=base+0x30000u;
     constexpr unsigned Table2=base+0x40000u,Table1=base+0x60000u;   // [813740] 30 records, [81373C] 15 records
-    map_at(base,0x80000,PROT_READ|PROT_WRITE|PROT_EXEC);map_original_arithmetic_bridge(file);
+    map_at(base,0x80000,PROT_READ|PROT_WRITE|PROT_EXEC);
     {   // 40A240 calls D3DXMatrixInverse through the game IAT; its generic body imports msvcrt _finite.
         static const std::uint8_t finite_stub[]{0x8b,0x44,0x24,0x08,0x25,0x00,0x00,0xf0,0x7f,0x3d,0x00,0x00,0xf0,0x7f,0x0f,0x95,0xc0,0x0f,0xb6,0xc0,0xc3};
         std::memcpy(reinterpret_cast<void*>(stubs+0x3f00u),finite_stub,sizeof(finite_stub));

@@ -18,7 +18,7 @@ if(only=="race_area_probe"||only=="race_sky_probe"){
     constexpr unsigned fix=base+0x40000u,fix_size=0x30000u;
     constexpr unsigned stubs=base;            // 0x10000 of stub code
     constexpr unsigned SvcStride=0x40u,DrawStride=0x60u,SvcCap=0x3f0u,DrawCap=0x2a0u;
-    map_at(base,0x80000,PROT_READ|PROT_WRITE|PROT_EXEC);map_original_arithmetic_bridge(file);
+    map_at(base,0x80000,PROT_READ|PROT_WRITE|PROT_EXEC);
     {   // The dispatcher's start-up patches (r046 .. r062 call redirections)
         // are removed: the whole .text is restored to the pinned file bytes
         // before this probe installs its own stubs.
@@ -100,9 +100,8 @@ if(only=="race_area_probe"||only=="race_sky_probe"){
         *reinterpret_cast<std::uint32_t*>(0x89bd60u)=device;
     }
     // ---- 44CF00 SEH: FS:0 accesses -> private TLS dword ---------------------
-    // FXT: 4D4B3A is the relocated epilogue reached from the bridge at 44D3B9; Steam: the
-    // epilogue is in place at 44D3B9.
-    for(auto site:{0x44cf07u,0x44cf0eu,0x44cf48u,g_steam_exe?0x44d3b9u:0x4d4b3au}){
+    // the epilogue at 44D3B9.
+    for(auto site:{0x44cf07u,0x44cf0eu,0x44cf48u,0x44d3b9u}){
         std::array<std::uint8_t,7> code{};const unsigned n=site==0x44cf07u?6u:7u;
         std::memcpy(code.data(),reinterpret_cast<void*>(site),n);
         if(code[0]!=0x64)throw std::runtime_error("44CF00 FS prefix changed");

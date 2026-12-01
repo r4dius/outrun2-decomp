@@ -1,7 +1,7 @@
 if(only=="vehicle_constructor_probe"){
     using namespace outrun::platform;
     constexpr unsigned base=0x3a800000;
-    map_at(base,0x20000,PROT_READ|PROT_WRITE|PROT_EXEC);map_original_arithmetic_bridge(file);
+    map_at(base,0x20000,PROT_READ|PROT_WRITE|PROT_EXEC);
     for(unsigned page:{0x830000u,0x841000u,0x780000u,0x65a000u,0x851000u,0x7de000u,0x83d000u})
         if(mprotect(reinterpret_cast<void*>(page),4096,PROT_READ|PROT_WRITE))throw std::runtime_error("vehicle constructor globals");
     DrivingDataPack pack;

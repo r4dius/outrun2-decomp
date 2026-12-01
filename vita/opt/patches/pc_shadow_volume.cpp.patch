@@ -1,0 +1,27 @@
+--- a/src/platform/pc_shadow_volume.cpp
++++ b/src/platform/pc_shadow_volume.cpp
+@@ -1,3 +1,4 @@
++#include "platform/vita_actor_pack.hpp"
+ #include "platform/pc_shadow_volume.hpp"
+ #include "platform/pc_render_flush.hpp"
+ #include "platform/embedded_vehicle_draw_data.hpp"
+@@ -13,7 +14,7 @@
+ // 5B2F68[model] -> 0x128-byte layout (5B0CB8..): +08 / +10 shadow model IDs.
+ std::uint32_t layout_word(std::int32_t model,std::uint32_t offset){
+     if(model<0||model>=30)throw std::out_of_range("46BA20 model outside 5B2F68's thirty layouts");
+-    std::uint32_t v;std::memcpy(&v,EmbeddedVehicleLayouts+std::size_t(model)*0x128u+offset,4);return v;
++    std::uint32_t v;std::memcpy(&v,vita_actor_player_layout(unsigned(model),EmbeddedVehicleLayouts+std::size_t(model)*0x128u)+offset,4);return v;
+ }
+ // 77FF30..77FF8F (.data, never written): the six darkening vertices (x, y, z, rhw).
+ constexpr std::uint32_t Quad77ff30[6][4]={{0,0,0,0x3f800000u},{0x44200000u,0,0,0x3f800000u},{0,0x43dc0000u,0,0x3f800000u},
+@@ -266,8 +267,8 @@
+ namespace {
+ struct States {
+     PcD3D9Device& d;
+-    void rs(std::uint32_t k,std::uint32_t v){if(d.get_render_state(k)!=v)d.set_render_state(k,v);}
+-    void tss(std::uint32_t st,std::uint32_t k,std::uint32_t v){if(d.get_texture_stage_state(st,k)!=v)d.set_texture_stage_state(st,k,v);}
++    void rs(std::uint32_t k,std::uint32_t v){d.set_render_state(k,v);}
++    void tss(std::uint32_t st,std::uint32_t k,std::uint32_t v){d.set_texture_stage_state(st,k,v);}
+ };
+ void save_textures(PcShadowFrame& f,PcD3D9Device& d){for(std::uint32_t k=0;k<4;++k)f.saved_955a30[k]=d.get_texture(k);}
+ void restore_textures(PcShadowFrame& f,PcD3D9Device& d){

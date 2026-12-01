@@ -1,4 +1,9 @@
 #include "platform/race_asset_pack.hpp"
+#include "platform/race_area.hpp"
+#include "platform/pc_address_view.hpp"
+#include "driving/pc_common_control.hpp"
+#include <array>
+#include <string>
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
@@ -190,13 +195,50 @@ bool race_record_type(const RaceAssetPack& races,std::uint32_t key,std::uint32_t
     return false;
 }
 
-std::uint32_t race_count_with_key_495930(const RaceAssetPack& races,std::uint32_t key){
-    if(races.race_count!=RetailRaceCount||races.races_offset>races.bytes.size()||
-       RetailRaceCount*RaceRecordBytes>races.bytes.size()-races.races_offset)return 0u;
-    std::uint32_t count=0u;
-    for(std::uint32_t i=0;i<RetailRaceCount;++i)
-        count+=u32(races.bytes.data()+races.races_offset+std::size_t(i)*RaceRecordBytes)==key?1u:0u;
+namespace {constexpr std::uint32_t RacesViewBase=0x30000000u,RacesViewKeys=0x2ff00000u;}   // NativeRacesBlobBase; the key table below it
+std::uint32_t races_category_count_495930(const PcRaceMemory& m,std::uint32_t category,const RacesLookup& lookup){
+    if(m.u32(0x836358u)!=3u)return 0u;                                      // 495930: cmp [836358],3
+    const std::uint32_t key=m.u32(m.u32(0x836370u)+category*8u);
+    std::uint32_t r=lookup(0x4f1a90u,0x5c1d6cu,0x836350u);
+    std::uint32_t n=lookup(0x4f1ba0u,0x5c1d6cu,0x836350u),count=0u;
+    for(;n;--n,r+=0x44u)if(m.u32(r)==key)++count;                            // the 0x44-byte records
     return count;
+}
+std::uint32_t races_lookup_4f1a90(const PcRaceMemory& m,std::uint32_t name,std::uint32_t loader,bool records){
+    if(!loader||!m.u32(loader)||!m.u32(loader+4u))return 0u;
+    std::string text;for(std::uint32_t a=name;m.u8(a);++a)text.push_back(char(m.u8(a)));
+    const std::uint32_t hash=driving::runtime_category_hash_4f1260(text.c_str());
+    const std::uint32_t index=m.u32(loader),base=m.u32(loader+4u);
+    std::int32_t hi=std::int32_t(m.u32(base)),lo=-1;
+    while(hi-lo>1){const std::int32_t mid=(hi+lo)>>1;if(hash<=m.u32(index+std::uint32_t(mid)*12u))hi=mid;else lo=mid;}
+    const std::uint32_t entry=index+std::uint32_t(hi)*12u;
+    if(m.u32(entry)!=hash)return 0u;
+    return records?m.u32(entry+8u)+base:m.u32(entry+4u);
+}
+std::uint32_t races_view_count_495930(const RaceAssetPack& races,const RaceAssignmentPack& assignment,
+                                      std::uint32_t status,std::uint32_t category){
+    // the relocated Races.bin (as 4F12A0 leaves it at the loader): one copy per pack
+    static thread_local const RaceAssetPack* source{};static thread_local std::size_t source_size{};
+    static thread_local std::vector<std::uint8_t> relocated;
+    if(source!=&races||source_size!=races.bytes.size()){
+        relocated.clear();source=&races;source_size=races.bytes.size();
+        if(!pc_relocate_blob(races.bytes,RacesViewBase,relocated))relocated.clear();
+    }
+    PcRaceMemory m;
+    // A range is bound once an EXE image is installed; an unbound one stays unmapped (a read of it
+    // fails as PcRaceUnmapped instead of going through a null pointer).
+    for(std::size_t i=0;i<EmbeddedExeRangeCount;++i)if(EmbeddedExeRanges[i].data)m.map_const(EmbeddedExeRanges[i].base,EmbeddedExeRanges[i].data,EmbeddedExeRanges[i].size);
+    std::array<std::uint32_t,3> loader{};   // 836350 index, 836354 file base, 836358 state
+    if(relocated.size()>=8u){std::uint32_t relocs;std::memcpy(&relocs,relocated.data()+4,4);
+        loader={RacesViewBase+8u+relocs*8u,RacesViewBase,status};m.map_const(RacesViewBase,relocated.data(),relocated.size());}
+    else loader[2]=status;
+    m.map(0x836350u,reinterpret_cast<std::uint8_t*>(loader.data()),12);
+    std::array<std::uint32_t,80> keys{};for(std::size_t i=0;i<40u&&i<assignment.menu_race_keys.size();++i){keys[i*2]=assignment.menu_race_keys[i];keys[i*2+1]=1u;}
+    std::uint32_t keys_at=RacesViewKeys;
+    m.map_const(RacesViewKeys,reinterpret_cast<const std::uint8_t*>(keys.data()),sizeof keys);
+    m.map(0x836370u,reinterpret_cast<std::uint8_t*>(&keys_at),4);
+    return races_category_count_495930(m,category,[&](std::uint32_t pc,std::uint32_t name,std::uint32_t at){
+        return races_lookup_4f1a90(m,name,at,pc==0x4f1a90u);});
 }
 
 bool race_menu_choice_4eeb50(const RaceAssetPack& races,
@@ -208,10 +250,7 @@ bool race_menu_choice_4eeb50(const RaceAssetPack& races,
        RetailRaceCount*RaceRecordBytes>races.bytes.size()-races.races_offset)
         return false;
     const auto key=assignment.menu_race_keys[menu_index];
-    std::uint32_t count=0u;
-    for(std::uint32_t i=0;i<RetailRaceCount;++i)
-        count+=u32(races.bytes.data()+races.races_offset+
-                   std::size_t(i)*RaceRecordBytes)==key?1u:0u;
+    const std::uint32_t count=races_view_count_495930(races,assignment,3u,menu_index);   // 495930
     if(count==0u)return false;
     const auto sub=std::min(sub_index,count-1u)+1u;
     RaceCourseSelection verify{};
@@ -267,10 +306,7 @@ bool frontend_license_progress_tables(const RaceAssetPack* races,
        races->race_count!=RetailRaceCount||races->races_offset>races->bytes.size()||
        RetailRaceCount*RaceRecordBytes>races->bytes.size()-races->races_offset)return false;
     for(std::size_t lane=0;lane<next.category_counts.size();++lane){
-        std::uint32_t count=0;
-        for(std::uint32_t i=0;i<races->race_count;++i)
-            count+=u32(races->bytes.data()+races->races_offset+i*RaceRecordBytes)==
-                assignment->menu_race_keys[lane]?1u:0u;
+        const std::uint32_t count=races_view_count_495930(*races,*assignment,3u,std::uint32_t(lane));   // 495930 (the Races loaded)
         // Five grade bytes per license category. Never silently truncate.
         if(count>5u)return false;
         next.category_counts[lane]=static_cast<std::uint8_t>(count);
@@ -278,12 +314,15 @@ bool frontend_license_progress_tables(const RaceAssetPack* races,
     next.categories_ready=true;
     for(std::size_t lane=0;lane<next.championship_types.size();++lane){
         const auto& table=courses[lane];
-        if(table.count<15u||table.count>table.records.size()/CourseRecordBytes)return false;
+        const bool optional=lane==3u;   // Holly 2 (holly_course_2): left out when its table is not usable
+        if(table.count<15u||table.count>table.records.size()/CourseRecordBytes){if(optional)continue;return false;}
+        bool valid=true;
         for(std::size_t i=0;i<15u;++i){
             const auto type=u32(table.records.data()+i*CourseRecordBytes+0x1cu);
-            if(type>=driving::PcCoursePrimaryDescriptorCountR078)return false;
+            if(type>=driving::PcCoursePrimaryDescriptorCountR078){valid=false;break;}
             next.championship_types[lane][i]=type;
         }
+        if(!valid){if(optional){next.championship_types[lane]={};continue;}return false;}
         next.championship_present[lane]=true;
     }
     out=next;return true;

@@ -438,3 +438,14 @@ address,name
 4EEE50,populate_panels_4e2150
 424B40,native_game_mode_init
 4E8230,frontend_group_grade_4e82a0
+401810,course_length
+409F30,pc_matrix_push_unit
+40A3E0,pc_matrix_rotate_x
+40A440,pc_matrix_rotate_z
+43CB40,calc_collision_area
+43CBC0,update_easy_lct_prediction_table
+43CC90,course_triangle_plane_y
+43DE80,course_quad_plane_y
+4C5620,fixed_choice_tick
+4C5A50,fixed_choice_tick
+403BD0,move_source

@@ -446,8 +446,8 @@ int main(){try{
     t58.u32=7u;g58.current_ac=0x33330000u;g58.alternate_b0=0x44440000u;t58.pair=1u;require(runtime_ready_441260(obj58,g58,sv58)==1u,"r058 ready relation gate");
     t58.pair=0u;g58.mode_836130=0u;g58.gate_d4=0u;require(runtime_ready_441260(obj58,g58,sv58)==0u,"r058 ready false");
     t58.u32=0x2au;require(runtime_status_4412c0(obj58,sv58)==0x2au&&runtime_has_handle_4412f0(obj58)==1u,"r058 status/flag leaves");
-    obj58.put8(0x220,2u);obj58.put8(0x224,0x55u);obj58.put8(0x243,0x66u);obj58.put32(0x924,3u);t58.i8=3;
-    runtime_release_handle_441200(obj58,0x22220000u,sv58);require(obj58.u8(0x224)==0u&&obj58.u8(0x243)==0u&&obj58.u8(0x220)==1u&&obj58.u32(0x924)==2u,"r058 release-handle body");
+    obj58.put8(0x220,2u);obj58.put8(0x223,0x55u);obj58.put8(0x243,0x66u);obj58.put32(0x924,3u);
+    runtime_release_handle_441200(obj58,0x22220000u,sv58);require(obj58.u8(0x223)==0u&&obj58.u8(0x243)==0u&&obj58.u8(0x220)==1u&&obj58.u32(0x924)==2u,"r058 release-handle body (index = depth +220)");
     obj58.put32(0x488,0x22220000u);obj58.put8(0x48c,1u);obj58.put8(0x220,1u);obj58.put8(0x224,0x77u);obj58.put8(0x242,0x88u);obj58.put32(0x924,2u);t58.u32=0x2au;t58.i8=3;
     require(runtime_close_if_status_441300(obj58,0x2au,sv58)==1u&&obj58.u32(0x488)==0u&&obj58.u8(0x48c)==0u,"r058 close matching status");
     obj58.put32(0x488,0x22220000u);obj58.put8(0x48c,1u);t58.u32=0x2au;require(runtime_close_if_status_441300(obj58,0x11u,sv58)==0u&&obj58.u32(0x488)!=0u,"r058 close mismatch");
@@ -747,14 +747,13 @@ int main(){try{
     struct R65ReleaseTrace{std::vector<std::uint32_t> pre{};std::vector<std::uint32_t> destroy{};std::vector<std::uint32_t> protect{};} rr65{};
     auto rv65=[](void* u,std::uint32_t pc,std::uint32_t h){auto* t=static_cast<R65ReleaseTrace*>(u);if(pc==0x441210u)t->pre.push_back(h);};
     auto ra65=[](void* u,std::uint32_t pc,std::uint32_t h,std::uint32_t a){auto* t=static_cast<R65ReleaseTrace*>(u);if(pc!=0x441219u||a!=1u)throw std::runtime_error("r065 release arg");t->destroy.push_back(h);};
-    auto ri65=[](void* u,std::uint32_t pc,std::uint32_t h)->std::int8_t{auto* t=static_cast<R65ReleaseTrace*>(u);if(pc!=0x01039ba0u)throw std::runtime_error("r065 release protect pc");t->protect.push_back(h);return h==0x65001000u?2:1;};
-    PcRuntimeControlServices rs65{&rr65,rv65,ra65,nullptr,nullptr,nullptr,ri65};
-    raw65.fill(0u);o65.put8(0x220u,4u);o65.put8(0x223u,0xa5u);o65.put8(0x245u,0x5au);o65.put8(0x222u,0xa6u);o65.put8(0x244u,0x5bu);o65.put32(0x51cu+0x408u,3u);
+    PcRuntimeControlServices rs65{&rr65,rv65,ra65,nullptr,nullptr,nullptr,nullptr};
+    raw65.fill(0u);o65.put8(0x220u,4u);o65.put8(0x225u,0xa5u);o65.put8(0x245u,0x5au);o65.put8(0x224u,0xa6u);o65.put8(0x244u,0x5bu);o65.put32(0x51cu+0x408u,3u);
     o65.put8(0x494u,1u);o65.put32(0x490u,0x65001000u);o65.put8(0x48cu,1u);o65.put32(0x488u,0x65002000u);
     object_release_flagged_handles_4430b0(o65,rs65);
-    require(rr65.pre==std::vector<std::uint32_t>({0x65001000u,0x65002000u})&&rr65.destroy==rr65.pre&&rr65.protect==rr65.pre,"r065 4430b0 release order");
+    require(rr65.pre==std::vector<std::uint32_t>({0x65001000u,0x65002000u})&&rr65.destroy==rr65.pre,"r065 4430b0 release order");
     require(o65.u32(0x490u)==0u&&o65.u8(0x494u)==0u&&o65.u32(0x488u)==0u&&o65.u8(0x48cu)==0u,"r065 4430b0 clears active handles");
-    require(o65.u8(0x220u)==2u&&o65.u8(0x223u)==0u&&o65.u8(0x245u)==0u&&o65.u8(0x222u)==0u&&o65.u8(0x244u)==0u&&o65.u32(0x51cu+0x408u)==1u,"r065 4430b0 reuses 441200 effects");
+    require(o65.u8(0x220u)==2u&&o65.u8(0x225u)==0u&&o65.u8(0x245u)==0u&&o65.u8(0x224u)==0u&&o65.u8(0x244u)==0u&&o65.u32(0x51cu+0x408u)==1u,"r065 4430b0 reuses 441200 effects");
     raw65.fill(0u);rr65=R65ReleaseTrace{};o65.put32(0x490u,0x65001000u);o65.put32(0x488u,0x65002000u);object_release_flagged_handles_4430b0(o65,rs65);
     require(rr65.pre.empty()&&o65.u32(0x490u)==0x65001000u&&o65.u32(0x488u)==0x65002000u,"r065 4430b0 inactive flags preserve handles");
     }
@@ -1409,7 +1408,6 @@ int main(){try{
     auto release114=[](void* u,std::uint32_t pc,std::uint32_t h){auto* t=static_cast<Ui114*>(u);require(pc==0x4285a0u,"r114 release pc");++t->releases;t->released=h;};
     auto call114=[](void* u,std::uint32_t pc,const std::uint32_t* a,std::size_t n)->std::uint32_t{auto* t=static_cast<Ui114*>(u);t->pc.push_back(pc);t->args.emplace_back(a,a+n);return pc==0x428320u||pc==0x428460u?t->create_result:0u;};
     auto final114=[](void* u,std::uint32_t pc,Bytes){auto* t=static_cast<Ui114*>(u);require(pc==0x4656b0u,"r114 finalize boundary pc");++t->finalizes;};
-    auto invalid114=[](void* u,std::uint32_t pc,Bytes,std::uint32_t){auto* t=static_cast<Ui114*>(u);require(pc==0x1039cc4u,"r114 protected invalid boundary cell");++t->invalid;};
     PcUiNotifyServices ui114{};ui114.user=&t114;ui114.handle_void=release114;
     const PcUiResourceCommitServices465970 commit114{&t114,call114,final114};
     std::array<std::uint8_t,0xa0> raw114{};Bytes r114(raw114.data(),raw114.size());
@@ -1434,10 +1432,11 @@ int main(){try{
     ui_resource_commit_465970(r114,commit114);require(t114.pc.size()==1u&&t114.finalizes==0u&&r114.u32(8u)==0xffffffffu,"r114 failed create returns without property/finalize");
 
     std::array<std::uint8_t,0x1000> object_raw114{};Bytes object114(object_raw114.data(),object_raw114.size());object114.put8(0xd94u,1u);object114.put32(0xcfcu,0x1140bbbbu);object114.put32(0xd18u,0u);t114=Ui114{};
-    PcRuntimeUiOpenServices4447d0 open114{};open114.ui_services.user=&t114;open114.ui_services.handle_void=release114;open114.commit_services={&t114,call114,final114};open114.invalid_user=&t114;open114.invalid_tail=invalid114;
+    PcRuntimeUiOpenServices4447d0 open114{};open114.ui_services.user=&t114;open114.ui_services.handle_void=release114;open114.commit_services={&t114,call114,final114};
     require(object_runtime_ui_open_known_4447d0(object114,0u,object114,{},open114),"r114 4447D0 valid state path");
     require(t114.releases==1u&&t114.pc.size()==2u&&t114.pc[0]==0x428460u&&t114.finalizes==1u&&object114.u32(0xcf4u)==0x440094u,"r114 4447D0 configures and commits token");
-    const auto preserved114=object114.u32(0xcf4u);require(!object_runtime_ui_open_known_4447d0(object114,61u,object114,{},open114)&&t114.invalid==1u&&object114.u32(0xcf4u)==preserved114,"r114 invalid state remains protected boundary");
+    object114.put32(0xcfcu,0x1140ccccu);t114.pc.clear();t114.finalizes=0u;
+    require(!object_runtime_ui_open_known_4447d0(object114,61u,object114,{},open114)&&t114.releases==2u&&t114.released==0x1140ccccu&&t114.pc.empty()&&t114.finalizes==0u,"r114 4447D0 no state code: reset only");
     }
     // r081 second mandatory state-2 child: the four embedded resource slots,
     // both configure variants and the 0x446CF0 owner loop.
@@ -1514,9 +1513,8 @@ int main(){try{
     auto ready83=[](void* u,std::uint32_t h,std::uint32_t slot)->std::uint32_t{auto* t=static_cast<T83*>(u);++t->ready;require(h==New83&&slot==4u,"r083 ready handle/slot");return t->ready_ret;};
     auto relv83=[](void* u,std::uint32_t pc,std::uint32_t){auto* t=static_cast<T83*>(u);require(pc==0x441210u,"r083 release virtual10 pc");++t->rel10;};
     auto rela83=[](void* u,std::uint32_t pc,std::uint32_t,std::uint32_t a){auto* t=static_cast<T83*>(u);require(pc==0x441219u&&a==1u,"r083 release virtual0 pc/arg");++t->rel0;};
-    auto reli83=[](void* u,std::uint32_t pc,std::uint32_t)->std::int8_t{auto* t=static_cast<T83*>(u);require(pc==0x01039ba0u,"r083 release index pc");++t->reli8;return 0;};
     PcObjectEventDispatch443eb0Services ds83{&t83,nullptr,nullptr,cb83,nullptr};
-    PcRuntimeControlServices rs83{&t83,relv83,rela83,nullptr,nullptr,nullptr,reli83};
+    PcRuntimeControlServices rs83{&t83,relv83,rela83,nullptr,nullptr,nullptr,nullptr};
     PcObjectOpenCallbackServices os83{&t83,ready83};
     PcObjectEventModeInputs ei83{};PcRuntimeControlGlobals rg83{};PcRuntimeTransitionFlags444530 fl83{};
     auto reset83=[&]{oraw83.fill(0);hprev83.fill(0);hnew83.fill(0);hp83.put32(0x08u,0x0eu);hn83.put32(0x08u,0x0eu);o83.put8(0x220u,0u);t83={};fl83={};rg83={};};
@@ -1540,14 +1538,18 @@ int main(){try{
     reset83();rg83.mode_836130=1u;o83.put32(0x490u,Prev83);hp83.put32(0x08u,0x0fu);
     object_runtime_transition_444530(o83,fl83,rg83,hr83,pt83,ct83,ei83,ds83,rs83,os83);
     require(t83.cb==0u&&o83.u32(0x490u)==Prev83,"r083 existing 0f blocks replacement");
+    // 444650 (the race-state copy, 4446A4..4446B5) only keeps a handle of the wanted state: 0x0F does not block 0x0E.
+    reset83();rg83.mode_836130=1u;o83.put32(0x490u,Prev83);hp83.put32(0x08u,0x0fu);
+    object_runtime_transition_444530(o83,fl83,rg83,hr83,pt83,ct83,ei83,ds83,rs83,os83,true);
+    require(t83.cb==1u&&t83.callback_token==0x8300000eu&&o83.u32(0x490u)==New83,"444650: an existing 0f handle does not block a new 0e");
 
     reset83();fl83.request_7d68cb=1u;o83.put32(0x490u,Prev83);o83.put8(0x494u,1u);hp83.put32(0x08u,0x0eu);hn83.put32(0x08u,0x0eu);
     object_runtime_transition_444530(o83,fl83,rg83,hr83,pt83,ct83,ei83,ds83,rs83,os83);
-    require(t83.cb==1u&&t83.rel10==1u&&t83.rel0==1u&&t83.reli8==1u&&o83.u32(0x490u)==Prev83&&o83.u8(0x494u)==1u,"r083 rejects non-0f replacement and releases new");
+    require(t83.cb==1u&&t83.rel10==1u&&t83.rel0==1u&&o83.u32(0x490u)==Prev83&&o83.u8(0x494u)==1u,"r083 rejects non-0f replacement and releases new");
 
     reset83();fl83.request_7d68cb=1u;o83.put32(0x490u,Prev83);o83.put8(0x494u,1u);hp83.put32(0x08u,0x0eu);hn83.put32(0x08u,0x0fu);
     object_runtime_transition_444530(o83,fl83,rg83,hr83,pt83,ct83,ei83,ds83,rs83,os83);
-    require(t83.cb==1u&&t83.rel10==1u&&t83.rel0==1u&&t83.reli8==1u&&t83.ready==1u&&o83.u32(0x490u)==New83&&o83.u8(0x494u)==1u,"r083 replaces flagged old handle");
+    require(t83.cb==1u&&t83.rel10==1u&&t83.rel0==1u&&t83.ready==1u&&o83.u32(0x490u)==New83&&o83.u8(0x494u)==1u,"r083 replaces flagged old handle");
 
     reset83();rg83.mode_836130=1u;hn83.put32(0x08u,0x0eu);t83.ready_ret=0u;
     object_runtime_transition_444530(o83,fl83,rg83,hr83,pt83,ct83,ei83,ds83,rs83,os83);

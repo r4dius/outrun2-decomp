@@ -1,0 +1,18 @@
+--- a/src/platform/pc_render_flush.hpp
++++ b/src/platform/pc_render_flush.hpp
+@@ -20,6 +20,7 @@
+ #include "platform/pc_render_state.hpp"
+ #include <array>
+ #include <functional>
++#include "platform/psp_stage_runtime.hpp"
+ #include <map>
+ #include <unordered_map>
+ #include "platform/render_worker.hpp"
+@@ -133,6 +134,7 @@
+     std::uint32_t queue_tag{};    // identifies the flushed queue's matrix pool
+     // The game matrix stack (89B564) for 405F00's view z (per-primitive draws); none: identity.
+     driving::PcMatrixStack* matrices{};
++    std::function<std::shared_ptr<psp::Model>(std::uint32_t)> psp_bank;
+ };
+ // 408C80 colour lists of the EXE (64D120 per car model: NULL-terminated
+ // pointer lists of {texture ID, alternatives...}): entry[index] for key.

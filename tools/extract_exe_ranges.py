@@ -128,6 +128,11 @@ RANGES = [
     (0x6898C0, 0x68A000, 'arcade .data tables 6898C9..689FC8 (initial values; written copies live in PcRaceEndState)'),
     (0x687E20, 0x687E58, '4B88D0 / 4B8C00 player lamp x by player count 687E24 (.data, no writer)'),
 ]
+# Not EXE data: the cleared resources, where the port writes its own course data (system/exe_image.hpp
+# ExePortAreaVa). Mapped like the ranges above, never checked (exe_image_ranges.py reads RANGES only).
+PORT_RANGES = [
+    (0x98D000, 0x990000, 'port: the cleared resources, course data the port writes (system/exe_image.hpp ExePortAreaVa)'),
+]
 
 def main():
     # Addresses only: the bytes come from the player's EXE (system/exe_image).
@@ -136,10 +141,10 @@ def main():
              "// No data of the original: each range points into the player's EXE image once it is loaded.",
              '#include "platform/pc_address_view.hpp"', '#include "system/exe_image.hpp"',
              'namespace outrun::platform {', 'PcExeRange EmbeddedExeRanges[]={']
-    for base, end, purpose in RANGES:
+    for base, end, purpose in RANGES + PORT_RANGES:
         lines.append('    {0x%08xu,nullptr,0x%xu}, // %s' % (base, end - base, purpose))
     lines.append('};')
-    lines.append('const std::size_t EmbeddedExeRangeCount=%d;' % len(RANGES))
+    lines.append('const std::size_t EmbeddedExeRangeCount=%d;' % len(RANGES + PORT_RANGES))
     lines.append('void bind_embedded_exe_ranges(){')
     lines.append('    for(auto& r:EmbeddedExeRanges)r.data=exe_image_bytes(r.base,static_cast<std::uint32_t>(r.size));')
     lines.append('}')

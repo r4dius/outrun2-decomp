@@ -1,4 +1,7 @@
 #include "enhancements/frame_rate.hpp"
+#include "system/port_fault.hpp"
+#include "enhancements/hud_widescreen.hpp"
+#include "enhancements/tweaks.hpp"
 #include "system/exe_image.hpp"
 #include "platform/frontend_text.hpp"
 #include "platform/race_hud_navi.hpp"
@@ -55,9 +58,15 @@ struct N {
     bool faulted(){return false;}             // unmapped accesses throw PcRaceUnmapped (see guard)
     std::uint32_t u32(std::uint32_t a){return m.u32(a);}
     std::int32_t i32(std::uint32_t a){return m.i32(a);}
-    void emit(const RaceHudDraw& d){
+    void emit(const RaceHudDraw& original){
+        // Port: in 16:9 the HUD parts near the screen sides move out (enhancements/hud_widescreen).
+        RaceHudDraw d=original;const auto sides=enhancements::hud_sides();
+        if(sides!=enhancements::HudSides::Off)hud_sides_draw(d,sides);
         if(s.draws)s.draws->push_back(d);
         if(!s.scene_draws||!s.sprites||!s.matrices||!s.sprani||!s.blend_9564e0)return;
+        const auto tagged=s.scene_draws->size();
+        struct Tag{std::vector<SpraniDraw>& v;std::size_t from;enhancements::HudSides m;
+            ~Tag(){for(auto i=from;i<v.size();++i)v[i].hud_sides=std::uint8_t(m);}} tag{*s.scene_draws,tagged,sides};
         const auto* a=d.args.data();
         if(d.pc==0x429530u||d.pc==0x429580u){
             const auto t=sprani_translation(bf(a[1]),bf(a[2]));
@@ -68,6 +77,15 @@ struct N {
                                *s.scene_draws,*s.blend_9564e0);   // args[4]: the 4289B0 matrix pointer was NULL
         else if(d.pc==0x428980u)                                     // 428980(token, layer, NULL): 428A10 frame 1
             sprani_draw_428a10(*s.sprites,*s.sprani,*s.matrices,a[0],nullptr,a[1],1,1.0f,1.0f,0.0f,*s.scene_draws,*s.blend_9564e0);
+    }
+    // Port (16:9 HUD): images and text placed by an explicit x move with their side.
+    static void hud_sides_draw(RaceHudDraw& d,enhancements::HudSides sides){
+        auto shift=[&](std::size_t k){d.args[k]=std::uint32_t(std::int32_t(d.args[k])+enhancements::hud_shift_int(sides,std::int32_t(d.args[k])));};
+        switch(d.pc){
+        case 0x42d280u:case 0x42d200u:case 0x42d5c0u:case 0x42d5f0u:shift(1);break;
+        case 0x42cc00u:{const auto x=std::int16_t(d.args[0]);d.args[0]=std::uint32_t(std::int32_t(x)+enhancements::hud_shift_int(sides,x));break;}
+        default:break;
+        }
     }
     void draw(std::uint32_t pc,std::initializer_list<std::uint32_t> a){
         RaceHudDraw d;d.pc=pc;std::size_t k=0;for(auto v:a)d.args[k++]=v;emit(d);}
@@ -91,9 +109,9 @@ struct N {
     bool selection(){return m.u8(0x836374)!=0;}                                          // 4957F0
     std::uint32_t racer_count(){return u32(0x80fb2c);}                                   // 4774A0
     std::uint32_t player_count_496440(){if(variant()==4u){fail(0x456e30);return 0;}return racer_count();}
-    // 45A2B0 CommRace_GetRank: the protected entry is cmp [78026C],0x10. Outside
-    // mode 16 it returns byte [7DF118 + id]; in mode 16 the network variants 3/4
-    // continue into 456870/459D10/459E10 (not ported), the others return AL = 0.
+    // 45A2B0 CommRace_GetRank: cmp [78026C],0x10. Outside mode 16 it returns byte
+    // [7DF118 + id]; in mode 16 the network variants 3/4 continue into 456870 / 459D10 /
+    // 459E10 (the LAN rank service), the others return AL = 0.
     bool rank_45a2b0(std::uint8_t id,std::uint32_t& out){
         if(mode()!=16u){out=m.u8(0x7df118+id);return true;}
         const auto v=variant();
@@ -220,7 +238,14 @@ bool quest_45e050(N& n){
     const std::uint8_t* table=(m.u32(0x78024c)==0?Exe5a94d8:Exe5ac818);
     const std::size_t base=std::size_t(quest)*0x140;
     bool bad=false;
-    auto word=[&](std::size_t o){if(base+o+2>sizeof(Exe5a94d8)){bad=true;return std::int16_t(0);}std::int16_t v;std::memcpy(&v,table+base+o,2);return v;};
+    // A quest past the table (a Time Attack STAGE course: its unique id - 15 is past the 41 quests)
+    // reads on through the PC's .rdata, as the EXE does: from the player's EXE image.
+    const std::uint32_t table_va=m.u32(0x78024c)==0?0x5a94d8u:0x5ac818u;
+    auto word=[&](std::size_t o){
+        std::int16_t v;
+        if(base+o+2<=sizeof(Exe5a94d8)){std::memcpy(&v,table+base+o,2);return v;}
+        try{std::memcpy(&v,exe_image_bytes(table_va+std::uint32_t(base+o),2u),2);return v;}
+        catch(const std::exception&){OR2_PORT_FAULT();bad=true;return std::int16_t(0);}};
     std::uint32_t count=0;m.put32(0x7f24cc,0);
     if(word(0)>0){
         std::size_t p=4;
@@ -278,7 +303,7 @@ bool quest_init_45e0f0(N& n){
 void clear_4ba690(N& n){
     auto& m=n.m;
     for(std::uint32_t k=0;k<4;++k){m.put32(0x8446b0+k*4,0);m.put32(0x8446d4+k*4,0);m.put32(0x844894+k*4,0);}
-    m.put32(0x8448a4,0);
+    m.put32(0x8448a4,0);m.put32(0x84483c,0);  // 4BA770 clears the ninth sector word, too
     for(std::uint32_t k=0;k<8;++k){m.put32(0x844780+k*4,0);m.put32(0x84481c+k*4,0);m.put32(0x844710+k*4,0);}
     for(std::uint32_t k=0;k<0x10;++k)m.put32(0x844848+k*4,0);
     m.put32(0x84472c,0);m.put16(0x844840,0);m.putf(0x8448ac,0.0f);
@@ -472,11 +497,15 @@ bool navi_pub_control_4bcc40_impl(NaviPubServices& s){
 bool navi_digits_4ba9d0_impl(NaviPubServices& s,std::uint32_t style,std::int32_t x,std::int32_t y,const std::string& text,
                         std::uint32_t layer,float alpha){
     N n(s,*s.m);auto& m=n.m;
+    enhancements::HudSidesScope group(enhancements::hud_group(float(x)));     // port: a 16:9 number moves as one
     // edi = 5C6DF8 + style*16 {token base, advance, x offset f32, y offset f32};
-    // the protected bridge sets ecx = 688DE0 + style*40 (ten image tokens).
+    // 4BA9DC: ecx = 688DE0 + style*40 (ten image tokens).
     const std::size_t so=(0x5c6df8-0x5c6c00)+std::size_t(style)*16;
-    if(so+16>sizeof(Exe5c6c00))return n.fail(0x4ba9f0);
-    auto sw=[&](std::size_t o){std::uint32_t v;std::memcpy(&v,Exe5c6c00+so+o,4);return v;};
+    // A style past the embedded block reads on through .rdata as the EXE does (the player's EXE image).
+    auto sw=[&](std::size_t o){std::uint32_t v=0;
+        if(so+o+4<=sizeof(Exe5c6c00))std::memcpy(&v,Exe5c6c00+so+o,4);
+        else try{std::memcpy(&v,exe_image_bytes(0x5c6c00u+std::uint32_t(so+o),4u),4);}catch(const std::exception&){OR2_PORT_FAULT();(void)n.fail(0x4ba9f0);}
+        return v;};
     const std::uint32_t digits=0x688de0+style*40;
     const std::int32_t advance=std::int32_t(sw(4));std::int32_t offset=0;
     for(unsigned char ch:text){
@@ -508,13 +537,14 @@ bool navi_digits_4ba9d0_impl(NaviPubServices& s,std::uint32_t style,std::int32_t
 // ------------------------------------------------------------------ display pieces
 namespace outrun::platform {
 namespace {
-// .rdata dword from the embedded 5C6C00..5C70C0 block.
-bool rd32(N& n,std::uint32_t a,std::uint32_t& v){
-    if(a<0x5c6c00||a+4>0x5c6c00+sizeof(Exe5c6c00))return n.fail(a);
-    std::memcpy(&v,Exe5c6c00+(a-0x5c6c00),4);return true;}
-bool rd8s(N& n,std::uint32_t a,std::int32_t& v){
-    if(a<0x5c6c00||a+1>0x5c6c00+sizeof(Exe5c6c00))return n.fail(a);
-    v=std::int8_t(Exe5c6c00[a-0x5c6c00]);return true;}
+// .rdata from the embedded 5C6C00..5C70C0 block, else (an index past it, as the EXE reads on)
+// from the player's EXE image; an address outside the image is a fault.
+bool rdata(N& n,std::uint32_t a,std::uint32_t size,void* out){
+    if(a>=0x5c6c00&&a+size<=0x5c6c00+sizeof(Exe5c6c00)){std::memcpy(out,Exe5c6c00+(a-0x5c6c00),size);return true;}
+    try{std::memcpy(out,exe_image_bytes(a,size),size);return true;}catch(const std::exception&){OR2_PORT_FAULT();return n.fail(a);}}
+// .rdata dword at a 5C6C00.. address (rdata above).
+bool rd32(N& n,std::uint32_t a,std::uint32_t& v){return rdata(n,a,4u,&v);}
+bool rd8s(N& n,std::uint32_t a,std::int32_t& v){std::int8_t b=0;if(!rdata(n,a,1u,&b))return false;v=b;return true;}
 constexpr std::uint32_t F1=0x3f800000u,F4=0x40800000u,F2=0x40000000u;
 bool digits(N& n,std::uint32_t style,std::int32_t x,std::int32_t y,const std::string& t){
     return navi_digits_4ba9d0_impl(n.s,style,x,y,t,9,1.0f);}
@@ -813,6 +843,7 @@ bool countdown_4bda30(N& n){
     if(n.mode()!=16u)return true;
     const auto var=n.variant();
     if(var>=3u&&var<=4u&&m.u8(0x7de784))return n.fail(0x4bda5f);
+    if(enhancements::countdown_hidden())return true;                              // port: NO TIMER Hidden
     if(m.i32(0x844908)>=m.i32(0x688b38))return true;
     const auto v=cvtt(float(t)*0.016611294820904732f+0.3400000035762787f);
     std::string buf;std::int32_t x;
@@ -857,6 +888,7 @@ bool line_of_sight_4ba0e0(N& n,std::uint32_t car,bool& visible){
 // 4BAD20(car): rival position labels projected over the other cars.
 bool navi_rival_labels_4bad20_impl(NaviPubServices& s,std::uint32_t car){
     N n(s,*s.m);auto& m=n.m;
+    enhancements::HudSidesScope off(enhancements::HudSides::Off);              // port: over 3D points (16:9: hud_projected_x)
     const auto camera=m.u32(0x79f574);
     std::int32_t divisor=0xffffff;std::int32_t mine=m.u16(car+0x260);
     const auto p80fb0c=m.u32(0x80fb0c);
@@ -919,8 +951,10 @@ bool navi_rival_labels_4bad20_impl(NaviPubServices& s,std::uint32_t car){
         if(!line_of_sight_4ba0e0(n,other,visible))return false;
         if(!visible)continue;
         const std::uint8_t pos=m.u8(other+0xc36);
-        std::int32_t esi=cvtt(px)+0x140;
+        std::int32_t esi=cvtt(enhancements::hud_projected_x(px))+0x140;
         std::int32_t ebp=cvtt((240.0f-py)-32.0f);
+        // Port: in 16:9 the sprite markers keep the fraction the PC drops (no visible steps).
+        const float fx=enhancements::hud_fine(esi,enhancements::hud_projected_x(px)+320.0f),fy=enhancements::hud_fine(ebp,(240.0f-py)-32.0f);
         const std::uint32_t rank=std::uint8_t(pos+1);
         std::int32_t height=0x18,xoff=0;std::uint32_t suffix=3;
         const auto lang=m.u32(0x7d2698);
@@ -929,9 +963,9 @@ bool navi_rival_labels_4bad20_impl(NaviPubServices& s,std::uint32_t car){
         const std::uint32_t tens=rank/10,ones=rank%10;
         const std::uint32_t kind=n.mission_type();
         if(n.selection()&&(kind==3u||kind==2u||kind==6u)){
-            n.draw(0x429580,{0x2c00cb,fb(float(esi)),fb(float(ebp-12)),0,0,fb(A)});continue;}
+            n.draw(0x429580,{0x2c00cb,fb(fx),fb(fy-12.0f),0,0,fb(A)});continue;}
         if(pos<3){
-            n.draw(0x429580,{0x2b0047u+pos,fb(float(esi)),fb(float(ebp-12)),0,0,fb(A)});continue;}
+            n.draw(0x429580,{0x2b0047u+pos,fb(fx),fb(fy-12.0f),0,0,fb(A)});continue;}
         const std::uint32_t colour=(ftol(X87(A)*X87(224.0f))<<24)|0xffffffu;
         std::int32_t ebx;std::uint32_t tok;std::int32_t o1,o2;
         if(tens>0){
@@ -974,6 +1008,7 @@ void id_4297f0(N& n,std::uint32_t v){n.m.put32(0x7551b4,v);if(n.s.sprani)n.s.spr
 // and the 8448B0 + slot * 8 phase.
 bool marker_4bbc70(N& n,std::uint32_t target,std::uint32_t player,std::uint32_t slot){
     auto& m=n.m;
+    enhancements::HudSidesScope off(enhancements::HudSides::Off);              // port: over 3D points
     static constexpr std::uint32_t Ahead[15]{0x2c00d7,0x2c00d9,0x2c00db,0x2c00dd,0x2b0001,0x2b0047,0x2b0048,0x2b0049,
                                              0x2b0001,0x2b0001,0x2b0001,0x2b0001,0x2b0001,0x2b0001,0x2b0001};
     static constexpr std::uint32_t Behind[15]{0x2c00d8,0x2c00da,0x2c00dc,0x2c00de,0x2b0001,0x2b0047,0x2b0048,0x2b0049,
@@ -1016,7 +1051,7 @@ bool marker_4bbc70(N& n,std::uint32_t target,std::uint32_t player,std::uint32_t 
     m.putf(0x8447e8,sc);m.putf(0x8446f0,px);m.putf(0x8446f4,py);
     m.put32(0x842bf4,f4);m.put32(0x842bf8,f8);m.put32(0x842bfc,fc);m.put32(0x842c00,c00);m.put32(0x842c04,c04);m.put32(0x842c08,c08);
     if(behind_far)return true;
-    const float X=px+320.0f;const float Y=(240.0f-py)-32.0f;
+    const float X=enhancements::hud_projected_x(px)+320.0f;const float Y=(240.0f-py)-32.0f;
     std::uint32_t rp,rt;
     if(!n.rank_45a2b0(m.u8(player+0x10),rp)||!n.rank_45a2b0(m.u8(target+0x10),rt))return false;
     if(std::uint8_t(rp)>std::uint8_t(rt)){
@@ -1111,7 +1146,7 @@ bool requests_4bcd50(N& n){
 // the 7D393C milliseconds; else 449B30 of the 7D39DC frames).
 bool clock_4bd900(N& n){
     auto& m=n.m;
-    const std::uint32_t t=n.variant()?m.u32(0x7d3994):m.u32(0x7d3998);   // protected 447AE3: eax = [780258]
+    const std::uint32_t t=n.variant()?m.u32(0x7d3994):m.u32(0x7d3998);   // eax = [780258]
     std::uint16_t mi,se,ms;
     if(t||m.u32(0x7d39f4)){
         const std::uint32_t v=m.u32(0x7d393c),total=v/1000u;
@@ -1195,6 +1230,7 @@ bool sight_4babf0(N& n,std::uint32_t cam,std::uint32_t car,bool& visible){
 // then 2 when farther than the first, else 0.
 bool rival_markers_4bb640(N& n){
     auto& m=n.m;
+    enhancements::HudSidesScope off(enhancements::HudSides::Off);              // port: over 3D points
     const std::uint32_t cam=m.u32(0x79f574);
     bool first=true;float near=0.0f;
     for(std::uint32_t id=9;id<0x20;++id){
@@ -1215,7 +1251,7 @@ bool rival_markers_4bb640(N& n){
         const float z=p.z;
         std::int32_t lift=m.i32(0x689210)-cvtt(z*-2.0f);
         if(lift<m.i32(0x68920c))lift=m.i32(0x68920c);
-        const float X=p.x+320.0f;const float Y=(240.0f-p.y)-float(lift);
+        const float X=enhancements::hud_projected_x(p.x)+320.0f;const float Y=(240.0f-p.y)-float(lift);
         std::uint32_t layer;
         if(first){first=false;near=z;layer=1;}else layer=z>near?2u:0u;
         n.draw(0x429580,{0x2c00cb,fb(X),fb(Y),layer,0,0x3f4ccccdu});
@@ -1229,6 +1265,7 @@ bool rival_markers_4bb640(N& n){
 // the first, then 2 when farther than the first, else 0.
 bool lan_markers_4bb300(N& n){
     auto& m=n.m;
+    enhancements::HudSidesScope off(enhancements::HudSides::Off);              // port: over 3D points
     const std::uint32_t cam=m.u32(0x79f574),player=m.u32(0x799d18);
     static constexpr std::uint32_t Colour[6]{0xff0000,0xefcc00,0x191919,0xffffff,0x3bc729,0x29a0c7};
     bool any=false;float near=0.0f;
@@ -1254,7 +1291,7 @@ bool lan_markers_4bb300(N& n){
         if(!visible)continue;
         std::int32_t lift=m.i32(0x689208)-cvtt(z*-2.0f);
         if(lift<m.i32(0x689204))lift=m.i32(0x689204);
-        const float X=p.x+320.0f,Y=(240.0f-p.y)-float(lift);
+        const float X=enhancements::hud_projected_x(p.x)+320.0f,Y=(240.0f-p.y)-float(lift);
         std::uint32_t layer;
         if(!any){any=true;near=z;layer=1;}else layer=z>near?2u:0u;
         const float d=0.0f-z;
@@ -1429,7 +1466,7 @@ std::uint32_t qhot_record(N& n,std::uint32_t base_index){
     if(!rec||m.u32(rec)!=0x544f4851u||m.u16(rec+0x24)!=0x132u)return 0;
     return rec;
 }
-// 47FBD0(level, sector, slot) (protected 40E9C3: eax = [81373C]): the record sector time.
+// 47FBD0(level, sector, slot) (eax = [81373C]): the record sector time.
 std::uint32_t record_47fbd0(N& n,std::uint32_t level,std::uint32_t sector,std::uint32_t slot){
     auto& m=n.m;
     const std::uint32_t t=m.u32(0x81373c);
@@ -1586,7 +1623,7 @@ bool record_row_4bdac0(N& n,std::uint32_t cmp,std::uint32_t blk,std::int32_t x,f
     id_4297f0(n,0xffffffffu);
     return true;
 }
-// 4BDDB0(eax i, edi token, flag, time block): one sector banner (protected 1039DA0: edx =
+// 4BDDB0(eax i, edi token, flag, time block): one sector banner (4BDDB9: edx =
 // [844710 + i * 16], nothing without a record): 4BDAC0, the ghost / record holder rank badge
 // and its 4-letter name (4B1F40 through 5C62E0, 4B9200 in font 7 mode 5).
 bool banner_4bddb0(N& n,std::uint32_t i,std::uint32_t token,std::uint32_t flag,std::uint32_t blk){
@@ -1676,6 +1713,7 @@ bool sector_list_4be150(N& n){
 // fading by 0.05 to its +B68 alpha while visible (4BA0E0) and between z 10 and -700.
 bool target_marker_4bbaf0(N& n,std::uint32_t t){
     auto& m=n.m;
+    enhancements::HudSidesScope off(enhancements::HudSides::Off);              // port: over 3D points
     if(!t||!(m.u32(t+0xc5c)&0x2000u))return true;
     float alpha=m.f32(t+0xb68);
     bool visible;if(!line_of_sight_4ba0e0(n,t,visible))return false;
@@ -1700,8 +1738,62 @@ bool target_marker_4bbaf0(N& n,std::uint32_t t){
     if(a>target){a-=0.05000000074505806f;if(target>a)a=target;}
     else{a+=0.05000000074505806f;if(a>target)a=target;}
     m.putf(0x8448ac,a);
-    n.draw(0x429580,{0x2c0023,fb(p.x+320.0f),fb((240.0f-py)-32.0f),0,0,fb(a)});
+    n.draw(0x429580,{0x2c0023,fb(enhancements::hud_projected_x(p.x)+320.0f),fb((240.0f-py)-32.0f),0,0,fb(a)});
     return true;
+}
+// 4BE0B0: the variant 8 sector points (k <= [7D3874], 450650): frame 2C004A / 2C0047 /
+// 2C0048 / 2C0049 (428980) and "%08d" of 495500(k) = [836154 + k * 4], when not 0.
+bool sector_points_4be0b0(N& n){
+    auto& m=n.m;
+    static constexpr std::uint32_t T[4]{0x2c004a,0x2c0047,0x2c0048,0x2c0049};
+    const std::int32_t last=m.i32(0x7d3874);
+    std::int32_t py=0x14c;
+    for(std::int32_t k=0;k<=last;++k,py+=0x11){                                     // do-while: k = 0 runs
+        const std::uint32_t v=k<4?m.u32(0x836154+std::uint32_t(k)*4u):0u;            // 836154[4]: 836164 is the loader
+        if(!v){if(k>=4)return n.fail(0x4be0f7);continue;}                            // 495500 past the four sectors
+        char t[16];std::snprintf(t,sizeof t,"%08d",int(v));
+        n.draw(0x428980,{T[k],5,0});
+        if(!navi_digits_4ba9d0_impl(n.s,9,0x1d7,py,t,9,1.0f))return false;
+    }
+    return true;
+}
+// 4BE270(car): the variant 8 panel. 4BE0B0, then the stage list of up to five rows from
+// 5C7080 (label 2C0042, stage digits 5C7058 at +689218 / +689214, the cleared mark
+// 844895+stage in green) with each stage's "%08d" points 495510 = [836178 + stage * 4],
+// and the current stage's row (no mark) with its running points.
+bool drift_stages_4be270(N& n,std::uint32_t car){
+    auto& m=n.m;
+    if(!sector_points_4be0b0(n))return false;
+    enhancements::HudSidesScope right(enhancements::HudSides::Right);          // port: the 16:9 stage time list is a right panel
+    std::uint32_t rx[5],ry[5];
+    for(std::uint32_t r=0;r<5;++r){if(!rd32(n,0x5c7080+r*8,rx[r])||!rd32(n,0x5c7084+r*8,ry[r]))return false;}
+    auto label=[&](std::uint32_t row,std::int32_t number)->bool{
+        if(row>=5)return n.fail(0x4be3cc);
+        image_42d280(n,0x2c0042,std::int32_t(rx[row]),std::int32_t(ry[row]),0xffffffffu);
+        const std::int32_t tens=number/10,ones=number%10;std::uint32_t tok;
+        if(tens>0){if(!rd32(n,0x5c7058+std::uint32_t(tens)*4,tok))return false;image_42d280(n,tok,std::int32_t(rx[row])+m.i32(0x689218),std::int32_t(ry[row]),0xffffffffu);}
+        if(!rd32(n,0x5c7058+std::uint32_t(ones)*4,tok))return false;
+        image_42d280(n,tok,std::int32_t(rx[row])+m.i32(0x689214)+m.i32(0x689218),std::int32_t(ry[row]),0xffffffffu);
+        return true;
+    };
+    auto points=[&](std::uint32_t stage,std::int32_t py)->bool{
+        if(stage>=15)return n.fail(0x4be363);                                       // 836178 table read past its end
+        char t[16];std::snprintf(t,sizeof t,"%08d",int(m.u32(0x836178+stage*4u)));
+        return navi_digits_4ba9d0_impl(n.s,0xa,0x1cc,py,t,9,1.0f);
+    };
+    const std::uint32_t lvl=n.level_44c940(m.u32(car+0x68));
+    std::int32_t first=std::int32_t(lvl)-4;if(first<0)first=0;
+    std::int32_t s=first;std::int32_t py=0x53;
+    while(s<std::int32_t(n.level_44c940(m.u32(car+0x68)))){
+        if(!label(std::uint32_t(s-first),s+1))return false;
+        if(m.u8(0x844895+std::uint32_t(s+1)))id_4297f0(n,0xff00ff00u);
+        if(!points(std::uint32_t(s),py))return false;
+        id_4297f0(n,0xffffffffu);
+        py+=0x15;++s;
+    }
+    const std::uint32_t row=std::uint32_t(s-first);
+    if(!label(row,s+1))return false;
+    return points(n.level_44c940(m.u32(car+0x68)),std::int32_t(row)*0x15+0x53);
 }
 // 4BE4B0(car): sector banners, split list, the 47F120 target marker, the time attack / class
 // labels (2C00A9..2C00AD), the stage split list (up to four rows from 5C7080: label 2C0042,
@@ -1721,6 +1813,7 @@ bool stages_4be4b0(N& n,std::uint32_t car){
         n.draw(0x428980,{v==0?0x2c00adu:v==1?0x2c00abu:0x2c00acu,5,0});
         n.draw(0x428980,{m.u8(car+0x13)==1?0x2c00aau:0x2c00a9u,5,0});
     }
+    enhancements::HudSidesScope right(enhancements::HudSides::Right);          // port: the 16:9 stage time list is a right panel
     std::uint32_t rx[5],ry[5];
     for(std::uint32_t r=0;r<5;++r){if(!rd32(n,0x5c7080+r*8,rx[r])||!rd32(n,0x5c7084+r*8,ry[r]))return false;}
     auto stage_label=[&](std::uint32_t row,std::int32_t number)->bool{
@@ -1827,6 +1920,7 @@ bool navi_pub_display_4beb00_impl(NaviPubServices& s){
     if(!s.m)return false;
     N n(s,*s.m);auto& m=n.m;
     if(m.u32(0x8447f8)==0)return true;
+    enhancements::HudSidesScope sides(enhancements::HudSides::Edges);           // port: 16:9 HUD parts move to the sides
     const auto md=n.mode();const auto car=n.car();
     auto tail=[&](bool release){
         if(release&&m.i32(0x844700)>=0){n.sprite_release(m.i32(0x844700));m.put32(0x844700,0xffffffffu);}
@@ -1835,10 +1929,19 @@ bool navi_pub_display_4beb00_impl(NaviPubServices& s){
         return !n.faulted()&&!s.missing;};
     if(md==0xdu){m.put32(0x842c10,0);if(!s.heart||!s.heart(s.heart_user,0x46ed20u))return n.fail(0x46ed20);return !s.missing;}
     const auto var=n.variant();
-    if(var!=6u&&var!=9u&&var!=2u&&var!=1u&&var!=0u&&var!=7u&&var!=3u&&var!=4u)return n.fail(var<=9u?0x4beb3f:0x4bedb8);
+    if(var==5u&&md==20u){                                                       // 4BECD2: the request manager's panel only
+        if(!s.heart||!s.heart(s.heart_user,0x46c220u))return n.fail(0x46c220);
+        return tail(true);
+    }
+    if(var==8u){                                                                // 4BECE5 drift points
+        if(md!=16u)return tail(true);
+        n.draw(0x429530,{0x2c0031,0,0,3,0});
+        if(!drift_stages_4be270(n,car)||!clock_4bd900(n))return false;
+    }
     if(var==1u&&m.u32(0x8446ec)){n.draw(0x429530,{0x2c002f,0,0,3,0});if(!score_4bd480(n,car))return false;}   // 4BEB46
-    if(md!=16u)return tail(true);                                               // 4BEDF0 protected test: mode != 16
-    if(var==0u||var==7u){                                                       // 4BEBF0
+    if(md!=16u)return tail(true);                                               // 4BEDF7: mode != 16
+    if(var==8u||var>9u){}                                                       // 4BEDB8 (var > 9): the common rows only
+    else if(var==0u||var==7u){                                                       // 4BEBF0
         n.draw(0x429530,{0x2c0031,0,0,3,0});
         if(!stages_4be4b0(n,car)||!clock_4bd900(n))return false;
         if(m.u8(0x830394)&&m.i32(0x656234)<0x3c)goal_ahead_4bb970(n,car);
@@ -1848,11 +1951,17 @@ bool navi_pub_display_4beb00_impl(NaviPubServices& s){
         if(m.u32(0x80fb14)){if(!navi_rival_labels_4bad20_impl(s,car))return false;}
         else if(!rival_markers_4bb640(n))return false;
         final_stretch_4bb890(n,car);
+    }else if(var==5u){                                                          // 4BEC9B C2C championship
+        n.draw(0x429530,{0x2c0030,0,0,1,0});
+        if(!s.heart||!s.heart(s.heart_user,0x46c220u))return n.fail(0x46c220);   // 46C220 -> 481A40 (request manager)
+        if(m.u32(0x7f94c0)&&m.u32(0x7f94c8)==1u)goal_ahead_4bb970(n,car);       // 46C500: config word 1
+        if(!clock_4bd900(n))return false;
     }else if(var==2u){                                                          // 4BEBB9 Heart Attack
         if(!tracked_45b790(n))return false;
         n.draw(0x429530,{0x2c0030,0,0,1,0});
         if(!requests_4bcd50(n))return false;
-        if(!s.heart||!s.heart(s.heart_user,0x462cd0u))return n.fail(0x462cd0);
+        {enhancements::HudSidesScope off(enhancements::HudSides::Off);         // port: hearts over 3D points
+         if(!s.heart||!s.heart(s.heart_user,0x462cd0u))return n.fail(0x462cd0);}
         if(!clock_4bd900(n))return false;
     }else if(var==3u||var==4u){                                                 // 4BEC3D LAN races
         // 456D50: [7DE784] (CommRace: a player has finished) hides the 2C004C panel
@@ -1893,7 +2002,7 @@ namespace outrun::platform {
 namespace {
 template<class F> bool guarded(NaviPubServices& s,F&& f){
     try{return f();}
-    catch(const PcRaceUnmapped& e){if(!s.missing)s.missing=0xfa000000u;s.fault=e.address;return false;}
+    catch(const PcRaceUnmapped& e){OR2_PORT_FAULT();if(!s.missing)s.missing=0xfa000000u;s.fault=e.address;return false;}
 }
 }
 bool navi_pub_init_4bc9e0(NaviPubServices& s){return s.m&&guarded(s,[&]{return navi_pub_init_4bc9e0_impl(s);});}
@@ -1902,6 +2011,8 @@ bool navi_pub_display_4beb00(NaviPubServices& s){return s.m&&guarded(s,[&]{retur
 bool navi_pub_destroy_4b8df0(NaviPubServices& s){return s.m&&guarded(s,[&]{return navi_pub_destroy_4b8df0_impl(s);});}
 bool navi_digits_4ba9d0(NaviPubServices& s,std::uint32_t style,std::int32_t x,std::int32_t y,const std::string& text,std::uint32_t layer,float alpha){
     return s.m&&guarded(s,[&]{return navi_digits_4ba9d0_impl(s,style,x,y,text,layer,alpha);});}
+bool navi_request_row_4bb9e0(NaviPubServices& s,std::uint32_t row,std::int32_t value){
+    return s.m&&guarded(s,[&]{N n(s,*s.m);return request_row_4bb9e0(n,row,value);});}
 bool navi_sector_banners_4bea50(NaviPubServices& s){
     return s.m&&guarded(s,[&]{N n(s,*s.m);return banners_4be020(n)&&sector_list_4be150(n);});
 }
@@ -1930,6 +2041,7 @@ bool navi_sprite3d_4295d0(NaviPubServices& s,std::uint32_t token,const std::arra
                           std::int32_t frame,float scale,float zbias,float angle,std::uint32_t depth,float minimum){
     return s.m&&guarded(s,[&]{
         N n(s,*s.m);auto& m=n.m;
+        enhancements::HudSidesScope off(enhancements::HudSides::Off);          // port: over a 3D point
         m.putf(0x780068,zbias);
         if(!s.matrices)return n.fail(0x4295f6);
         auto& st=*s.matrices;
@@ -1952,7 +2064,7 @@ bool navi_sprite3d_4295d0(NaviPubServices& s,std::uint32_t token,const std::arra
             driving::PcMatrix16 a{},b{};for(unsigned k=0;k<16;++k){a[k]=m.f32(0x95d8a0+k*4);b[k]=m.f32(0x780030+k*4);}
             z=driving::pc_d3dx_vec3_transform_coord({px,py,pz},driving::pc_d3dx_matrix_multiply(a,b))[2];
         }
-        std::array<float,16> T{};T[0]=T[5]=T[10]=T[15]=1.0f;T[12]=px;T[13]=-py;T[14]=z;   // D3DXMatrixTranslation(x, fchs y, z)
+        std::array<float,16> T{};T[0]=T[5]=T[10]=T[15]=1.0f;T[12]=enhancements::hud_projected_x(px);T[13]=-py;T[14]=z;   // D3DXMatrixTranslation(x, fchs y, z)
         if(!s.sprites||!s.sprani||!s.scene_draws||!s.blend_9564e0)return n.fail(0x428af0);
         if(sprani_draw_428af0(*s.sprites,*s.sprani,st,token,T,frame,sc,angle,depth,*s.scene_draws,*s.blend_9564e0)&&s.draws){
             RaceHudDraw d;d.pc=0x428af0;d.args[0]=token;s.draws->push_back(d);}   // the renderer pairs it with its scene draw
@@ -1966,11 +2078,14 @@ bool navi_sprite_428ac0(NaviPubServices& s,std::uint32_t token,const std::array<
     return true;
 }
 void navi_emit_draw(NaviPubServices& s,const RaceHudDraw& d){if(s.m){N n(s,*s.m);n.emit(d);}}
+bool navi_checkpoint_banner_4b9630(NaviPubServices& s){
+    return s.m&&guarded(s,[&]{N n(s,*s.m);return lap_4b9630(n);});
+}
 bool navi_quest_object_45c470(NaviPubServices& s,std::uint32_t stage,std::uint32_t& path){
     if(!s.m){s.missing=0x45c470;return false;}
     N n(s,*s.m);
     try{path=quest_object_45c470(n,stage);return true;}
-    catch(const PcRaceUnmapped& u){s.fault=u.address;return n.fail(0x45c470);}
+    catch(const PcRaceUnmapped& u){OR2_PORT_FAULT();s.fault=u.address;return n.fail(0x45c470);}
 }
 bool navi_service(NaviPubServices& s,std::uint32_t pc,const std::uint32_t* a,std::size_t count,std::uint32_t& eax){
     if(!s.m){s.missing=pc;return false;}
@@ -1987,6 +2102,6 @@ bool navi_service(NaviPubServices& s,std::uint32_t pc,const std::uint32_t* a,std
         case 0x47fbd0:if(!need(3))return false;eax=record_47fbd0(n,a[0],a[1],a[2]);return true;
         default:s.missing=pc;return false;
         }
-    }catch(const PcRaceUnmapped& u){s.fault=u.address;return n.fail(pc);}
+    }catch(const PcRaceUnmapped& u){OR2_PORT_FAULT();s.fault=u.address;return n.fail(pc);}
 }
 }

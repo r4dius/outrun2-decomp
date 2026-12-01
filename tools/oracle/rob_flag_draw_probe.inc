@@ -5,7 +5,7 @@ if(only=="rob_flag_draw_probe"){
     // logging native device with the same state tables. Per case: random
     // preset 78024C, texture resource (count, handle slots), device states,
     // bound stage textures, columns / rows. Compared: the call sequence with
-    // arguments (the material words, the DIPUP pointers as PC addresses), the
+    // arguments and complete call-time index/declared vertex payloads (including material words and DIPUP PC addresses), the
     // particle bss 8A8CE4..955A30 and 89EDE0/89EDE8.
     using namespace outrun::platform;
     const bool inject=argc>6&&std::string(argv[6])=="inject-mismatch";
@@ -50,7 +50,15 @@ if(only=="rob_flag_draw_probe"){
         void set_material(const float m[17])override{std::vector<std::uint32_t> c{49};for(unsigned k=0;k<17;++k){std::uint32_t u;std::memcpy(&u,m+k,4);c.push_back(u);}calls.push_back(c);}
         void draw_indexed_primitive_up(std::uint32_t type,std::uint32_t mv,std::uint32_t nv,std::uint32_t count,const void* idx,
             std::uint32_t fmt,const void* data,std::uint32_t stride)override{
-            calls.push_back({84,type,mv,nv,count,std::uint32_t(reinterpret_cast<std::uintptr_t>(idx)),fmt,std::uint32_t(reinterpret_cast<std::uintptr_t>(data)),stride});}
+            const auto layout=oracle_draw::indexed_up_layout(type,mv,nv,count,fmt,stride);
+            const auto ip=reinterpret_cast<std::uintptr_t>(idx),vp=reinterpret_cast<std::uintptr_t>(data);
+            if((layout.indices&&(!ip||ip>0xffffffffu-layout.indices))||
+               (layout.vertices&&(!vp||vp>0xffffffffu-layout.offset||vp+layout.offset>0xffffffffu-layout.vertices)))
+                throw std::runtime_error("indexed source outside guest pointer domain");
+            std::vector<std::uint32_t> c{84,type,mv,nv,count,std::uint32_t(ip),fmt,std::uint32_t(vp),stride,layout.indices,layout.vertices};
+            if(layout.indices){const auto* p=static_cast<const std::uint8_t*>(idx);for(unsigned i=0;i<layout.indices;++i)c.push_back(p[i]);}
+            if(layout.vertices){const auto* p=static_cast<const std::uint8_t*>(data)+layout.offset;for(unsigned i=0;i<layout.vertices;++i)c.push_back(p[i]);}
+            calls.push_back(std::move(c));}
     };
     std::mt19937 rng(0x401b80u);
     const unsigned cases=std::max(count,1u)*8u;
@@ -107,11 +115,22 @@ if(only=="rob_flag_draw_probe"){
             case 65:g.push_back({65,a[0],a[1]});break;
             case 89:case 92:case 107:g.push_back({id,a[0]});break;
             case 49:{std::vector<std::uint32_t> c{49};for(unsigned w=0;w<17;++w){std::uint32_t u;std::memcpy(&u,df+data+w,4);c.push_back(u);}data+=17;g.push_back(c);break;}
-            case 84:g.push_back({84,a[0],a[1],a[2],a[3],a[4],a[5],a[6],a[7]});break;
+            case 84:{
+                const auto layout=oracle_draw::indexed_up_layout(a[0],a[1],a[2],a[3],a[5],a[7]);
+                const auto bytes=fake_d3d9::data_log_bytes();
+                if(std::uint64_t(data)*4u+layout.padded>bytes)throw std::runtime_error("truncated indexed trace");
+                const auto* p=reinterpret_cast<const std::uint8_t*>(df+data);
+                std::uint32_t ib,vb;std::memcpy(&ib,p,4);std::memcpy(&vb,p+4,4);
+                if(ib!=layout.indices||vb!=layout.vertices)throw std::runtime_error("indexed trace header disagrees with call");
+                std::vector<std::uint32_t> c{84,a[0],a[1],a[2],a[3],a[4],a[5],a[6],a[7],ib,vb};
+                for(unsigned j=0;j<ib+vb;++j)c.push_back(p[8u+j]);
+                for(unsigned j=8u+ib+vb;j<layout.padded;++j)if(p[j])throw std::runtime_error("nonzero indexed trace padding");
+                data+=layout.padded/4u;g.push_back(std::move(c));break;}
             case 0x4002:g.push_back({0x4002});break;
             default:g.push_back({0xdead0000u|id});break;
             }
         }
+        if(data!=fake_d3d9::data_log_words())throw std::runtime_error("unconsumed flag draw trace bytes");
         // Native (fresh bss copy, same starting bytes).
         std::memcpy(reinterpret_cast<void*>(BssBase),bss.data(),bss.size());
         std::vector<std::uint8_t> nbss=bss;PcRaceMemory save;save.map(BssBase,nbss.data(),nbss.size());

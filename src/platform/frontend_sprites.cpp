@@ -1,6 +1,9 @@
 #include "platform/frontend_sprites.hpp"
 #include "driving/pc_x87.hpp"
+#include "driving/service_hole.hpp"
 #include <algorithm>
+#include <array>
+#include <cstdio>
 #include <cmath>
 #include <cstring>
 
@@ -30,6 +33,8 @@ bool FrontendSprites::bind_timing(std::uint32_t bank,const std::vector<FrontendS
     banks_[bank-0x20u]=scenes;return true;
 }
 void FrontendSprites::reset(){instances_={};used_={};next_={};}
+// 4299C0: the bank's SPRANI data freed (440CD0), entry 9565B0 + bank * 12 back to state 2.
+void FrontendSprites::release_bank(std::uint32_t bank){if(bank>=0x20u&&bank<0x4bu)banks_[bank-0x20u].clear();}
 void FrontendSprites::clear_allocations(){used_={};next_={};for(auto& s:instances_)s.allocated=false;}
 bool FrontendSprites::bank_scene(std::uint32_t token,FrontendSpriteTiming& out) const {
     const auto bank=token>>16u,index=token&0xffffu;
@@ -41,7 +46,12 @@ std::uint32_t FrontendSprites::create(std::uint32_t token,std::uint32_t layer,
     std::uint32_t pause_domain){
     const auto bank=token>>16u,index=token&0xffffu;
     if(bank<0x20u||bank>=0x4bu||layer>=Layers||used_[layer]>=Slots)return ~0u;
-    const auto& scenes=banks_[bank-0x20u];if(index>=scenes.size())return ~0u;
+    const auto& scenes=banks_[bank-0x20u];
+    // 428320: a bank whose SPRANI data is not loaded ([9568B8 + bank * 4] = 0, e.g. released by 4299C0)
+    // gives -1, as in the original (the mission banner 2B0020 during a race: 2B is loaded again only by
+    // the results sequence 4B7D20).
+    if(scenes.empty()){static std::array<bool,0x4b> told{};if(!told[bank]){told[bank]=true;std::fprintf(stderr,"[service] 428440: SPRANI bank %02X unbound (token %06X)\n",unsigned(bank),unsigned(token));}return ~0u;}
+    if(index>=scenes.size())return ~0u;
     // 4282B0: the cursor always moves one past the slot it examines.
     unsigned slot;
     do{slot=next_[layer];next_[layer]=(slot+1u)%Slots;}while(instances_[layer*Slots+slot].allocated);

@@ -6,6 +6,7 @@
 // stack mapped for the call; a call to code that is not translated goes to the
 // module's PcRaceService as a PcRaceCall (EAX, ECX and the stack arguments from
 // [esp+4]); stdcall / thiscall callees pop their arguments as listed.
+#include "platform/pc_scene_services.hpp"
 #include "platform/race_area.hpp"
 #include "driving/pc_matrix_stack.hpp"
 #include "recomp/x86rt.hpp"
@@ -14,7 +15,6 @@
 #include <initializer_list>
 #include <vector>
 namespace outrun::platform {
-class PcD3D9Device;
 struct TranslatedFunction { std::uint32_t pc; or2x86::Fn fn; };
 struct TranslatedPops { std::uint32_t pc; std::uint32_t bytes; };   // RET n of a callee
 // Bytes of .text the translated code reads as data (switch index tables).
@@ -30,7 +30,7 @@ struct TranslatedModule {
     // The D3D device [89BD60] seen by the translated code: a guest object whose
     // vtable entries are thunks dispatched to this device (stdcall, `this`
     // first). Null: [89BD60] is whatever the module maps.
-    PcD3D9Device* device{};
+    PcSceneServices* device{};
     // The renderer matrix stack 89B564 (current pointer) / 89B568 (depth) /
     // 89B56C (capacity) over this native stack, synchronised around every
     // call that leaves the translated code.
@@ -64,9 +64,33 @@ struct TranslatedRegisters { std::uint32_t eax{},ecx{},edx{},ebx{},esi{},edi{}; 
 std::uint32_t translated_call_registers(PcRaceMemory& m,const PcRaceService& service,const TranslatedModule& module,
                               std::uint32_t pc,const TranslatedRegisters& registers,std::initializer_list<std::uint32_t> args);
 // The same with the stack arguments as a list (callers that forward a PcRaceCall).
+// The next outermost translated call starts on a zeroed guest stack (OR2_NET_DIFFTEST).
+void translated_clear_stack_next();
 std::uint32_t translated_call_list(PcRaceMemory& m,const PcRaceService& service,const TranslatedModule& module,
                               std::uint32_t pc,const TranslatedRegisters& registers,const std::vector<std::uint32_t>& args);
 bool translated_has(const TranslatedModule&,std::uint32_t pc);
+// OR2_TR_COUNT: the "[trcount]" line (translated entries run, by PC). Printed by the
+// host's end-of-run report and at exit (once); runs cut short still report.
+void translated_count_dump();
+// 64-bit and x87 results across the native / translated boundary: EDX and ST0 (as float
+// bits) when the last translated call returned; a native service's EDX half for its
+// translated caller (translated_service_edx, taken by the next return from a service; also
+// what translated_last_edx then reads, for native callers).
+// Callees whose result is in ST0 (fstp / fmul after their call): native services return its
+// float bits in EAX; a translated one's caller reads translated_last_st0().
+bool translated_returns_st0(std::uint32_t pc);
+// Test hook (bulk_selftest), null in the game: the bytes a callee the pops tables do not know
+// pops (an indirect call through random memory: the native side's argument count for it).
+extern std::uint32_t (*translated_unknown_pops)(std::uint32_t pc);
+// A D3DX import (439370..4393FF thunk) run natively for a native caller; false otherwise.
+bool translated_d3dx_call(PcRaceMemory& m,const PcRaceCall& k,std::uint32_t& eax);
+bool translated_returns_xmm0(std::uint32_t pc);   // float results in XMM0 (bits in EAX from services)
+std::uint32_t translated_last_xmm0();             // XMM0 lane 0 after the last translated call
+std::uint32_t translated_last_edx();
+std::uint32_t translated_last_st0();
+double translated_last_st0_f64();   // the same ST0 as a double
+void translated_note_st0(std::uint32_t bits);   // a native port's x87 result (its float bits) as the last ST0
+void translated_service_edx(std::uint32_t edx);
 // Helpers for TranslatedModule::special: the stack argument n ([esp+4+4n]) and the return.
 std::uint32_t translated_arg(or2x86::Cpu&,unsigned n);
 void translated_return(or2x86::Cpu&,std::uint32_t eax,std::uint32_t popped_bytes=0);

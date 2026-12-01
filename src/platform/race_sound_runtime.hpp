@@ -22,8 +22,8 @@
 //   42F0D0  effect(command): true when the native sample banks played it;
 //           a refused command is counted per id (the race banks are not
 //           loaded natively) and never stops the game;
-//   42EFF0  ICS channel parameter: mirrored per channel/code and counted
-//           (no ICS synthesiser natively);
+//   42EFF0  ICS channel parameter: optional report history per channel/code;
+//           actual native synthesiser dispatch is always performed;
 //   427630  stop_all() (ClearAllSound).
 // 95B248 (audio layer ready) is audio_ready(). 45A280 reads the CommRace
 // manager [7D68AC], which is not modelled: counted as missing.

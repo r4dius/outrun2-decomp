@@ -10,7 +10,11 @@ namespace outrun::driving {
 // previous angles/eye/target/+D4.
 
 // Screen size globals 740C8C/740C90 (640x480 in the shipped build).
-struct PcCameraScreen {float width_740c8c{640.f},height_740c90{480.f};};
+struct PcCameraScreen {
+    float width_740c8c{640.f},height_740c90{480.f};
+    // Both asset families use the PC projection and the selected output aspect.
+    float aspect()const{return width_740c8c/height_740c90;}
+};
 
 // The render-device boundary. 409DF0(n) stores the current matrix in the
 // retained transform table 95D860[n] (slot 0 view, 1 projection) and 409E00(n)

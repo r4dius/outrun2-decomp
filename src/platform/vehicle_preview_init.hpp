@@ -35,7 +35,7 @@ bool vehicle_preview_init_4a7270(driving::Bytes event,VehiclePreviewInit&,
 // and body/ground set-up as 4A7270 without the preview environment; the start
 // slot comes from 5C2560 (single) or 5C24D0[45A2B0(+1054)], and the variant-4
 // grid (4963B0/456E00/43F730) is an explicit service. The shadow volume
-// allocation 46BA20 (protected) and the environment map 46BBC0 are renderer
+// allocation 46BA20 and the environment map 46BBC0 are renderer
 // services.
 struct GamePlCarInit {
     VehicleCreationQueue& queue;

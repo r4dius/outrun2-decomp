@@ -1,0 +1,18 @@
+// Reviewed whole-atlas HUD replacements. Original DDS hash/size protects the PC UV layout.
+// Only compatible font and meter atlases; language/game atlases with different packing stay PC.
+{0x1C5326FFu,128,128,"spr_sprani_meter_testa",0},
+{0x20AD5E31u,128,128,"spr_sprani_meter_250gto",0},
+{0x47C5F466u,128,128,"spr_sprani_meter_fx",0},
+{0x6B8ED9DAu,256,128,"spr_font",10},
+{0x8C5703DBu,16,128,"spr_sprani_meter_246gts",1},
+{0xA0052140u,128,128,"spr_sprani_meter_288gts",0},
+{0xA2721BAFu,128,128,"spr_sprani_meter_f50",0},
+{0xA2AA1243u,128,128,"spr_sprani_meter_f40",0},
+{0xB3ED3652u,512,256,"spr_font",4},
+{0xB3F8B690u,128,128,"spr_sprani_meter_365gts",0},
+{0xB7EEB2D9u,256,128,"spr_font",6},
+{0xBFC0209Cu,128,128,"spr_sprani_meter_360",0},
+{0xE86D77E8u,256,128,"spr_font",11},
+{0xF7F2DB14u,128,128,"spr_sprani_meter_512bb",0},
+{0xFDC6BAD7u,512,128,"spr_font",5},
+{0xFDFBF3EFu,128,128,"spr_sprani_meter_246gts",0},

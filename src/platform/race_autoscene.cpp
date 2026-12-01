@@ -1,4 +1,5 @@
 #include "platform/race_autoscene.hpp"
+#include "enhancements/tweaks.hpp"
 #include "driving/pc_crash.hpp"
 #include "driving/pc_matrix_stack.hpp"
 #include "driving/pc_x87.hpp"
@@ -49,8 +50,9 @@ struct Locals {
     explicit Locals(PcRaceMemory& mem):m(mem),mark(mem.mark()){m.map(PcAutosceneLocals,bytes.data(),bytes.size());}
     ~Locals(){m.release(mark);}
 };
-// The per-scene callback of slot k (51B740, measured 0); a non-zero one is not ported.
-void scene_callback(std::uint32_t fn){if(fn)throw PcAutosceneUnported{fn};}
+// The per-scene callbacks (+24 / +28 / +2C, from 51B740: measured 0): a non-zero one is called
+// with the original's arguments, through the services like any other PC.
+void scene_callback(PcRaceContext& c,std::uint32_t fn,std::initializer_list<std::uint32_t> args,std::uint32_t ecx=0){if(fn)call(c,fn,args,ecx);}
 // 440D10(0) 440D50(0) 580253(size + 8) 440D30 440D70: a block whose last 8 bytes are
 // {start, 0}; returns the address of that trailer.
 std::uint32_t alloc_block(PcRaceContext& c,std::uint32_t size){
@@ -239,7 +241,7 @@ std::uint32_t robot_kind_4b5a80(PcRaceMemory& m,std::int32_t v){
         if(mode==3)return 0xfu;
         r=(v!=1?1u:0u)+0xdu;
     }
-    if(mode==0&&r==0xeu)r=0xfu;
+    if(mode==0&&r==0xeu&&!enhancements::tweak_on(enhancements::Tweak::RestoreJpClarissa))r=0xfu;   // Port: restore_jp_clarissa keeps 0xE
     return r;
 }
 // 4B65B0 (EBX = node): a robot record (0x70 bytes in a block) bound to a free event (440890)
@@ -465,7 +467,7 @@ void events_4b5c40(PcRaceContext& c,std::uint32_t w,std::uint32_t row){
         case 10:m.put32(row,m.u32(row)&0xfffffffeu);break;
         default:break;
         }
-        scene_callback(m.u32(w+0x2cu));
+        scene_callback(c,m.u32(w+0x2cu),{w,row,m.u32(s+4u),b},w);   // 4B5DAF: (work, row, kind, &data)
         s+=m.u32(s+8u)*4u;
     }
     m.put32(row+0x20u,s);
@@ -521,7 +523,7 @@ void clock_4b6bd0(PcRaceContext& c,std::uint32_t w){
     camera_set_483e10(c,w);
     frame_4b68f0(c,w);
     if(m.u32(w)&0x40u)return;
-    scene_callback(m.u32(w+0x24u));
+    scene_callback(c,m.u32(w+0x24u),{w});                     // 4B6C9B
     if(m.u32(w)&2u)m.put32(w,m.u32(w)&0xfffffffdu);
     if(m.u32(w)&4u){
         m.put32(w+0x1cu,5u);
@@ -666,7 +668,7 @@ void autoscene_display_4b6a30(PcRaceContext& c,std::uint32_t w){
     driving::pc_matrix_push_unit(c.matrices);
     m.put32(w+0x20u,0);
     display_rows_4b69c0(c,w);
-    scene_callback(cb);
+    scene_callback(c,cb,{w});                                 // 4B6A54
     driving::pc_matrix_pop(c.matrices);
 }
 void autoscene_dest_4b6690(PcRaceContext& c,std::uint32_t w){

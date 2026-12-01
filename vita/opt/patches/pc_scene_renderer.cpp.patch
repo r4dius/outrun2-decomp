@@ -1,0 +1,147 @@
+--- a/src/platform/pc_scene_renderer.cpp
++++ b/src/platform/pc_scene_renderer.cpp
+@@ -1,3 +1,5 @@
++#include "platform/vita_actor_pack.hpp"
++#include "platform/vita_asset_trace.hpp"
+ #include "system/perf.hpp"
+ #include "system/race_load_guard.hpp"
+ #include "system/port_fault.hpp"
+@@ -38,10 +40,10 @@
+     matrices_{Bytes(matrix_arena_.data(),matrix_arena_.size()),0,0,64}{
+     flush_=std::make_unique<PcFlushContext>(PcFlushContext{device_,globals_,
+         [this](std::uint32_t r)->PcPmtResources*{auto it=banks_.find(r);return it==banks_.end()?nullptr:it->second;},
+-        pc_colour_list_alt_408c80,1});
++        pc_colour_list_alt_408c80,1,nullptr,[this](std::uint32_t id){return psp_bank(id);}});
+     driving::pc_matrix_identity(matrices_);
+     queue_=std::make_unique<PcRenderContext>(PcRenderContext{opaque_,alpha_,view_,matrices_,
+-        [this](std::uint32_t r)->const PcModelBank*{auto it=owned_banks_.find(r);return it==owned_banks_.end()?nullptr:&it->second->model;},7});
++        [this](std::uint32_t r)->const PcModelBank*{auto it=owned_banks_.find(r);return it==owned_banks_.end()||it->second->psp?nullptr:&it->second->model;},7});
+     camera_live_fe8_.resize(0x64c);camera_live_bb0_.resize(0x438);camera_live_750_.resize(0x5460);
+     queue_->immediate_8999b0=1;
+     queue_->flush_4052c0=[this]{render_queue_flush_4052c0(*flush_,*queue_);};
+@@ -110,7 +112,8 @@
+         std::vector<float> key(alpha_.count);
+         for(std::uint32_t k=0;k<alpha_.count;++k){
+             const auto& e=alpha_.entries[k];std::memcpy(&key[k],&e[0],4);
+-            if(auto* bank=flush_->bank(e[4]))key[k]-=pmt_records::pmt<pmt_records::PmtNode>(bank->system,e[6]).radius;
++            if(auto native=psp_bank(e[4]))key[k]-=native->objects.at(e[5]).nodes.at(e[6]).radius;
++            else if(auto* bank=flush_->bank(e[4]))key[k]-=pmt_records::pmt<pmt_records::PmtNode>(bank->system,e[6]).radius;
+         }
+         enhancements::stable_draw_order(order,std::move(key));
+     }
+@@ -120,6 +123,15 @@
+     alpha_.count=0;alpha_.matrix_count=0;++alpha_flushes;
+ }
+ std::unique_ptr<PcSceneRenderer::Bank> PcSceneRenderer::open_bank(std::vector<std::uint8_t> pmt,std::string& error){
++    if(psp::is_pmt(pmt)){
++        auto model=psp::parse_pmt(pmt,error);if(!model)return nullptr;
++        if(!psp::backend_ready()){error="PSP stage requires native GXM renderer";return nullptr;}
++        if(model->animated_nodes||model->morph_draws||(model->external_calls&3u)){
++            error="PSP native stage contains unimplemented animation or external lists; restrict psp_native_stages to palm";return nullptr;
++        }
++        for(const auto& object:model->objects)for(const auto& node:object.nodes)if(node.flags&0x800u){error="PSP native billboard transform unsupported";return nullptr;}
++        auto bank=std::make_unique<Bank>();bank->psp=std::move(model);return bank;
++    }
+     if(pmt.size()<16){error="PMT too small";return nullptr;}
+     auto bank=std::make_unique<Bank>();bank->pmt=std::move(pmt);
+     Bytes pb(bank->pmt.data(),bank->pmt.size());
+@@ -145,6 +157,7 @@
+             pmt_material_shaders_again(p.bank->resources,p.textures?p.bank->resources.object_count_0c:p.cursor.object_95b230,device_,shader_cache_,shader_globals);
+ }
+ bool PcSceneRenderer::step_bank(PendingBank& p){
++    if(p.bank->psp)return true;
+     auto& r=p.bank->resources;
+     if(!p.textures){
+         OR2_PERF_ZONE("bank object");
+@@ -159,7 +172,7 @@
+     auto bank=open_bank(std::move(pmt),error);
+     if(!bank)return false;
+     PendingBank p;p.resource=resource;p.bank=std::move(bank);
+-    pmt_objects_begin_42e490(p.bank->resources,p.cursor);
++    if(!p.bank->psp)pmt_objects_begin_42e490(p.bank->resources,p.cursor);
+     pending_banks_.push_back(std::move(p));
+     error.clear();return true;
+ }
+@@ -221,6 +234,7 @@
+     // Optional versions for a later TEXTURES switch must not create textures
+     // on a racing frame. A single upload can exceed the entire frame budget.
+     if(pending_banks_.empty()){if(prepare_alternates)premake_other_textures(budget_ms);return;}
++    VitaAssetSpan trace("bank batch begin","bank batch end",pending_banks_.front().resource);
+     OR2_PERF_ZONE("bank queue");
+     const auto start=std::chrono::steady_clock::now();
+     while(!pending_banks_.empty()){
+@@ -248,6 +262,7 @@
+ }
+ bool PcSceneRenderer::load_bank(std::uint32_t resource,std::vector<std::uint8_t> pmt,std::string& error){
+     if(owned_banks_.count(resource)){error.clear();return true;}
++    VitaAssetSpan trace("bank begin","bank end",resource);
+     OR2_PERF_ZONE("bank load");
+     char what[16];std::snprintf(what,sizeof what,"%x",unsigned(resource));const RaceSyncLoad guard("bank",what);   // a bank forced whole
+     PendingBank p;
+@@ -259,7 +274,7 @@
+     if(!p.bank){
+         p.resource=resource;p.bank=open_bank(std::move(pmt),error);
+         if(!p.bank)return false;
+-        pmt_objects_begin_42e490(p.bank->resources,p.cursor);
++        if(!p.bank->psp)pmt_objects_begin_42e490(p.bank->resources,p.cursor);
+     }
+     try{while(!step_bank(p)){}}
+     catch(const std::exception& e){OR2_PORT_FAULT();error=std::string("PMT loader: ")+e.what();return false;}
+@@ -268,6 +283,12 @@
+ }
+ void PcSceneRenderer::install_bank(std::uint32_t resource,std::unique_ptr<Bank> bank){
+     render_worker_fence();   // Port: render_worker.hpp (the worker's flushes read the banks)
++    if(bank->psp){
++        char message[192];const auto& m=*bank->psp;
++        std::snprintf(message,sizeof message,"PSP native bank %u: %u objects, %u draws, vertices %llu, textures %llu",resource,unsigned(m.objects.size()),unsigned(m.draws.size()),(unsigned long long)m.packed_vertex_bytes,(unsigned long long)m.texture_bytes);
++        std::fprintf(stdout,"%s\n",message);if(trace)trace(message,resource);
++        owned_banks_[resource]=std::move(bank);return;
++    }
+     auto& r=bank->resources;
+     // Port diagnostic: OR2_ARCADE_TIMING, each bank installed with the MODELS generation it meets
+     if(static const bool trace=std::getenv("OR2_ARCADE_TIMING")!=nullptr;trace)
+@@ -294,6 +315,7 @@
+     render_worker_fence();   // Port: render_worker.hpp (the worker's flushes read the banks)
+     const auto resource=handle>>16;
+     if(resource>=0x223u)throw std::out_of_range("4103F0: resource outside the 7C2800 bank table");
++    if(auto m=psp_bank(resource)){const auto index=handle&0xffffu;if(index>=m->objects.size())return 0;render_worker_fence();m->objects[index].shader_kind=kind;return 1;}
+     auto* r=bank_resources(resource);
+     if(!r){device_.set_vertex_shader(0);return 0u;}                   // 448810 +0C = 0
+     note_post_load(resource,{0x4103f0u,handle&0xffffu,kind,0u});
+@@ -303,6 +325,7 @@
+     render_worker_fence();   // Port: render_worker.hpp (the worker's flushes read the banks)
+     if(handle==0xffffffffu)return 0u;
+     auto* r=bank_resources(handle>>16);
++    if(auto m=psp_bank(handle>>16)){const auto index=handle&0xffffu;if(index>=m->objects.size())return 0;render_worker_fence();m->objects[index].group_type=type;return 1;}
+     if(r)note_post_load(handle>>16,{0x4066d0u,handle&0xffffu,type,0u});
+     return r?pmt_object_group_type_4066d0(*r,handle&0xffffu,type):0u;
+ }
+@@ -310,6 +333,7 @@
+     render_worker_fence();   // Port: render_worker.hpp (the worker's flushes read the banks)
+     if(handle==0xffffffffu)return 0u;
+     auto* r=bank_resources(handle>>16);
++    if(psp_bank(handle>>16))throw std::runtime_error("406730 PC mesh override on native PSP bank");
+     if(r)note_post_load(handle>>16,{0x406730u,handle&0xffffu,and_mask,or_mask});
+     return r?pmt_object_mesh_flags_406730(*r,handle&0xffffu,and_mask,or_mask):0u;
+ }
+@@ -655,10 +679,9 @@
+         Bytes(environment_.fog_7d3a10.data(),environment_.fog_7d3a10.size()),pc_pixel_fog_740c88()};
+     PcVehicleDisplayContext c{*flush_,*queue_,tables,events_?events_->slots[386].flags:std::uint8_t(0),frame_.layer_7d25f0,matrices_,body,
+         std::int32_t(current_mode_),scene_82e7d4};
+-    // 55A930(7F9460) is the C2C request manager's state word [7F9460+60] (variant 5), not a LAN
+-    // session; 800ABC (46C550) has no port yet and stays 0.
++    // Offline race: the network session word 7F9460+60 is 0 (no LAN session is ported).
+     c.shadow=[this,vehicle](const PcVehicleDrawCall& call){return shadow_leaf(call,vehicle);};
+-    vehicle_race_display_46bd30(c,race_display_,PcRaceCarDisplayInputs{request_manager_7f94c0,0u,pause_780248},vehicle,
++    vehicle_race_display_46bd30(c,race_display_,PcRaceCarDisplayInputs{0u,0u,pause_780248},vehicle,
+         [this](std::uint32_t pc){++unported_leaves[pc];});
+     ++race_car_displays;return true;
+ }
+@@ -789,6 +812,7 @@
+     });
+ }
+ bool PcSceneRenderer::texture_swap_406630(std::uint32_t token,std::uint32_t texture){
++    token=vita_actor_cube(token);
+     render_worker_fence();   // Port: render_worker.hpp (the worker's flushes read the banks)
+     auto* r=bank_resources(token>>16);
+     if(!r){   // not loaded yet here (the PC has it resident): applied when load_bank brings it

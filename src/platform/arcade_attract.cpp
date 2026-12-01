@@ -156,7 +156,7 @@ void arcade_4bf2e0(PcRaceContext& c,std::uint32_t model){
     call(c,0x448ad0u,{call(c,0x46bbe0u,{model}),0u});
     call(c,0x448ad0u,{0xbau,0u});call(c,0x448ad0u,{0xbbu,0u});
 }
-// 4BF340(esi, bl): 49FA60, 4406A0(esi, bl), event 0x181 function 0xD (the protected push at
+// 4BF340(esi, bl): 49FA60, 4406A0(esi, bl), event 0x181 function 0xD (the push at
 // 4BF34E), 8449F0 = esi, 844941 = bl.
 void arcade_4bf340(PcRaceContext& c,std::uint32_t esi,std::uint8_t bl){
     auto& m=c.m;
@@ -375,7 +375,7 @@ void arcade_banner_4c0b70(PcRaceContext& c){
     m.put32(0x844968u,create_row(c,row(m.u32(0x689f58u+i*4u)),2u,1u));
     m.put32(0x84a2c4u,0);m.put16(0x84a2c0u,0);m.put32(0x8449dcu,0);
 }
-// 4C2430 (protected head: eax = [844968]): the banner swap 844968 -> 844964 once played, the
+// 4C2430 (eax = [844968]): the banner swap 844968 -> 844964 once played, the
 // [84A214] banner, and the 2E0049 player marker for more than one player.
 void arcade_banner_4c2430(PcRaceContext& c){
     auto& m=c.m;
@@ -440,12 +440,12 @@ void arcade_step8_4c2610(PcRaceContext& c){
 void arcade_step2_4bffc0(PcRaceContext& c);
 void arcade_step4_4c0110(PcRaceContext& c);
 void arcade_step11_4c0de0(PcRaceContext& c);
-// 4C2AC0(sequence, index) (protected head: eax = byte index): run the sequence codes from
+// 4C2AC0(sequence, index) (eax = byte index): run the sequence codes from
 // index: 1 skips on (request bit 0), 2 / 4 / 5 / 6 / 8 / 11 start their screens, 9 the 2E0050
 // cursor, 3 / 7 / 10 and the others stop.
 void arcade_sequence_4c2ac0(PcRaceContext& c,std::uint32_t seq,std::uint32_t index){
     auto& m=c.m;
-    std::uint32_t v=m.u32(seq+(index&0xffu)*4u)-1u;
+    std::uint32_t v=m.u32(seq+std::uint32_t(std::int32_t(std::int8_t(index)))*4u)-1u;   // movsx: a signed index
     if(v>10u)return;
     for(;;){
         switch(v){
@@ -687,8 +687,8 @@ void arcade_fn12_ctrl_4c2b70(PcRaceContext& c,std::uint32_t w){
     arcade_sequence_4c2ac0(c,m.u32(w),i);
 }
 // ---- list, stick, panel helpers ------------------------------------------------------------
-// 4C0A10(edi work): hints 4BF8D0, the 84A320 slots (446CF0 / 446A50, protected head at
-// 4C0A1C = ecx 84A320), and the side panel 2E0011 / 2E0016 / 2E0012 / 2E0015 / 2E0013 rows
+// 4C0A10(edi work): hints 4BF8D0, the 84A320 slots (446CF0 / 446A50,
+// 4C0A1C: ecx = 84A320), and the side panel 2E0011 / 2E0016 / 2E0012 / 2E0015 / 2E0013 rows
 // (y from the 5C9334 words) for the chosen items.
 void arcade_panel_4c0a10(PcRaceContext& c,std::uint32_t w){
     auto& m=c.m;
@@ -1286,7 +1286,7 @@ void arcade_fn6_init_4c18c0(PcRaceContext& c,std::uint32_t w){
 }
 // 4C1F10 (function 7 init) / 4C2240 (function 3 init): +3E / +19 / +1A from the stick (> 100
 // selects 1), 844940 (7) or 84A2A8 (3) = 0, arrows both ways. Function 7 also clears
-// +1F / +22. (4C1F44 is the protected cmp [eax+518], 0.)
+// +1F / +22. (4C1F44: cmp [eax+518], 0.)
 namespace {
 void arcade_side_init(PcRaceContext& c,std::uint32_t w,std::uint32_t flag){
     auto& m=c.m;
@@ -1557,7 +1557,7 @@ void arcade_fn2_ctrl_4c3530(PcRaceContext& c,std::uint32_t w){
 // 4C3960 (function 3 control): the two-way choice of the 84A240 record (+3E 0 / 1, frames
 // +4 / +C or +8 / +10 then +14 for the switch, +18 / +1C on confirm, sounds 6898D8 +48 / +4C),
 // the class banner [+58] / [+5C] / [+60]; flags 2 / 3 run the sequence on (+23 = -1 on cancel).
-// (4C3A57 is the protected cmp [eax+518], 0.)
+// (4C3A57: cmp [eax+518], 0.)
 void arcade_fn3_ctrl_4c3960(PcRaceContext& c,std::uint32_t w){
     auto& m=c.m;
     std::int32_t edi=0;
@@ -1652,7 +1652,7 @@ void arcade_fn3_ctrl_4c3960(PcRaceContext& c,std::uint32_t w){
 // 4C30B0 (function 7 control): the two-way 2E004F choice (+3E, frames 5C768C / 5C76A4 or
 // 5C7698 / 5C76B0, switch 0x77 / 0x5A), confirm stores +22 (sounds 6898D8 +30 / +34,
 // 5C76C8 / 5C76D4), the 2E001A course frame of the [+1D] record; flags 2 / 3 run the sequence
-// on (+2 for one player). (4C3192 is the protected mov ecx, [eax+518].)
+// on (+2 for one player). (4C3192: mov ecx, [eax+518].)
 void arcade_fn7_ctrl_4c30b0(PcRaceContext& c,std::uint32_t w){
     auto& m=c.m;
     std::int32_t esi=0;

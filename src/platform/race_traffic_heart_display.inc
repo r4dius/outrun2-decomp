@@ -215,7 +215,7 @@
             const std::uint32_t c=q-0xfu;
             static constexpr std::uint8_t B[26]{0,12,1,12,2,12,3,12,12,12,12,12,4,5,6,7,8,12,12,9,10,12,11,5,12,7};
             switch(c<=0x19u?B[c]:12u){
-            case 0:obj(0x5e0004u);obj(0x5e0003u);break;   // second id: the protected push 45EA91 (oracle)
+            case 0:obj(0x5e0004u);obj(0x5e0003u);break;   // second id: the push at 45EA91
             case 1:obj(0x610003u);obj(0x610004u);break;
             case 2:obj(0x5a0004u);obj(0x5a0003u);break;
             case 3:obj(0x5f0003u);break;
@@ -236,7 +236,7 @@
     // 46ED20 (end of every NAVI display): in state 9 (45C440), the 3D markers of the pair records
     // 800AF8: a 570038 post scaled (1, 2, +2C) at +8 turned by +24 / +20, and a 57002F heart at the
     // pair's midpoint (raised by [5B005C]) scaled by (+30 + 1) * [628088], turned by [804384].
-    // World slot 6 = the pushed identity (409DF0 -> 410F90). Protected 44786F: esi = 800B1C.
+    // World slot 6 = the pushed identity (409DF0 -> 410F90). esi = 800B1C.
     void pairs_46ed20(){
         if(call(0x45c440u,{})!=9u)return;                 // 45C440 = [7F2428]
         push_unit();
@@ -272,7 +272,7 @@
         const std::uint32_t s=u32(0x7f2428u)-2u;
         static constexpr std::uint8_t B[24]{0,1,6,6,0,0,6,0,6,2,6,6,3,0,0,4,6,0,5,6,0,6,0,0};
         switch(s<=0x17u?B[s]:0u){
-        case 1:if(const std::uint32_t cb=u32(0x7f2524u)){if(cb!=0x45ca70u)throw std::logic_error("462CD0: display callback not ported");gates_draw_45ca70();}break;
+        case 1:if(const std::uint32_t cb=u32(0x7f2524u)){if(cb==0x45ca70u)gates_draw_45ca70();else (void)call(cb,{});}break;   // call [7F2524] (the EXE writes only 0 / 45CA70)
         case 2:markers_45b3d0();break;
         case 3:counter_45b7d0();break;
         case 4:gates_draw_45ca70();break;

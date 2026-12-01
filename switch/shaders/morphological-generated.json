@@ -1,0 +1,30 @@
+[
+  {
+    "file": "smaa_blend_fsh.glsl",
+    "sha256": "954909fcd8b5ba12c8d580f6a5bf7d613f5a150e125c5e2ca10797a8fd12f36c"
+  },
+  {
+    "file": "smaa_edge_fsh.glsl",
+    "sha256": "5c45dad76dfc617e22b885d33073977e578e076b9d89917a07ba22b46ebb4ad1"
+  },
+  {
+    "file": "smaa_weights_fsh.glsl",
+    "sha256": "82ba532a4dcd8e960ff04ec8428e556ec2a91c384b1ddc2fc9830929113fd0eb"
+  },
+  {
+    "file": "cmaa_apply_csh.glsl",
+    "sha256": "4d3818afed328336dc8d0e7e9f9592342caa41464ac8cf998d6dfdbd8e9991b0"
+  },
+  {
+    "file": "cmaa_args_csh.glsl",
+    "sha256": "077ed9e11b93f27cfa76fbdad7d7003a700ec278c03994e5c8a209a67ec2fcfa"
+  },
+  {
+    "file": "cmaa_edge_csh.glsl",
+    "sha256": "7ab5736fd7f3248fb16659981914bbf5675ece5d1600b43c1610e6db7bd860d7"
+  },
+  {
+    "file": "cmaa_shapes_csh.glsl",
+    "sha256": "3ea62cc1bdc47fe37b0ba4faec974b1331798df0ee369fb8cddcf647cb2a8511"
+  }
+]

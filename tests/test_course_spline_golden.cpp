@@ -1,3 +1,4 @@
+#include "support/replay_precision.hpp"
 // Portable replay of synthetic expected values captured from the original PC.
 // No executable/DLL, oracle, fixed mapping or x86 CPU is required by this test.
 #include "driving/pc_course_spline.hpp"
@@ -13,6 +14,7 @@ int main(int argc,char** argv){try{
     std::ifstream in(argv[1],std::ios::binary);if(!in)throw std::runtime_error("cannot open snapshot");
     std::vector<std::uint8_t> data((std::istreambuf_iterator<char>(in)),{});Bytes b(data.data(),data.size());
     if(data.size()<20||std::memcmp(data.data(),"OR2S014\0",8)||b.u32(8)!=1)throw std::runtime_error("invalid spline snapshot header");
+    outrun::testing::ReplayPrecision precision(b.u32(12));
     const auto count=b.u32(16);constexpr std::size_t record_size=36+0x380*2;
     if(count==0||data.size()!=20+std::size_t(count)*record_size)throw std::runtime_error("invalid record count/size");
     std::array<unsigned,11> counts{};unsigned failures=0;

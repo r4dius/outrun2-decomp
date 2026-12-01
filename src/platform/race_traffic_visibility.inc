@@ -119,10 +119,14 @@
             const float sr=std::fabs(smul(r,ww));
             pf(S,sx);pf(S+4,sy);pf(S+8,sz);pf(S+0xc,sr);
             bool on=true;
+            // x bounds 5DA2D4 / 6281C8 (-320 / 320); port: screen_edge_cull_fix (enhancements/tweaks.hpp)
+            // takes the Hor+ wide view's instead.
+            const float half=enhancements::tweak_cull_half_width();
+            const float high=half==320.0f?K(0x6281c8u):half,low=half==320.0f?K(0x5da2d4u):-half;
             if(gt(f32(cam+0xbc),ssub(r,sz)))on=false;
             else if(gt(ssub(ssub(0.0f,sz),r),f32(cam+0xc0)))on=false;
-            else if(gt(K(0x5da2d4u),sadd(sx,sr)))on=false;
-            else if(gt(ssub(sx,sr),K(0x6281c8u)))on=false;
+            else if(gt(low,sadd(sx,sr)))on=false;
+            else if(gt(ssub(sx,sr),high))on=false;
             else if(gt(K(0x5c6fc8u),sadd(sy,sr)))on=false;
             else if(gt(ssub(sy,sr),K(0x6281ccu)))on=false;
             p32(w+0x54,on?u32(w+0x54)|1u:u32(w+0x54)&~1u);

@@ -1,0 +1,2436 @@
+{
+  "fontSha256": "1006411ab358d654dfed91242692c31e4ab160bada2afcbeb175d19589738ba0",
+  "symbolsSha256": "d41c7be76da580dff3e46893ff7ca2fb1a31026cc90d437524f1159edfa294df",
+  "atlas": [
+    4096,
+    2048
+  ],
+  "scale": 8,
+  "cell": 18,
+  "pixelSize": 112,
+  "baselinePixels": 112,
+  "pairCount": 0,
+  "glyphs": [
+    {
+      "slot": 32,
+      "kind": "TTF glyph",
+      "advance": 3.25,
+      "offsetX": 0.0,
+      "inkBoundsPixels": null,
+      "baselinePixels": 112
+    },
+    {
+      "slot": 33,
+      "kind": "TTF glyph",
+      "advance": 3.5,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        3,
+        30,
+        24,
+        115
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 34,
+      "kind": "TTF glyph",
+      "advance": 5.25,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        1,
+        25,
+        38,
+        59
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 35,
+      "kind": "TTF glyph",
+      "advance": 7.5,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        1,
+        30,
+        58,
+        115
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 36,
+      "kind": "TTF glyph",
+      "advance": 7.625,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        2,
+        17,
+        58,
+        126
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 37,
+      "kind": "TTF glyph",
+      "advance": 8.875,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        2,
+        29,
+        68,
+        116
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 38,
+      "kind": "TTF glyph",
+      "advance": 8.0,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        1,
+        29,
+        63,
+        116
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 39,
+      "kind": "TTF glyph",
+      "advance": 3.125,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        0,
+        25,
+        21,
+        59
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 40,
+      "kind": "TTF glyph",
+      "advance": 4.5,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        3,
+        21,
+        35,
+        139
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 41,
+      "kind": "TTF glyph",
+      "advance": 4.5,
+      "offsetX": -0.125,
+      "inkBoundsPixels": [
+        0,
+        21,
+        32,
+        140
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 42,
+      "kind": "TTF glyph",
+      "advance": 6.25,
+      "offsetX": -0.25,
+      "inkBoundsPixels": [
+        0,
+        30,
+        53,
+        83
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 43,
+      "kind": "TTF glyph",
+      "advance": 8.0,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        2,
+        49,
+        59,
+        107
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 44,
+      "kind": "TTF glyph",
+      "advance": 2.75,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        2,
+        97,
+        19,
+        129
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 45,
+      "kind": "TTF glyph",
+      "advance": 4.75,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        2,
+        69,
+        33,
+        86
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 46,
+      "kind": "TTF glyph",
+      "advance": 2.75,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        2,
+        97,
+        19,
+        115
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 47,
+      "kind": "TTF glyph",
+      "advance": 4.75,
+      "offsetX": -0.375,
+      "inkBoundsPixels": [
+        0,
+        30,
+        40,
+        121
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 48,
+      "kind": "TTF glyph",
+      "advance": 8.25,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        2,
+        29,
+        63,
+        116
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 49,
+      "kind": "TTF glyph",
+      "advance": 5.125,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        3,
+        30,
+        36,
+        115
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 50,
+      "kind": "TTF glyph",
+      "advance": 8.25,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        1,
+        29,
+        62,
+        115
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 51,
+      "kind": "TTF glyph",
+      "advance": 8.0,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        0,
+        29,
+        62,
+        116
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 52,
+      "kind": "TTF glyph",
+      "advance": 8.25,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        0,
+        30,
+        61,
+        115
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 53,
+      "kind": "TTF glyph",
+      "advance": 8.375,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        2,
+        30,
+        64,
+        116
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 54,
+      "kind": "TTF glyph",
+      "advance": 8.375,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        2,
+        29,
+        63,
+        116
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 55,
+      "kind": "TTF glyph",
+      "advance": 8.0,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        0,
+        30,
+        62,
+        115
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 56,
+      "kind": "TTF glyph",
+      "advance": 8.25,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        2,
+        29,
+        63,
+        116
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 57,
+      "kind": "TTF glyph",
+      "advance": 9.0,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        2,
+        29,
+        64,
+        116
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 58,
+      "kind": "TTF glyph",
+      "advance": 2.75,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        2,
+        60,
+        19,
+        115
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 59,
+      "kind": "TTF glyph",
+      "advance": 2.75,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        2,
+        60,
+        19,
+        129
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 60,
+      "kind": "TTF glyph",
+      "advance": 6.375,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        0,
+        49,
+        44,
+        106
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 61,
+      "kind": "TTF glyph",
+      "advance": 6.875,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        4,
+        56,
+        50,
+        96
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 62,
+      "kind": "TTF glyph",
+      "advance": 6.375,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        3,
+        49,
+        49,
+        106
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 63,
+      "kind": "TTF glyph",
+      "advance": 6.125,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        0,
+        29,
+        47,
+        115
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 64,
+      "kind": "TTF glyph",
+      "advance": 10.625,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        2,
+        23,
+        82,
+        122
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 65,
+      "kind": "TTF glyph",
+      "advance": 8.25,
+      "offsetX": -0.25,
+      "inkBoundsPixels": [
+        0,
+        30,
+        68,
+        115
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 66,
+      "kind": "TTF glyph",
+      "advance": 7.875,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        3,
+        30,
+        59,
+        115
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 67,
+      "kind": "TTF glyph",
+      "advance": 7.875,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        2,
+        29,
+        62,
+        116
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 68,
+      "kind": "TTF glyph",
+      "advance": 8.0,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        3,
+        30,
+        59,
+        115
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 69,
+      "kind": "TTF glyph",
+      "advance": 6.875,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        3,
+        30,
+        54,
+        115
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 70,
+      "kind": "TTF glyph",
+      "advance": 6.75,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        3,
+        30,
+        52,
+        115
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 71,
+      "kind": "TTF glyph",
+      "advance": 8.375,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        2,
+        29,
+        62,
+        116
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 72,
+      "kind": "TTF glyph",
+      "advance": 8.625,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        3,
+        30,
+        64,
+        115
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 73,
+      "kind": "TTF glyph",
+      "advance": 5.0,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        3,
+        30,
+        35,
+        115
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 74,
+      "kind": "TTF glyph",
+      "advance": 7.0,
+      "offsetX": -0.125,
+      "inkBoundsPixels": [
+        0,
+        30,
+        51,
+        116
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 75,
+      "kind": "TTF glyph",
+      "advance": 7.75,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        3,
+        30,
+        64,
+        115
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 76,
+      "kind": "TTF glyph",
+      "advance": 6.75,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        3,
+        30,
+        52,
+        115
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 77,
+      "kind": "TTF glyph",
+      "advance": 10.625,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        3,
+        30,
+        80,
+        115
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 78,
+      "kind": "TTF glyph",
+      "advance": 8.625,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        3,
+        30,
+        63,
+        115
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 79,
+      "kind": "TTF glyph",
+      "advance": 8.5,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        2,
+        29,
+        63,
+        116
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 80,
+      "kind": "TTF glyph",
+      "advance": 7.875,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        3,
+        30,
+        61,
+        115
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 81,
+      "kind": "TTF glyph",
+      "advance": 8.375,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        2,
+        29,
+        63,
+        118
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 82,
+      "kind": "TTF glyph",
+      "advance": 7.625,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        3,
+        30,
+        61,
+        115
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 83,
+      "kind": "TTF glyph",
+      "advance": 7.5,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        2,
+        29,
+        57,
+        116
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 84,
+      "kind": "TTF glyph",
+      "advance": 7.375,
+      "offsetX": -0.125,
+      "inkBoundsPixels": [
+        0,
+        30,
+        60,
+        115
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 85,
+      "kind": "TTF glyph",
+      "advance": 8.0,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        2,
+        30,
+        59,
+        116
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 86,
+      "kind": "TTF glyph",
+      "advance": 8.0,
+      "offsetX": -0.25,
+      "inkBoundsPixels": [
+        0,
+        30,
+        66,
+        115
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 87,
+      "kind": "TTF glyph",
+      "advance": 10.5,
+      "offsetX": -0.125,
+      "inkBoundsPixels": [
+        0,
+        30,
+        84,
+        115
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 88,
+      "kind": "TTF glyph",
+      "advance": 7.75,
+      "offsetX": -0.125,
+      "inkBoundsPixels": [
+        0,
+        30,
+        63,
+        115
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 89,
+      "kind": "TTF glyph",
+      "advance": 7.625,
+      "offsetX": -0.25,
+      "inkBoundsPixels": [
+        0,
+        30,
+        63,
+        115
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 90,
+      "kind": "TTF glyph",
+      "advance": 7.375,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        1,
+        30,
+        57,
+        115
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 91,
+      "kind": "TTF glyph",
+      "advance": 6.25,
+      "offsetX": -0.125,
+      "inkBoundsPixels": [
+        0,
+        50,
+        51,
+        115
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 92,
+      "kind": "TTF glyph",
+      "advance": 5.25,
+      "offsetX": -0.25,
+      "inkBoundsPixels": [
+        0,
+        30,
+        47,
+        121
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 93,
+      "kind": "project symbol",
+      "advance": 16.0,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        0,
+        22,
+        120,
+        124
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 94,
+      "kind": "TTF glyph",
+      "advance": 5.375,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        0,
+        30,
+        42,
+        75
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 95,
+      "kind": "TTF glyph",
+      "advance": 6.25,
+      "offsetX": -0.375,
+      "inkBoundsPixels": [
+        0,
+        109,
+        54,
+        126
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 96,
+      "kind": "TTF glyph",
+      "advance": 3.125,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        2,
+        24,
+        23,
+        57
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 97,
+      "kind": "TTF glyph",
+      "advance": 6.625,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        1,
+        49,
+        50,
+        116
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 98,
+      "kind": "TTF glyph",
+      "advance": 6.875,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        2,
+        25,
+        53,
+        116
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 99,
+      "kind": "TTF glyph",
+      "advance": 6.375,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        1,
+        49,
+        50,
+        116
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 100,
+      "kind": "TTF glyph",
+      "advance": 6.875,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        0,
+        25,
+        51,
+        116
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 101,
+      "kind": "TTF glyph",
+      "advance": 6.75,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        1,
+        49,
+        51,
+        116
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 102,
+      "kind": "TTF glyph",
+      "advance": 4.625,
+      "offsetX": -0.125,
+      "inkBoundsPixels": [
+        0,
+        24,
+        38,
+        115
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 103,
+      "kind": "TTF glyph",
+      "advance": 7.0,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        1,
+        49,
+        52,
+        138
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 104,
+      "kind": "TTF glyph",
+      "advance": 6.875,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        2,
+        25,
+        51,
+        115
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 105,
+      "kind": "TTF glyph",
+      "advance": 3.375,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        2,
+        27,
+        23,
+        115
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 106,
+      "kind": "TTF glyph",
+      "advance": 3.375,
+      "offsetX": -0.75,
+      "inkBoundsPixels": [
+        0,
+        27,
+        29,
+        139
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 107,
+      "kind": "TTF glyph",
+      "advance": 6.625,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        2,
+        25,
+        54,
+        115
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 108,
+      "kind": "TTF glyph",
+      "advance": 3.5,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        3,
+        25,
+        22,
+        115
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 109,
+      "kind": "TTF glyph",
+      "advance": 10.375,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        2,
+        49,
+        79,
+        115
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 110,
+      "kind": "TTF glyph",
+      "advance": 6.875,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        2,
+        49,
+        51,
+        115
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 111,
+      "kind": "TTF glyph",
+      "advance": 6.875,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        1,
+        49,
+        53,
+        116
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 112,
+      "kind": "TTF glyph",
+      "advance": 6.875,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        2,
+        49,
+        53,
+        137
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 113,
+      "kind": "TTF glyph",
+      "advance": 6.875,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        0,
+        49,
+        51,
+        137
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 114,
+      "kind": "TTF glyph",
+      "advance": 4.625,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        2,
+        49,
+        36,
+        115
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 115,
+      "kind": "TTF glyph",
+      "advance": 6.25,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        2,
+        49,
+        48,
+        116
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 116,
+      "kind": "TTF glyph",
+      "advance": 4.25,
+      "offsetX": -0.25,
+      "inkBoundsPixels": [
+        0,
+        36,
+        35,
+        116
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 117,
+      "kind": "TTF glyph",
+      "advance": 6.875,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        2,
+        50,
+        51,
+        116
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 118,
+      "kind": "TTF glyph",
+      "advance": 6.25,
+      "offsetX": -0.25,
+      "inkBoundsPixels": [
+        0,
+        50,
+        51,
+        115
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 119,
+      "kind": "TTF glyph",
+      "advance": 8.875,
+      "offsetX": -0.25,
+      "inkBoundsPixels": [
+        0,
+        50,
+        73,
+        115
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 120,
+      "kind": "TTF glyph",
+      "advance": 6.25,
+      "offsetX": -0.125,
+      "inkBoundsPixels": [
+        0,
+        50,
+        51,
+        115
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 121,
+      "kind": "TTF glyph",
+      "advance": 6.125,
+      "offsetX": -0.25,
+      "inkBoundsPixels": [
+        0,
+        50,
+        51,
+        139
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 122,
+      "kind": "TTF glyph",
+      "advance": 6.25,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        1,
+        50,
+        47,
+        115
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 123,
+      "kind": "TTF command badge",
+      "advance": 9.75,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        0,
+        16,
+        76,
+        72
+      ],
+      "baselinePixels": 69
+    },
+    {
+      "slot": 124,
+      "kind": "TTF glyph",
+      "advance": 5.25,
+      "offsetX": -0.25,
+      "inkBoundsPixels": [
+        0,
+        30,
+        47,
+        121
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 125,
+      "kind": "TTF command badge",
+      "advance": 13.625,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        1,
+        16,
+        107,
+        72
+      ],
+      "baselinePixels": 69
+    },
+    {
+      "slot": 126,
+      "kind": "TTF command badge",
+      "advance": 14.625,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        1,
+        16,
+        115,
+        72
+      ],
+      "baselinePixels": 69
+    },
+    {
+      "slot": 127,
+      "kind": "TTF glyph",
+      "advance": 3.625,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        3,
+        17,
+        29,
+        133
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 128,
+      "kind": "TTF glyph",
+      "advance": 3.625,
+      "offsetX": -0.25,
+      "inkBoundsPixels": [
+        0,
+        17,
+        26,
+        133
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 129,
+      "kind": "TTF glyph",
+      "advance": 7.25,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        2,
+        29,
+        57,
+        115
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 130,
+      "kind": "TTF glyph",
+      "advance": 7.0,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        2,
+        29,
+        53,
+        116
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 131,
+      "kind": "TTF glyph",
+      "advance": 6.625,
+      "offsetX": -0.25,
+      "inkBoundsPixels": [
+        0,
+        30,
+        55,
+        115
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 132,
+      "kind": "TTF glyph",
+      "advance": 7.875,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        2,
+        64,
+        59,
+        94
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 133,
+      "kind": "TTF glyph",
+      "advance": 5.375,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        0,
+        30,
+        42,
+        75
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 134,
+      "kind": "TTF glyph",
+      "advance": 6.125,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        0,
+        29,
+        47,
+        115
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 135,
+      "kind": "TTF glyph",
+      "advance": 4.25,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        0,
+        22,
+        32,
+        134
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 136,
+      "kind": "TTF glyph",
+      "advance": 4.25,
+      "offsetX": -0.125,
+      "inkBoundsPixels": [
+        0,
+        22,
+        33,
+        134
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 137,
+      "kind": "TTF glyph",
+      "advance": 8.25,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        2,
+        29,
+        63,
+        116
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 138,
+      "kind": "TTF glyph",
+      "advance": 6.625,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        1,
+        25,
+        50,
+        116
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 139,
+      "kind": "TTF glyph",
+      "advance": 6.625,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        1,
+        25,
+        50,
+        116
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 140,
+      "kind": "TTF glyph",
+      "advance": 6.625,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        1,
+        25,
+        50,
+        116
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 141,
+      "kind": "TTF glyph",
+      "advance": 6.625,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        1,
+        28,
+        50,
+        116
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 142,
+      "kind": "TTF glyph",
+      "advance": 6.75,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        1,
+        25,
+        51,
+        116
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 143,
+      "kind": "TTF glyph",
+      "advance": 6.75,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        1,
+        25,
+        51,
+        116
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 144,
+      "kind": "TTF glyph",
+      "advance": 6.75,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        1,
+        25,
+        51,
+        116
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 145,
+      "kind": "TTF glyph",
+      "advance": 6.75,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        1,
+        28,
+        51,
+        116
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 146,
+      "kind": "TTF glyph",
+      "advance": 3.5,
+      "offsetX": -1.125,
+      "inkBoundsPixels": [
+        0,
+        26,
+        32,
+        115
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 147,
+      "kind": "TTF glyph",
+      "advance": 3.5,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        3,
+        26,
+        35,
+        115
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 148,
+      "kind": "TTF glyph",
+      "advance": 3.5,
+      "offsetX": -0.875,
+      "inkBoundsPixels": [
+        0,
+        26,
+        41,
+        115
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 149,
+      "kind": "TTF glyph",
+      "advance": 3.5,
+      "offsetX": -1.25,
+      "inkBoundsPixels": [
+        0,
+        29,
+        46,
+        115
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 150,
+      "kind": "TTF glyph",
+      "advance": 6.875,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        1,
+        25,
+        53,
+        116
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 151,
+      "kind": "TTF glyph",
+      "advance": 6.875,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        1,
+        25,
+        53,
+        116
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 152,
+      "kind": "TTF glyph",
+      "advance": 6.875,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        1,
+        25,
+        53,
+        116
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 153,
+      "kind": "TTF glyph",
+      "advance": 6.875,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        1,
+        28,
+        53,
+        116
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 154,
+      "kind": "TTF glyph",
+      "advance": 6.875,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        2,
+        25,
+        51,
+        116
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 155,
+      "kind": "TTF glyph",
+      "advance": 6.875,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        2,
+        25,
+        51,
+        116
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 156,
+      "kind": "TTF glyph",
+      "advance": 6.875,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        2,
+        25,
+        51,
+        116
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 157,
+      "kind": "TTF glyph",
+      "advance": 6.875,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        2,
+        28,
+        51,
+        116
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 158,
+      "kind": "TTF glyph",
+      "advance": 6.125,
+      "offsetX": -0.25,
+      "inkBoundsPixels": [
+        0,
+        25,
+        51,
+        139
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 159,
+      "kind": "TTF glyph",
+      "advance": 6.125,
+      "offsetX": -0.25,
+      "inkBoundsPixels": [
+        0,
+        28,
+        51,
+        139
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 160,
+      "kind": "TTF glyph",
+      "advance": 6.375,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        1,
+        49,
+        50,
+        140
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 161,
+      "kind": "TTF glyph",
+      "advance": 7.625,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        3,
+        24,
+        59,
+        116
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 162,
+      "kind": "TTF glyph",
+      "advance": 6.625,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        1,
+        20,
+        50,
+        116
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 163,
+      "kind": "TTF glyph",
+      "advance": 10.25,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        0,
+        49,
+        80,
+        116
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 164,
+      "kind": "TTF glyph",
+      "advance": 8.25,
+      "offsetX": -0.25,
+      "inkBoundsPixels": [
+        0,
+        8,
+        68,
+        115
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 165,
+      "kind": "TTF glyph",
+      "advance": 8.25,
+      "offsetX": -0.25,
+      "inkBoundsPixels": [
+        0,
+        8,
+        68,
+        115
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 166,
+      "kind": "TTF glyph",
+      "advance": 8.25,
+      "offsetX": -0.25,
+      "inkBoundsPixels": [
+        0,
+        8,
+        68,
+        115
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 167,
+      "kind": "TTF glyph",
+      "advance": 8.25,
+      "offsetX": -0.25,
+      "inkBoundsPixels": [
+        0,
+        11,
+        68,
+        115
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 168,
+      "kind": "TTF glyph",
+      "advance": 6.875,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        3,
+        8,
+        54,
+        115
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 169,
+      "kind": "TTF glyph",
+      "advance": 6.875,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        3,
+        8,
+        54,
+        115
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 170,
+      "kind": "TTF glyph",
+      "advance": 6.875,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        3,
+        8,
+        54,
+        115
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 171,
+      "kind": "TTF glyph",
+      "advance": 6.875,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        3,
+        11,
+        54,
+        115
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 172,
+      "kind": "TTF glyph",
+      "advance": 5.0,
+      "offsetX": -0.375,
+      "inkBoundsPixels": [
+        0,
+        8,
+        38,
+        115
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 173,
+      "kind": "TTF glyph",
+      "advance": 5.0,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        3,
+        8,
+        41,
+        115
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 174,
+      "kind": "TTF glyph",
+      "advance": 5.0,
+      "offsetX": -0.125,
+      "inkBoundsPixels": [
+        0,
+        8,
+        41,
+        115
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 175,
+      "kind": "TTF glyph",
+      "advance": 5.0,
+      "offsetX": -0.5,
+      "inkBoundsPixels": [
+        0,
+        11,
+        46,
+        115
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 176,
+      "kind": "TTF glyph",
+      "advance": 8.5,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        2,
+        8,
+        63,
+        116
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 177,
+      "kind": "TTF glyph",
+      "advance": 8.5,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        2,
+        8,
+        63,
+        116
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 178,
+      "kind": "TTF glyph",
+      "advance": 8.5,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        2,
+        8,
+        63,
+        116
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 179,
+      "kind": "TTF glyph",
+      "advance": 8.5,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        2,
+        11,
+        63,
+        116
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 180,
+      "kind": "TTF glyph",
+      "advance": 8.0,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        2,
+        8,
+        59,
+        116
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 181,
+      "kind": "TTF glyph",
+      "advance": 8.0,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        2,
+        8,
+        59,
+        116
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 182,
+      "kind": "TTF glyph",
+      "advance": 8.0,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        2,
+        8,
+        59,
+        116
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 183,
+      "kind": "TTF glyph",
+      "advance": 8.0,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        2,
+        11,
+        59,
+        116
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 184,
+      "kind": "TTF glyph",
+      "advance": 7.625,
+      "offsetX": -0.25,
+      "inkBoundsPixels": [
+        0,
+        8,
+        63,
+        115
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 185,
+      "kind": "TTF glyph",
+      "advance": 6.125,
+      "offsetX": -0.25,
+      "inkBoundsPixels": [
+        0,
+        28,
+        51,
+        139
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 186,
+      "kind": "TTF glyph",
+      "advance": 7.875,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        2,
+        29,
+        62,
+        140
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 187,
+      "kind": "TTF glyph",
+      "advance": 7.625,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        3,
+        24,
+        59,
+        116
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 188,
+      "kind": "TTF glyph",
+      "advance": 8.25,
+      "offsetX": -0.25,
+      "inkBoundsPixels": [
+        0,
+        3,
+        68,
+        115
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 189,
+      "kind": "TTF glyph",
+      "advance": 11.375,
+      "offsetX": -0.375,
+      "inkBoundsPixels": [
+        0,
+        30,
+        92,
+        115
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 190,
+      "kind": "project symbol",
+      "advance": 16.0,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        0,
+        8,
+        120,
+        128
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 191,
+      "kind": "project symbol",
+      "advance": 16.0,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        0,
+        8,
+        120,
+        128
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 192,
+      "kind": "project symbol",
+      "advance": 16.0,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        0,
+        8,
+        120,
+        128
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 193,
+      "kind": "project symbol",
+      "advance": 16.0,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        0,
+        8,
+        120,
+        128
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 194,
+      "kind": "project symbol",
+      "advance": 15.875,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        0,
+        8,
+        119,
+        128
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 195,
+      "kind": "project symbol",
+      "advance": 16.0,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        0,
+        8,
+        120,
+        128
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 196,
+      "kind": "project symbol",
+      "advance": 16.0,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        0,
+        12,
+        120,
+        126
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 197,
+      "kind": "project symbol",
+      "advance": 16.0,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        0,
+        22,
+        120,
+        124
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 198,
+      "kind": "project symbol",
+      "advance": 16.0,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        0,
+        18,
+        120,
+        118
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 199,
+      "kind": "project symbol",
+      "advance": 16.0,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        0,
+        18,
+        120,
+        118
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 200,
+      "kind": "TTF glyph",
+      "advance": 11.125,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        1,
+        29,
+        84,
+        116
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 201,
+      "kind": "TTF glyph",
+      "advance": 7.75,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        3,
+        30,
+        55,
+        65
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 202,
+      "kind": "TTF glyph",
+      "advance": 11.0,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        1,
+        29,
+        84,
+        116
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 203,
+      "kind": "TTF glyph",
+      "advance": 7.375,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        1,
+        8,
+        57,
+        116
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 204,
+      "kind": "TTF glyph",
+      "advance": 6.875,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        2,
+        26,
+        51,
+        115
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 205,
+      "kind": "TTF glyph",
+      "advance": 5.375,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        3,
+        29,
+        38,
+        63
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 206,
+      "kind": "TTF glyph",
+      "advance": 8.625,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        3,
+        9,
+        63,
+        115
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 207,
+      "kind": "TTF glyph",
+      "advance": 6.125,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        0,
+        49,
+        48,
+        136
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 208,
+      "kind": "TTF glyph",
+      "advance": 3.625,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        3,
+        49,
+        24,
+        135
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 209,
+      "kind": "project missing-glyph box",
+      "advance": 12.0,
+      "offsetX": 0.0,
+      "inkBoundsPixels": [
+        4,
+        24,
+        85,
+        105
+      ],
+      "baselinePixels": 112
+    },
+    {
+      "slot": 210,
+      "kind": "unused",
+      "advance": 0.0,
+      "offsetX": 0.0,
+      "inkBoundsPixels": null,
+      "baselinePixels": 112
+    },
+    {
+      "slot": 211,
+      "kind": "unused",
+      "advance": 0.0,
+      "offsetX": 0.0,
+      "inkBoundsPixels": null,
+      "baselinePixels": 112
+    },
+    {
+      "slot": 212,
+      "kind": "unused",
+      "advance": 0.0,
+      "offsetX": 0.0,
+      "inkBoundsPixels": null,
+      "baselinePixels": 112
+    },
+    {
+      "slot": 213,
+      "kind": "unused",
+      "advance": 0.0,
+      "offsetX": 0.0,
+      "inkBoundsPixels": null,
+      "baselinePixels": 112
+    },
+    {
+      "slot": 214,
+      "kind": "unused",
+      "advance": 0.0,
+      "offsetX": 0.0,
+      "inkBoundsPixels": null,
+      "baselinePixels": 112
+    },
+    {
+      "slot": 215,
+      "kind": "unused",
+      "advance": 0.0,
+      "offsetX": 0.0,
+      "inkBoundsPixels": null,
+      "baselinePixels": 112
+    },
+    {
+      "slot": 216,
+      "kind": "unused",
+      "advance": 0.0,
+      "offsetX": 0.0,
+      "inkBoundsPixels": null,
+      "baselinePixels": 112
+    },
+    {
+      "slot": 217,
+      "kind": "unused",
+      "advance": 0.0,
+      "offsetX": 0.0,
+      "inkBoundsPixels": null,
+      "baselinePixels": 112
+    },
+    {
+      "slot": 218,
+      "kind": "unused",
+      "advance": 0.0,
+      "offsetX": 0.0,
+      "inkBoundsPixels": null,
+      "baselinePixels": 112
+    },
+    {
+      "slot": 219,
+      "kind": "unused",
+      "advance": 0.0,
+      "offsetX": 0.0,
+      "inkBoundsPixels": null,
+      "baselinePixels": 112
+    },
+    {
+      "slot": 220,
+      "kind": "unused",
+      "advance": 0.0,
+      "offsetX": 0.0,
+      "inkBoundsPixels": null,
+      "baselinePixels": 112
+    },
+    {
+      "slot": 221,
+      "kind": "unused",
+      "advance": 0.0,
+      "offsetX": 0.0,
+      "inkBoundsPixels": null,
+      "baselinePixels": 112
+    },
+    {
+      "slot": 222,
+      "kind": "unused",
+      "advance": 0.0,
+      "offsetX": 0.0,
+      "inkBoundsPixels": null,
+      "baselinePixels": 112
+    },
+    {
+      "slot": 223,
+      "kind": "unused",
+      "advance": 0.0,
+      "offsetX": 0.0,
+      "inkBoundsPixels": null,
+      "baselinePixels": 112
+    }
+  ]
+}

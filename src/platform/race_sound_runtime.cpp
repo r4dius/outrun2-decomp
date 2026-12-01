@@ -1,4 +1,7 @@
+#include "system/runtime_attribution.hpp"
 #include "platform/pc_network.hpp"
+#include "system/port_fault.hpp"
+#include "system/fault_log.hpp"
 #include "platform/race_ghosts_runtime.hpp"
 #include "platform/race_traffic_runtime.hpp"
 #include "platform/race_sound_runtime.hpp"
@@ -23,7 +26,7 @@ struct Binding final : RaceSoundServices {
     NativeRaceSound& s;
     PcRaceMemory& area;                       // AREA owner memory (7D2D80.. block, course records)
     Binding(NativeRuntimeContext& ctx,NativeRaceSound& snd,PcRaceMemory& a):c(ctx),s(snd),area(a){}
-    void routed(std::uint32_t pc){++s.routed[pc];}
+    void routed(std::uint32_t pc){runtime_attribution_count(s.routed,pc);}
     // 44C8D0 over the area memory (count [7D33C4], records [7D33BC]).
     std::uint32_t find_stage(std::uint32_t key){
         const std::int32_t n=area.i32(0x7d33c4u);if(n<=0)return 0u;
@@ -50,7 +53,7 @@ struct Binding final : RaceSoundServices {
     }
     std::uint16_t pc_44dd60(std::uint32_t key,std::uint32_t side)override{return side_word(0x44dd60u,key,side,0x7cu);}
     std::uint16_t pc_44dd90(std::uint32_t key,std::uint32_t side)override{return side_word(0x44dd90u,key,side,0x7eu);}
-    // 44B7B0 (bridge 447F7A: al = byte [7D33D0]), as the race manager binding.
+    // 44B7B0 (al = byte [7D33D0]), as the race manager binding.
     std::uint8_t pc_44b7b0(std::uint32_t arg)override{
         routed(0x44b7b0u);
         if(area.u8(0x7d33d0u)&&arg==0u)return 1u;
@@ -67,11 +70,11 @@ struct Binding final : RaceSoundServices {
     std::uint8_t pc_43f9c0()override{routed(0x43f9c0u);return c.start_mode.game_flag_780248;}
     std::uint32_t pc_55a930()override{routed(0x55a930u);return c.start_mode.manager_state_7f94c0!=0u?1u:0u;}
     void pc_42eff0(std::uint32_t channel,std::uint32_t value,std::uint32_t code)override{
-        ++s.ics_updates;s.ics_last[(std::uint64_t(channel)<<32)|code]=value;
+        ++s.ics_updates;runtime_attribution_value(s.ics_last,(std::uint64_t(channel)<<32)|code,value);
         c.pc_sound.ics_42eff0(channel,value,code);
     }
     void pc_42f0d0(std::uint32_t command)override{
-        if(s.effect&&s.effect(command))++s.played[command];else ++s.refused[command];
+        if(s.effect&&s.effect(command))runtime_attribution_count(s.played,command);else ++s.refused[command];
     }
     void pc_427630()override{++s.clear_alls;c.pc_sound.clear_all_427630();if(s.stop_all)s.stop_all();}
 };
@@ -138,9 +141,9 @@ bool native_race_sound_invoke(NativeRuntimeContext& c,std::uint32_t callback,PcS
         if(kind==1){race_sound_init_424650(s.state,w,b);s.initialized=true;}
         else if(kind==2)race_sound_control_424700(s.state,w,b);
         else{race_sound_destroy_424790(s.state,b);s.initialized=false;}
-    }catch(const SoundMissing& e){latch(s,e.pc,e.what());}
-    catch(const PcRaceUnmapped& e){latch(s,e.address,std::string("unmapped PC address: ")+e.what());}
-    catch(const std::exception& e){latch(s,0xffffffffu,e.what());}
+    }catch(const SoundMissing& e){fault_log("%s: %s","race sound",e.what());latch(s,e.pc,e.what());}
+    catch(const PcRaceUnmapped& e){OR2_PORT_FAULT();latch(s,e.address,std::string("unmapped PC address: ")+e.what());}
+    catch(const std::exception& e){OR2_PORT_FAULT();latch(s,0xffffffffu,e.what());}
     queue_out(c,s.state);
     return true;
 }
@@ -148,6 +151,8 @@ std::string native_race_sound_status(const NativeRuntimeContext& c){
     const auto& s=c.race.sound;std::ostringstream o;
     o<<"race sound inits="<<s.inits<<" controls="<<s.controls<<" destroys="<<s.destroys<<" skipped="<<s.skipped
      <<" ics="<<s.ics_updates<<" clear_all="<<s.clear_alls<<" comm_trans="<<s.comm_trans<<" fade9560cc="<<s.state.f32(0x9560ccu)<<" count955c9c="<<s.state.u32(0x955c9cu)<<std::hex;
+    o<<" call-attribution="<<(runtime_attribution_enabled()?"on":"off")<<" (enabled periods only) routed:";
+    for(const auto& [pc,n]:s.routed)o<<' '<<pc<<'x'<<std::dec<<n<<std::hex;
     o<<" played:";for(const auto& [k,n]:s.played)o<<' '<<k<<'x'<<std::dec<<n<<std::hex;
     o<<" refused:";for(const auto& [k,n]:s.refused)o<<' '<<k<<'x'<<std::dec<<n<<std::hex;
     o<<" missing:";for(const auto& [k,n]:s.missing)o<<' '<<k<<'x'<<std::dec<<n<<std::hex;

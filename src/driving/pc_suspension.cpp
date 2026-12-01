@@ -1,4 +1,5 @@
 #include "driving/pc_suspension.hpp"
+#include "driving/pc_d3dx.hpp"
 #include "driving/pc_x87.hpp"
 #include "driving/pc_matrix_stack.hpp"
 #include "driving/pc_wheel_dynamics.hpp"
@@ -24,6 +25,9 @@ struct Vec3 { float x,y,z; };
 struct Mat4 { std::array<float,16> m{}; };
 Mat4 read_mat(Bytes b,std::size_t o){Mat4 r;for(std::size_t i=0;i<16;++i)r.m[i]=b.f32(o+i*4);return r;}
 Vec3 transform_normal(const Vec3& v,const Mat4& m){
+    if(pc_d3dx_cpu_profile()==PcD3dxCpuProfile::ReferenceSse){
+        const auto n=pc_d3dx_vec3_transform_normal({v.x,v.y,v.z},m.m);return {n[0],n[1],n[2]};
+    }
     // d3dx9_29 D3DXVec3TransformNormal uses row-vector D3DX semantics.
     return {
       static_cast<float>((X87(v.z)*m.m[8]+X87(v.y)*m.m[4])+X87(v.x)*m.m[0]),

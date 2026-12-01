@@ -1,0 +1,153 @@
+--- a/src/platform/pc_sound.cpp
++++ b/src/platform/pc_sound.cpp
+@@ -1,3 +1,5 @@
++#include "platform/vita_audio_lock.hpp"
++#include "system/perf.hpp"
+ #include "system/exe_image.hpp"
+ #include <cstdio>
+ #include <cstdlib>
+@@ -53,7 +55,8 @@
+     for(auto& c:channels_){c=Channel{};}
+     fade_in_.reserve(32);fade_out_.reserve(32);
+ }
+-void PcSound::boot_424600(){slot_bank_.fill(0xffu);master_957be4=0x41;}
++void PcSound::boot_424600(){VitaAudioLock audio_lock;   // Vita R18: per call (vita_audio_lock.hpp)
++    slot_bank_.fill(0xffu);master_957be4=0x41;}
+ double PcSound::now_ms()const{
+     static const auto origin=std::chrono::steady_clock::now();
+     return std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-origin).count();
+@@ -61,7 +64,8 @@
+ void PcSound::error(const std::string& e){if(errors.size()<32)errors.push_back(e);}
+ 
+ // ---- banks --------------------------------------------------------------
+-std::uint32_t PcSound::request_427700(std::uint32_t arg){
++std::uint32_t PcSound::request_427700(std::uint32_t arg){VitaAudioLock audio_lock;   // Vita R18: per call (vita_audio_lock.hpp)
++    
+     if(!ready)return 0u;
+     ++stats.requests;
+     const std::uint32_t bank=arg&0xffu,slot=(arg>>8)&0x3fu;
+@@ -175,7 +179,8 @@
+     slot_state_.fill(0u);request_state_956110=0u;
+     open_file={};poll_file={};read_file={};
+ }
+-void PcSound::unload_4278d0(std::uint32_t slot){
++void PcSound::unload_4278d0(std::uint32_t slot){VitaAudioLock audio_lock;   // Vita R18: per call (vita_audio_lock.hpp)
++    
+     if(!ready)return;
+     slot&=0x7fu;
+     if(slot>=Slots){error("4278D0: slot outside the 12 slots");return;}
+@@ -184,14 +189,16 @@
+     slot_bank_[slot]=0xffu;
+     for(std::uint32_t id=0;id<Ids;++id)if(slot_[id]==slot){slot_[id]=0xffu;index_[id]=0;}
+ }
+-void PcSound::unload_all_4276b0(){
++void PcSound::unload_all_4276b0(){VitaAudioLock audio_lock;   // Vita R18: per call (vita_audio_lock.hpp)
++    
+     for(std::uint32_t s=0;s<Slots;++s){
+         if(s==5u||s==0xau||s==0xbu)continue;
+         if(slot_bank_[s]!=0xffu)unload_4278d0(s);
+     }
+     request_state_956110=0u;
+ }
+-void PcSound::voice_set_427db0(std::uint32_t language,bool heart_attack,std::uint32_t variant,std::uint32_t profile_208){
++void PcSound::voice_set_427db0(std::uint32_t language,bool heart_attack,std::uint32_t variant,std::uint32_t profile_208){VitaAudioLock audio_lock;   // Vita R18: per call (vita_audio_lock.hpp)
++    
+     language_95b210=language;
+     if(!heart_attack){voice_set_754b0c=variant!=2u?4u:3u;return;}
+     if(variant==2u){voice_set_754b0c=0u;return;}
+@@ -258,7 +265,8 @@
+ }
+ 
+ // ---- effects -------------------------------------------------------------
+-void PcSound::effect_42f0d0(std::uint32_t command){
++void PcSound::effect_42f0d0(std::uint32_t command){VitaAudioLock audio_lock;   // Vita R18: per call (vita_audio_lock.hpp)
++    
+     if(!ready)return;
+     ++stats.effects;
+     const std::uint32_t id=command&0x7ffu;
+@@ -279,7 +287,7 @@
+     const std::int32_t pan=(command&0x1000u)?1000:(command&0x2000u)?-1000:0;
+     if(play_412770(se_[id],(command&0x800u)!=0u,vol,-1,pan,0.0f,0.0f)>=0)++stats.effect_plays;
+ }
+-void PcSound::master_42ee10(std::int16_t value){
++void PcSound::master_42ee10(std::int16_t value){VitaAudioLock audio_lock;   // Vita R18: per call
+     std::int32_t level=value;                                               // movsx cx
+     if(duck_95b23c){duck_level_95a448=level;level>>=1;}else ++level;
+     master_957be4=level;
+@@ -293,14 +301,16 @@
+         for(auto& voice:b.voices)if(voice.playing)voice.volume=vol;         // 412AD0 playing: vtable +3C
+     }
+ }
+-void PcSound::clear_all_427630(){
++void PcSound::clear_all_427630(){VitaAudioLock audio_lock;   // Vita R18: per call (vita_audio_lock.hpp)
++    
+     if(!ready)return;
+     for(std::uint32_t id=0;id<Ids;++id)if(slot_[id]<0xffu&&id!=0x40u&&se_[id])stop_412880(se_[id],-1);
+     for(std::uint32_t ch=0;ch<Channels;++ch)if(channels_[ch].x!=0){channels_[ch].x=0;curves_42fa30(ch);}
+ }
+ 
+ // ---- ICS engine channels -------------------------------------------------
+-void PcSound::ics_42eff0(std::uint32_t ch,std::uint32_t value,std::uint32_t code){
++void PcSound::ics_42eff0(std::uint32_t ch,std::uint32_t value,std::uint32_t code){VitaAudioLock audio_lock;   // Vita R18: per call (vita_audio_lock.hpp)
++    
+     if(!ready)return;
+     if(ch>=Channels){error("42EFF0: channel outside the 17 ICS channels");return;}
+     ++stats.ics_params;
+@@ -368,7 +378,8 @@
+     if(f==0)ics_[sample].voices[std::size_t(s.voice)].freq=ics_[sample].rate;
+     else if(f>=100&&f<=200000)ics_[sample].voices[std::size_t(s.voice)].freq=std::uint32_t(f);   // 412BE0
+ }
+-void PcSound::tick_42f330(){
++void PcSound::tick_42f330(){VitaAudioLock audio_lock;   // Vita R18: per call (vita_audio_lock.hpp)
++    
+     if(!ready)return;
+     if((++tick_98abd8)&3u)return;
+     ++stats.ticks;
+@@ -408,7 +419,23 @@
+ }
+ 
+ // ---- mixer -------------------------------------------------------------
++void PcSound::skip_mix(std::size_t frames){
++    auto skip=[&](Buffer& b){
++        if(!b)return;
++        const std::size_t n=b.pcm->size();
++        for(auto& v:b.voices){
++            if(!v.playing)continue;
++            if(n==0){v.playing=false;continue;}
++            v.pos+=double(v.freq)/48000.0*double(frames);
++            if(v.pos>=double(n)){if(v.loop)v.pos=std::fmod(v.pos,double(n));else{v.playing=false;v.pos=0;}}
++        }
++    };
++    for(auto& b:se_)skip(b);
++    for(auto& b:ics_)skip(b);
++    stats.mixed_frames+=frames;
++}
+ void PcSound::mix_add(double* acc,std::size_t frames){
++    OR2_PERF_ZONE("audio race voices");
+     const double engine=engine_gain;   // ENGINE VOLUME (1: the PC's level)
+     auto mix=[&](Buffer& b){
+         if(!b)return;
+@@ -416,9 +443,9 @@
+         if(n==0){for(auto& v:b.voices)v.playing=false;return;}
+         for(auto& v:b.voices){
+             if(!v.playing)continue;
+-            const double gain=(v.volume<=-10000?0.0:std::pow(10.0,double(v.volume)/2000.0))*(v.player_engine?engine:1.0);
+-            const double left=gain*(v.pan>0?std::pow(10.0,-double(v.pan)/2000.0):1.0);
+-            const double right=gain*(v.pan<0?std::pow(10.0,double(v.pan)/2000.0):1.0);
++            const float gain=float((v.volume<=-10000?0.0:std::pow(10.0,double(v.volume)/2000.0))*(v.player_engine?engine:1.0));
++            const float left=gain*(v.pan>0?std::pow(10.0,-double(v.pan)/2000.0):1.0);
++            const float right=gain*(v.pan<0?std::pow(10.0,double(v.pan)/2000.0):1.0);
+             const double step=double(v.freq)/48000.0;
+             for(std::size_t f=0;f<frames;++f){
+                 std::size_t i=std::size_t(v.pos);
+@@ -427,8 +454,8 @@
+                     v.pos=std::fmod(v.pos,double(n));i=std::size_t(v.pos);
+                 }
+                 const std::size_t j=i+1<n?i+1:(v.loop?0:i);
+-                const double fr=v.pos-double(i);
+-                const double s=pcm[i]+(pcm[j]-pcm[i])*fr;
++                const float fr=float(v.pos-double(i));
++                const float s=float(pcm[i])+float(pcm[j]-pcm[i])*fr;
+                 acc[f*2]+=s*left;acc[f*2+1]+=s*right;
+                 v.pos+=step;
+             }

@@ -16,7 +16,7 @@ if(only=="race_end_probe"){
     if(argc<=7||std::string(argv[7])=="-")throw std::runtime_error("race end probe requires the pinned d3dx9_29.dll (D3DXMatrixTranslation)");
     wire_d3dx_imports(map_d3dx29(argv[7]));
     constexpr unsigned base=0x3bc00000u,stubs=base,trace=base+0x8000u,values=base+0x7000u,Obj=base+0x40000u,Player=base+0x41000u,Fix=base+0x43000u;
-    map_at(base,0x50000,PROT_READ|PROT_WRITE|PROT_EXEC);map_original_arithmetic_bridge(file);
+    map_at(base,0x50000,PROT_READ|PROT_WRITE|PROT_EXEC);
     {   unsigned restored=0;const std::size_t text_file=pe_file_offset(file,0x401000u);
         for(std::uint32_t a=0x401000u;a<0x401000u+0x194881u;a+=0x100u){
             const std::size_t n=std::min<std::size_t>(0x100u,0x401000u+0x194881u-a);
@@ -235,7 +235,7 @@ if(only=="race_end_probe"){
             case 14:ta_result_init_4aed50(ctx);break;   case 15:ta_result_control_4aeec0(ctx);break;
             case 16:ta_result_destroy_4aeee0(ctx);break;case 17:common_anim_4b72f0(ctx,kind);break;
             case 18:native_eax=result_input_4bfb20(ctx);break;
-            case 19:adv_release_45af40(ctx);break;      case 20:common_anim_release_4b7630(ctx);break;
+            case 19:adv_release_45aef0(ctx);break;      case 20:common_anim_release_4b7630(ctx);break;
             case 21:mode34_init_49b470(ctx);break;      case 22:mode34_control_49b570(ctx);break;
             case 23:mode34_exit_49b7c0(ctx);break;      case 24:mode35_init_49b7e0(ctx);break;
             case 25:mode35_control_49d9c0(ctx);break;   case 26:mode35_exit_49dae0(ctx);break;

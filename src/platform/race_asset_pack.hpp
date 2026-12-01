@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <string>
 #include <vector>
+#include <functional>
 
 namespace outrun::platform {
 
@@ -68,8 +69,22 @@ bool race_course_select_4965a0(const RaceAssetPack& pack,
 // the number of Races records for this mapping key, then publish two dwords.
 // Races record +0x20 (mission type) of the (key, sub key) record.
 bool race_record_type(const RaceAssetPack& races,std::uint32_t key,std::uint32_t sub_key,std::uint32_t& type);
-// PC 0x495930 (Races loaded): number of race records whose key matches.
-std::uint32_t race_count_with_key_495930(const RaceAssetPack& races,std::uint32_t key);
+// PC 0x495930(category), the single implementation: over PC memory, [836358] == 3 (the Races
+// load state) else 0; the key [[836370] + category * 8]; the Races records 4F1A90("5C1D6C", 836350)
+// and their count 4F1BA0(same), counted where record +0 == key. lookup answers 4F1A90 / 4F1BA0
+// (pc, name address, loader address): the network module's own call, or races_lookup_4f1a90.
+class PcRaceMemory;
+using RacesLookup=std::function<std::uint32_t(std::uint32_t pc,std::uint32_t name,std::uint32_t loader)>;
+std::uint32_t races_category_count_495930(const PcRaceMemory& m,std::uint32_t category,const RacesLookup& lookup);
+// 4F1A90 (records = true: the entry's data address) / 4F1BA0 (its count) over PC memory: the
+// category hash (4F1260) of the name string, binary search of the loader's sorted index
+// ([loader] = index, [loader + 4] = file base; 0 when missing).
+std::uint32_t races_lookup_4f1a90(const PcRaceMemory& m,std::uint32_t name,std::uint32_t loader,bool records);
+// 495930 for the native owners: the PC view of their storage (the Races pack relocated at
+// NativeRacesBlobBase with its loader words, status 836358, the assignment keys {key, 1} x 40 at
+// [836370], the EXE's data for the name string) and races_category_count_495930 over it.
+std::uint32_t races_view_count_495930(const RaceAssetPack& races,const RaceAssignmentPack& assignment,
+                                      std::uint32_t status_836358,std::uint32_t category);
 bool race_menu_choice_4eeb50(const RaceAssetPack& races,
                              const RaceAssignmentPack& assignment,
                              std::uint32_t menu_index,std::uint32_t sub_index,

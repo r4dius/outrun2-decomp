@@ -1,4 +1,12 @@
+#include "platform/pc_scene_services.hpp"
+#include "platform/pc_effect_pipeline.hpp"
+#include "platform/pc_render_texture_state.hpp"
+#include "platform/pc_render_raster.hpp"
+#include "platform/pc_effect_transforms.hpp"
 #include "platform/pc_headlight_pool.hpp"
+#include "render/typed_policy.hpp"
+#include "platform/pc_typed_2d.hpp"
+#include "enhancements/tweaks.hpp"
 #include "driving/pc_d3dx.hpp"
 #include "driving/pc_x87.hpp"
 #include <cstdlib>
@@ -89,8 +97,12 @@ std::vector<std::uint8_t> pc_headlight_vertices_4171f0(){
     }
     return vb;
 }
-bool pc_headlight_display_4695c0(driving::Bytes car,PcFlushContext& flush,PcD3D9Device& d,
-    driving::PcMatrixStack& matrices,const std::vector<std::uint8_t>& vertices,std::uint32_t texture){
+bool pc_headlight_display_4695c0(driving::Bytes car,PcFlushContext& flush,PcSceneServices& d,
+    driving::PcMatrixStack& matrices,const std::vector<std::uint8_t>& vertices,std::uint32_t texture,
+    render::typed::TextureHandle typed_texture,std::shared_ptr<const void> typed_lease){
+    // The arcade lights the road through SetHeadLight's projected material
+    // stage. This additional unoccluded mesh belongs to the PC rendering path.
+    if(enhancements::rendering_arcade_models())return false;
     static const bool force=std::getenv("OR2_HEADLIGHT_FORCE")!=nullptr;   // host check: draw regardless of the car state
     if(car.size()<0x2cc||(!force&&car.f32(0x2c8)>0.0f))return false;          // COMISS / JA: NaN draws too
     const auto flags=car.u32(4);
@@ -101,27 +113,42 @@ bool pc_headlight_display_4695c0(driving::Bytes car,PcFlushContext& flush,PcD3D9
     std::array<float,16> world{};
     {const auto cur=matrices.current();for(unsigned k=0;k<16;++k)world[k]=cur.f32(k*4u);}
     render_set_matrix_410f90(flush,world,6);
-    d.set_transform(0x100,world.data());
-    d.set_texture(0,texture);d.set_texture(1,0);d.set_texture(2,0);d.set_texture(3,0);
+    pc_set_effect_matrix(d,6u,world.data());
+    pc_set_texture(d,0,texture);pc_set_texture(d,1,0);pc_set_texture(d,2,0);pc_set_texture(d,3,0);
     static constexpr std::uint32_t States[9]{7,0xe,0x18,0x19,0x1b,0x14,0x13,0xab,0x16};
     static constexpr std::uint32_t Values[9]{0,0,1,7,1,2,5,1,1};
     std::uint32_t saved[9];
-    for(unsigned k=0;k<9;++k)saved[k]=d.get_render_state(States[k]);
-    for(unsigned k=0;k<9;++k)if(d.get_render_state(States[k])!=Values[k])d.set_render_state(States[k],Values[k]);
+    for(unsigned k=0;k<9;++k)saved[k]=pc_get_render_state(d,States[k]);
+    for(unsigned k=0;k<9;++k)if(pc_get_render_state(d,States[k])!=Values[k])pc_set_render_state(d,States[k],Values[k]);
     // Sampler 0 (vtable +110/+114): ADDRESSU mirror (written twice: the PC
     // repeats type 1), MIN/MAG/MIP filters linear.
-    auto samp=[&](std::uint32_t type,std::uint32_t v){if(d.get_sampler_state(0,type)!=v)d.set_sampler_state(0,type,v);};
+    auto samp=[&](std::uint32_t type,std::uint32_t v){if(pc_get_sampler_state(d,0,type)!=v)pc_set_sampler_state(d,0,type,v);};
     samp(1,2);samp(1,2);samp(6,2);samp(5,2);samp(7,2);
     // Stage 0 (+108/+10C): colour = texture * diffuse, alpha = texture * diffuse.
-    auto tss=[&](std::uint32_t type,std::uint32_t v){if(d.get_texture_stage_state(0,type)!=v)d.set_texture_stage_state(0,type,v);};
+    auto tss=[&](std::uint32_t type,std::uint32_t v){if(pc_get_texture_stage_state(d,0,type)!=v)pc_set_texture_stage_state(d,0,type,v);};
     tss(2,2);tss(3,0);tss(1,4);tss(5,2);tss(6,0);tss(4,4);
-    d.set_fvf(0x142);d.set_vertex_shader(0);
+    pc_set_effect_fvf(d,0x142);pc_set_effect_vertex_shader(d,0);
     // SetStreamSource(8A8C84) + DrawPrimitive(TRIANGLESTRIP, i, 6) for i = 0, 8 .. 152:
     // the buffer is static, the same vertices go through the UP path.
-    for(std::size_t first=0;first<PcHeadlightVertices;first+=8)
-        d.draw_primitive_up(5,6,vertices.data()+first*PcHeadlightStride,PcHeadlightStride);
-    for(unsigned k=0;k<9;++k)if(d.get_render_state(States[k])!=saved[k])d.set_render_state(States[k],saved[k]);
-    d.set_texture(0,0);
+    // Typed: the same strips through the typed particle recorder (its device-state translation, the lighting
+    // computed on the CPU as the compatibility device does), one pass; never both.
+    static const bool typed_requested=render::typed::family_requested("OR2_TYPED_HEADLIGHTS");
+    if(typed_requested&&render::typed::backend().frame.load(std::memory_order_acquire)){
+        const auto effective_texture=pc_texture_redirect(texture);
+        auto lookup=std::make_shared<const typed_particles::TextureLookup>(
+            [effective_texture,typed_texture,typed_lease](std::uint32_t handle){
+                if(handle!=effective_texture)return render::typed::TextureHandle{};
+                return typed_texture.valid()?typed_texture:typed_2d::textures().find(handle);});   // else the import
+        auto& r=typed_particles::recorder();
+        for(std::size_t first=0;first<PcHeadlightVertices;first+=8)
+            r.draw(d,lookup,0u,false,5,6,vertices.data()+first*PcHeadlightStride,PcHeadlightStride);
+        r.finish(flush,d);
+    }else if constexpr(!render::typed::native_renderer_required){
+        for(std::size_t first=0;first<PcHeadlightVertices;first+=8)
+            d.draw_primitive_up(5,6,vertices.data()+first*PcHeadlightStride,PcHeadlightStride);
+    }
+    for(unsigned k=0;k<9;++k)if(pc_get_render_state(d,States[k])!=saved[k])pc_set_render_state(d,States[k],saved[k]);
+    pc_set_texture(d,0,0);
     driving::pc_matrix_pop(matrices);
     return true;
 }

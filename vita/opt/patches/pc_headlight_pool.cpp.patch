@@ -1,0 +1,27 @@
+--- a/src/platform/pc_headlight_pool.cpp
++++ b/src/platform/pc_headlight_pool.cpp
+@@ -107,20 +107,20 @@
+     static constexpr std::uint32_t Values[9]{0,0,1,7,1,2,5,1,1};
+     std::uint32_t saved[9];
+     for(unsigned k=0;k<9;++k)saved[k]=d.get_render_state(States[k]);
+-    for(unsigned k=0;k<9;++k)if(d.get_render_state(States[k])!=Values[k])d.set_render_state(States[k],Values[k]);
++    for(unsigned k=0;k<9;++k)d.set_render_state(States[k],Values[k]);
+     // Sampler 0 (vtable +110/+114): ADDRESSU mirror (written twice: the PC
+     // repeats type 1), MIN/MAG/MIP filters linear.
+-    auto samp=[&](std::uint32_t type,std::uint32_t v){if(d.get_sampler_state(0,type)!=v)d.set_sampler_state(0,type,v);};
++    auto samp=[&](std::uint32_t type,std::uint32_t v){d.set_sampler_state(0,type,v);};
+     samp(1,2);samp(1,2);samp(6,2);samp(5,2);samp(7,2);
+     // Stage 0 (+108/+10C): colour = texture * diffuse, alpha = texture * diffuse.
+-    auto tss=[&](std::uint32_t type,std::uint32_t v){if(d.get_texture_stage_state(0,type)!=v)d.set_texture_stage_state(0,type,v);};
++    auto tss=[&](std::uint32_t type,std::uint32_t v){d.set_texture_stage_state(0,type,v);};
+     tss(2,2);tss(3,0);tss(1,4);tss(5,2);tss(6,0);tss(4,4);
+     d.set_fvf(0x142);d.set_vertex_shader(0);
+     // SetStreamSource(8A8C84) + DrawPrimitive(TRIANGLESTRIP, i, 6) for i = 0, 8 .. 152:
+     // the buffer is static, the same vertices go through the UP path.
+     for(std::size_t first=0;first<PcHeadlightVertices;first+=8)
+         d.draw_primitive_up(5,6,vertices.data()+first*PcHeadlightStride,PcHeadlightStride);
+-    for(unsigned k=0;k<9;++k)if(d.get_render_state(States[k])!=saved[k])d.set_render_state(States[k],saved[k]);
++    for(unsigned k=0;k<9;++k)d.set_render_state(States[k],saved[k]);
+     d.set_texture(0,0);
+     driving::pc_matrix_pop(matrices);
+     return true;

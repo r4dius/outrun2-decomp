@@ -8,9 +8,7 @@
 //   424650 Sound_Init        424700 Sound_Ctrl        424790 Sound_Dest
 //   424820 FlushIcsQueue     424880 InitSndQueue      424940 SetSndQueue
 //   4249A0 FlushSndQueue     424A00 InitCarSoundWork  424B10 pause clear
-//   4247B0 SetIcsQueue       (protected entry: the VM executes
-//                             "mov ecx,[0x956140]" then returns to 4247B6;
-//                             measured with area_bridge_probe)
+//   4247B0 SetIcsQueue       (ECX = [956140], the queue end)
 //   424B50/424B90/424BF0/424C60 stage predicates      424C80 cheer targets
 //   424F80 PlayCheer         425100 PlayCarSound      4252E0 PlayEngine
 //   4256F0 MakePlcarParam    425A40 PlayRoadCondition 4260E0 PlaySkid
@@ -41,6 +39,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <functional>
 #include <stdexcept>
 namespace outrun::platform {
 
@@ -50,7 +49,10 @@ struct RaceSoundState {
     std::uint32_t cheer_95b208{},cheer_95b20c{};    // cheer volume targets
     std::uint32_t counter_98abd0{};                 // cheer frame counter
     float phase_98abd4{};                           // cheer oscillator phase
-    std::uint32_t surface_780024{},surface_780028{};// last road-condition sounds B / A
+    std::uint32_t surface_780024{0xffffffffu},surface_780028{0xffffffffu};// last road-condition sounds B / A (.data boot -1: the first surface always sounds)
+    // An address outside the block (a car sound pointer elsewhere, as the PC would follow it): the
+    // game memory when the owner attaches it, else a reported fault.
+    std::function<std::uint8_t*(std::uint32_t pc,std::size_t n,bool write)> outside;
 
     std::uint32_t u32(std::uint32_t pc)const{std::uint32_t v;std::memcpy(&v,at(pc,4),4);return v;}
     std::int32_t i32(std::uint32_t pc)const{return std::int32_t(u32(pc));}
@@ -65,10 +67,14 @@ struct RaceSoundState {
         running_955c7c=0x955c7cu,car_sound_956148=0x956148u;
 private:
     const std::uint8_t* at(std::uint32_t pc,std::size_t n)const{
-        if(pc<base||pc+n>end)throw std::out_of_range("race sound state address outside 955AE0..956467");
+        if(pc<base||pc+n>end){
+            if(outside)return outside(pc,n,false);
+            throw std::out_of_range("race sound state address outside 955AE0..956467");}
         return block.data()+(pc-base);}
     std::uint8_t* at(std::uint32_t pc,std::size_t n){
-        if(pc<base||pc+n>end)throw std::out_of_range("race sound state address outside 955AE0..956467");
+        if(pc<base||pc+n>end){
+            if(outside)return outside(pc,n,true);
+            throw std::out_of_range("race sound state address outside 955AE0..956467");}
         return block.data()+(pc-base);}
 };
 
@@ -104,7 +110,7 @@ struct RaceSoundServices {
     virtual std::uint32_t pc_44c940(std::uint32_t key)=0;           // GetNowStageLevel
     virtual std::uint16_t pc_44dd60(std::uint32_t key,std::uint32_t side)=0;
     virtual std::uint16_t pc_44dd90(std::uint32_t key,std::uint32_t side)=0;
-    virtual std::uint8_t pc_44b7b0(std::uint32_t arg)=0;           // course final-stage test (protected entry)
+    virtual std::uint8_t pc_44b7b0(std::uint32_t arg)=0;           // course final-stage test ([7D33D0])
     virtual std::uint32_t pc_44b800()=0;                            // [7D30D4]==0 && [7D30D8]==0
     virtual std::uint32_t pc_450570()=0;                            // [7D3930] stage frames
     virtual std::uint8_t pc_48b310()=0;                             // byte [830394]

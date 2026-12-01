@@ -8,8 +8,9 @@
 // reader (race_player_car, the AREA owner's race_manager hook, the robots,
 // the GAME mode control's 450240 poll) reads this state.
 //
-// RaceManagerWorld is filled from the real owners before each call (no
-// copy survives the call; the 635F2C cache is written back):
+// Calls that consume RaceManagerWorld fill it from the real owners (no
+// copy survives the call; the 635F2C cache is written back). Service-only
+// accessors avoid it; route accessors resolve branches only when consumed:
 //   event works 8..31: id 8 = the shared car (car_select.car_799d18, 7804B0);
 //     ids 9..31 = the static PC works 7815A0 + (id-9)*0x10F0 owned here
 //     (.bss; no native owner exists; their events are never opened on the
@@ -45,7 +46,7 @@ struct NativeRaceManager {
     std::array<std::uint8_t,kVisibility84cec8Size> visibility_84cec8{}; // 4F0DD0 / 4F0E40 (race_traffic maps it)
     std::array<std::uint8_t,kScore84def8Size> score_84def8{};         // 4F2AC0 / 4F2DF0 / 4F2B20 (race_traffic_score.inc)
     std::uint16_t word_8037bc{};                                // 46FAB0
-    std::uint32_t goal_6840ec{},goal_6840f0{};float goal_6840f4{};  // 4AEEF0(course, level, ratio)
+    std::uint32_t goal_6840ec{0xffffffffu},goal_6840f0{0xffffffffu};float goal_6840f4{-1.0f};  // 4AEEF0(course, level, ratio); .data boot -1, -1, -1.0
     std::uint32_t clock_7de388{};                               // 458450: [7DE388] = [7F1938]
     std::uint32_t input_lock_7d6764{};                          // 453080(value)
     std::uint8_t flag_84490c{};                                 // written 1 by 450CC0
@@ -71,11 +72,13 @@ bool native_race_manager_display(NativeRuntimeContext&,std::uint32_t callback);
 // robots): 44FDF0 44FE30 44FE40 44FE50 44FE70 44FEF0 44FF10 450110 450130
 // 450140 450160 450230 450240 4502C0 4502D0 4502E0 450300 450310 450320
 // 450380 4503A0 4503C0 450560..450600 450610 450630 450670..4506A0 450750
-// 450780 451350 (any index), 451140. Uses the AREA memory already built by
-// the caller when `area_built` (inside an AREA callback), else prepares it.
+// 450780 451350 (any index), 451140. A callee that consumes AREA data uses
+// the caller's existing memory when `area_built`, else prepares it.
 // False when `pc` is not a manager accessor.
+// Calls that calculate road progress (451180 with request != 0) must retain
+// the caller's active matrix stack for 4506B0 / 4A4440 / 43E3B0.
 bool native_race_manager_call(NativeRuntimeContext&,std::uint32_t pc,const std::uint32_t* args,std::size_t count,
-    std::uint32_t& eax,bool area_built);
+    std::uint32_t& eax,bool area_built,driving::PcMatrixStack* matrices=nullptr);
 // 451350(index) / 451140(index, value) for native callers (race_player_car).
 std::uint32_t native_race_route_451350(NativeRuntimeContext&,std::int32_t index);
 // View of the 7D39A0.. route words for driving::PcRouteContext (0x60 bytes:

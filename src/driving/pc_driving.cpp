@@ -7,7 +7,7 @@
 #include <string>
 namespace outrun::driving {
 void Bytes::out_of_view(std::size_t o,std::size_t s,std::size_t n){
-    char text[96];std::snprintf(text,sizeof text,"PC field outside view (+%zx/%zx of %zx)",o,s,n);
+    char text[96];std::snprintf(text,sizeof text,"PC field outside view (+%llx/%llx of %llx)",(unsigned long long)o,(unsigned long long)s,(unsigned long long)n);
     throw std::out_of_range(text);
 }
 namespace {

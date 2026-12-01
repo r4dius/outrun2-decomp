@@ -18,10 +18,11 @@ struct MissionManagerState {
     std::uint32_t v836378{},v836380{},stage_836384{},timer_836388{},v83638c{};
     std::uint32_t countdown_836390{},v836394{},v83639c{},v8363a0{},v8363a8{};
     std::uint8_t v836398{},v8363a4{};
-    std::uint8_t flag_67e6ac{};
-    std::uint32_t v67e6b0{},v67e6b4{};
+    std::array<std::array<std::uint8_t,4>,100> racers_8361c0{}; // 496320 / 496300, count 83639C
+    std::uint8_t flag_67e6ac{1};                 // .data boot values: 67E6AC = 1, 67E6B0 = 67E6B4 = 7
+    std::uint32_t v67e6b0{7},v67e6b4{7};
     std::int32_t v67e6b8{-1};
-    std::uint32_t v688b3c{};                 // 4B8DE0
+    std::uint32_t v688b3c{1};                // 4B8DE0 (.data boot value 1)
     std::int32_t record_83637c{-1};          // selected Races record index (PC pointer)
     std::uint32_t network_record_83637c{};   // 495A10 of a LAN race: the 84A9B0 settings block (0: none)
     std::uint8_t selection_836374{};         // 4964D0 sets it
@@ -34,7 +35,7 @@ struct MissionManagerState {
 struct MissionManagerServices {
     const RaceAssetPack* races{};
     const PcLicense* profile{};              // 7C23E0
-    std::uint32_t race_key_67e6a4{},race_sub_67e6a8{};
+    std::uint32_t race_key_67e6a4{0xffffffffu},race_sub_67e6a8{0xffffffffu};   // .data boot -1
     std::uint32_t variant_780258{};
     // 44D720("Race_Courses", "", 836350, 0, 0, 1, record+0x14 == 4, record+0x18, count, 0).
     std::function<bool(RaceCourseSelection&,bool kind4)> apply_44d720;
@@ -70,11 +71,12 @@ bool mission_manager_select_4965a0(MissionManagerState&,MissionManagerServices&,
 void mission_manager_construct_ui_465160(MissionManagerState&,FrontendUiResources&);
 // Inputs and boundaries of the GAME (mode 16) part of 496A30.
 struct MissionRaceServices {
+    explicit MissionRaceServices(driving::PcMatrixStack& projection):matrices(projection){}
     FrontendUiResources* ui{};               // 465xxx on the UI resources (and the sprite pool)
     driving::Bytes car{nullptr,0};           // [799D18] player car object (>= 0xDC0 bytes)
     float car_spec_134c{};                   // [[car+0x2B4]+0x134C] (4960A0)
     driving::Bytes camera{nullptr,0};        // [79F574] camera object (>= 0x358 bytes)
-    driving::PcMatrixStack* matrices{};      // 89B564 stack (495D90 projection)
+    driving::PcMatrixStack& matrices;      // 89B564 stack (495D90 projection)
     std::array<float,3> model_offset_5e0ac8{}; // 5E0AC8[(int8)[655B59]] (495D90)
     RacerSetupState* racers{};               // 80FB00/80FB04/80FB1C/80FB2C/64E190/64E194
     PcLicense* profile{};                    // 7C23E0 (495A20 writes)
@@ -82,7 +84,7 @@ struct MissionRaceServices {
     NaviVoiceServices voice_services{};      // race clock, 46C530, 424940 record
     std::uint32_t mode_78026c{};
     std::uint32_t race_end_7d38f0{};         // 450240 / 450230 (in/out)
-    std::int16_t pause_8367bc{};             // 49B2D0 (protected getter: word [8367BC])
+    std::int16_t pause_8367bc{};             // 49B2D0 (word [8367BC])
     std::vector<std::uint32_t>* sounds_424940{}; // caller-owned: ordered 424940(id) requests (also the voice's)
     // 4763D0 (esi = racer +0x4C car index): releases a traffic car and its racer
     // link (80FB00 +0x4C/+0x50/+0x20, car objects 799B38, 440200). Boundary.

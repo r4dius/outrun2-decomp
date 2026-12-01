@@ -62,15 +62,23 @@ def symbols(nm, binary):
 
 def elf_segments(binary):
     raw = open(binary, 'rb').read(1 << 20)
-    if raw[:4] != b'\x7fELF' or raw[4] != 2:
+    if raw[:4] != b'\x7fELF' or raw[4] not in (1, 2):
         return None
-    phoff, = struct.unpack_from('<Q', raw, 0x20)
-    phentsize, phnum = struct.unpack_from('<HH', raw, 0x36)
+    wide = raw[4] == 2   # ELF64; ELF32 for the PS Vita
+    if wide:
+        phoff, = struct.unpack_from('<Q', raw, 0x20)
+        phentsize, phnum = struct.unpack_from('<HH', raw, 0x36)
+    else:
+        phoff, = struct.unpack_from('<I', raw, 0x1C)
+        phentsize, phnum = struct.unpack_from('<HH', raw, 0x2A)
     segs = []
     for i in range(phnum):
         o = phoff + i * phentsize
         ptype, = struct.unpack_from('<I', raw, o)
-        off, vaddr, _, filesz = struct.unpack_from('<QQQQ', raw, o + 8)
+        if wide:
+            off, vaddr, _, filesz = struct.unpack_from('<QQQQ', raw, o + 8)
+        else:
+            off, vaddr, _, filesz = struct.unpack_from('<IIII', raw, o + 4)
         if ptype == 1:
             segs.append((off, filesz, vaddr))
     return segs

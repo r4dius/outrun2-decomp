@@ -1,5 +1,6 @@
 #include "platform/race_scene_effects.hpp"
 #include "driving/pc_d3dx.hpp"
+#include "enhancements/tweaks.hpp"
 #include "driving/pc_x87.hpp"
 #include <cstring>
 #include <cstdio>
@@ -45,6 +46,23 @@ X cos_449370(float a){return driving::x87_cos(X(a));}
 // 40EF40 / 40EFA0: out = a + b / a - b, one x87 operation per component.
 CourseProbe add_40ef40(const CourseProbe& a,const CourseProbe& b){return {st(X(a.x)+X(b.x)),st(X(a.y)+X(b.y)),st(X(a.z)+X(b.z))};}
 CourseProbe sub_40efa0(const CourseProbe& a,const CourseProbe& b){return {st(X(a.x)-X(b.x)),st(X(a.y)-X(b.y)),st(X(a.z)-X(b.z))};}
+CourseProbe headlight_target(float y,float z,float angle){
+    const float radians=angle*DegToRad;
+    const CourseProbe origin{0.f,y,z};
+    const CourseProbe offset{0.f,st(sin_449360(radians)*X(Ten)+X(y)),st(X(z)-cos_449370(radians)*X(Ten))};
+    return add_40ef40(origin,offset);
+}
+std::array<float,16> headlight_projection(Bytes perspective,const CourseProbe& origin,const CourseProbe& target,bool arcade){
+    std::array<float,16> view{},projection{};
+    driving::pc_d3dx_look_at_rh(Bytes(view.data(),64),{origin.x,origin.y,origin.z},{target.x,target.y,target.z},{0.f,1.f,0.f});
+    std::memcpy(projection.data(),perspective.data(),64);
+    if(arcade){
+        // Lindbergh ScnEfc_Init uses a far plane of 4000 with the same cone and near plane.
+        projection[10]=fbits(0xbf8000d2u);
+        projection[14]=fbits(0xbdccce1du);
+    }
+    return driving::pc_d3dx_matrix_multiply(view,projection);
+}
 // fcomp result helpers: C0 is also set for unordered operands.
 bool c0(float a,float b){return !(a>=b);}               // a < b or unordered
 bool c0_or_c3(float a,float b){return !(a>b);}          // a <= b or unordered
@@ -134,6 +152,15 @@ void scene_effects_transition_4afcc0(PcRaceMemory& m,std::uint32_t o){
     m.put32(o+8,edx);
     m.putf(o+0xc,One);
 }
+std::array<float,16> scene_effects_arcade_headlight_projection(PcSceneEffectsState& scene,Bytes car_pose){
+    const Bytes params(scene.params.data(),scene.params.size());
+    const float y=params.f32(0x842164u-PcSceneEffectsState::ParamBase);
+    const float z=params.f32(0x842184u-PcSceneEffectsState::ParamBase);
+    const float angle=params.f32(0x842138u-PcSceneEffectsState::ParamBase);
+    const auto origin=driving::pc_transform_point(car_pose,{0.f,y,z});
+    const auto target=driving::pc_transform_point(car_pose,headlight_target(y,z,angle));
+    return headlight_projection(Bytes(scene.work.data()+0x130,64),origin,target,true);
+}
 void scene_effects_headlights_4af630(PcRaceContext& c,std::uint32_t o){
     Port p(c);auto& m=c.m;
     const std::uint32_t car=m.u32(0x799d18u);
@@ -146,16 +173,13 @@ void scene_effects_headlights_4af630(PcRaceContext& c,std::uint32_t o){
     const float a2=m.f32(0x84217cu)*DegToRad;
     const float v2y=st(sin_449360(a2)*X(Ten)+X(p188));
     const float v2z=st(X(p18c)-cos_449370(m.f32(0x84217cu)*DegToRad)*X(Ten));
-    const float a3=m.f32(0x842138u)*DegToRad;
-    const float v3y=st(sin_449360(a3)*X(Ten)+X(p164));
-    const float v3z=st(X(p184)-cos_449370(m.f32(0x842138u)*DegToRad)*X(Ten));
-    (void)a1;(void)a2;(void)a3;
+    (void)a1;(void)a2;
     CourseProbe p1{0.f,p160,p170},p2{0.f,p188,p18c},p3{0.f,p164,p184};
-    const CourseProbe v1{0.f,v1y,v1z},v2{0.f,v2y,v2z},v3{0.f,v3y,v3z};
-    const CourseProbe up{0.f,1.f,0.f};
+    const CourseProbe v1{0.f,v1y,v1z},v2{0.f,v2y,v2z};
+    const bool arcade=enhancements::rendering_arcade_models();
     p.push();p.identity();p.push_unit();
     p.load(car+0xb0);
-    CourseProbe a=add_40ef40(p1,v1),b=add_40ef40(p2,v2),cc=add_40ef40(p3,v3);
+    CourseProbe a=add_40ef40(p1,v1),b=add_40ef40(p2,v2),cc=headlight_target(p164,p184,m.f32(0x842138u));
     p1=driving::pc_matrix_point(c.matrices,p1);
     p2=driving::pc_matrix_point(c.matrices,p2);
     p3=driving::pc_matrix_point(c.matrices,p3);
@@ -188,20 +212,16 @@ void scene_effects_headlights_4af630(PcRaceContext& c,std::uint32_t o){
         l1.ambient_407e40(u(0x842174u),u(0x842174u),u(0x842174u));
         l1.specular_407dd0(u(0x84213cu),u(0x84213cu),u(0x84213cu));
         l1.type_407c90(2);
-        l1.attenuation_408130(m.f32(0x84214cu),m.f32(0x842134u),0.f);
+        // Lindbergh's shared secondary spot uses 0.025 at 08346420 (init table 081DB060).
+        l1.attenuation_408130(m.f32(0x84214cu),arcade?0.025f:m.f32(0x842134u),0.f);
         l1.cone_4081f0(m.f32(0x842180u)*DegToRad,m.f32(0x842154u)*DegToRad);
         l1.range_4080a0(u(0x842140u));
         l1.enable_407c30(1);
         l1.falloff_408100(1.f);
         l1.intensity_407d60(0x3f800000u);
     }
-    driving::pc_d3dx_look_at_rh(c.matrices.current(),{p3.x,p3.y,p3.z},{cc.x,cc.y,cc.z},{up.x,up.y,up.z}); // 40A900
-    std::array<float,16> view{};
-    driving::pc_matrix_get(c.matrices,Bytes(view.data(),64));
-    p.identity();
-    p.multiply(m.bytes(o,64));
-    p.multiply(Bytes(view.data(),64));
-    p.get(o+0x40);
+    const auto projection=headlight_projection(m.bytes(o,64),p3,cc,arcade);
+    std::memcpy(m.bytes(o+0x40,64).data(),projection.data(),64);
     p.pop();
 }
 void scene_effects_control_4afdc0(PcRaceContext& c,std::uint32_t w){

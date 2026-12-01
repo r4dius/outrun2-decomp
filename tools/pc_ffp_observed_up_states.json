@@ -1,0 +1,14 @@
+{
+  "description": "Two exact UP states observed in the retained PC race census. Texture kind zero means the FFP opaque-white fallback, not a sampled image.",
+  "observation_sha256": "6e1153f7e737a9064e60ac1cb0406057ed50a15193db5ef7a294e508beeebfb1",
+  "states": [
+    {
+      "name": "Untextured current colour with EXP2 fog",
+      "key": [3,0,1,3,2,1,0,0,1,0,0,3,0,1,3,0,1,0,0,1,1,0,3,0,1,3,0,1,0,0,1,2,0,3,0,1,3,0,1,0,0,1,3,0,0,0,2]
+    },
+    {
+      "name": "Implicit-white modulation with EXP2 fog and GEQUAL alpha",
+      "key": [4,2,0,4,2,0,0,0,1,0,0,3,0,1,3,0,1,0,0,1,1,0,3,0,1,3,0,1,0,0,1,2,0,3,0,1,3,0,1,0,0,1,3,0,0,7,2]
+    }
+  ]
+}

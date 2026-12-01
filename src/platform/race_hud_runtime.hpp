@@ -39,6 +39,7 @@ namespace outrun::platform {
 struct NativeRuntimeContext;
 class PcSceneRenderer;
 struct NativeRaceHudRuntime {
+    NativeRuntimeContext* fill_context{};   // the owner whose events the lazy copy reads (rebuild: per owner, never shared)
     std::array<bool,0x2b> bank_bind_tried{};std::string bank_bind_error;   // lazily bound SPRANI banks (car meters)
     std::uint32_t arcade_displays{};                       // OUTRUN2SP event-4 displays drawn
     std::array<std::uint8_t,0x330> recorder_810120{};  // 810120..81044F (zero: 480FE0 runs in variant 0 only)
@@ -53,6 +54,8 @@ struct NativeRaceHudRuntime {
     // ---- event 388 NAVI_PUB ----
     NaviPubGlobals navi;
     PcRaceMemory memory;
+    std::array<std::uint8_t,64> sprite_projection_780030{}; // 4295D0 mutates matrix[14] (780068)
+    bool sprite_projection_initialized{};
     std::vector<RaceHudDraw> navi_draws;
     std::vector<SpraniDraw> navi_scene_draws;
     const std::vector<FrontendGlyph>* navi_glyphs{};   // RaceHudGlyphRange source (race-end displays)
@@ -102,6 +105,8 @@ bool native_race_hud_display(NativeRuntimeContext&,PcSceneRenderer&,std::uint32_
 // the mission manager's result (false: a missing callee, reported).
 // 45BD30(id, duration, priority) on the HUD voice queue 7F1998 (the race end and the other owners).
 std::uint32_t native_race_hud_voice_45bd30(NativeRuntimeContext&,std::int32_t id,std::int16_t duration,std::int16_t priority);
+void native_race_hud_voice_pump_45bcd0(NativeRuntimeContext&);
+void native_race_hud_voice_flush_45bcc0(NativeRuntimeContext&);
 bool native_race_hud_mission_control(NativeRuntimeContext&,MissionManagerServices&);
 // 45C470 for the START scene owner (variant 2): quest object path of a stage.
 bool native_race_hud_quest_object_45c470(NativeRuntimeContext&,std::uint32_t stage,std::uint32_t& path,std::string& why);

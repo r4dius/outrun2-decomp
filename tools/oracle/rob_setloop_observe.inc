@@ -1,7 +1,6 @@
 if(only=="rob_setloop_observe"){
     // Black-box observation of the protected RobMotion SetLoop 4F1E60
     // (jmp [1039C40]): changed words of the motion object and EAX.
-    map_original_arithmetic_bridge(file);
     constexpr std::uint32_t M=0x3a840000u;
     map_at(M,0x1000,PROT_READ|PROT_WRITE);
     for(std::uint32_t n:{0u,1u,2u,3u,7u,0xffffffffu,0x80000000u}){

@@ -1,0 +1,177 @@
+--- a/src/platform/music_stream.cpp
++++ b/src/platform/music_stream.cpp
+@@ -1,8 +1,11 @@
++#include "system/perf.hpp"
+ #include "platform/music_stream.hpp"
+ #include "enhancements/music_wav.hpp"
++#include "platform/vita_at3_decoder.hpp"   // Vita: the PSP music (vita_audio_options.hpp)
+ #include "enhancements/music_flac.hpp"
+ #include <algorithm>
+ #include <cstring>
++#include <mutex>
+ #if defined(OR2_HAVE_VORBIS)
+ #include <vorbis/vorbisfile.h>
+ #endif
+@@ -33,6 +36,8 @@
+ const char* music_track_name_771ad8(unsigned track){return track<MusicTrackCount?Tracks771ad8[track]:nullptr;}
+ 
+ struct MusicStream::Impl {
++    std::mutex m;                        // Vita R18b: decoder state (decode_ahead runs without the audio lock)
++    std::uint64_t loops_ahead{},ends_ahead{};   // counted while decoding, folded into Stats by mix_add
+     std::vector<std::uint8_t> file;
+     std::size_t read_at{};
+     bool open{},loop{},ended{};
+@@ -42,6 +47,7 @@
+     double position{};                   // source frame position of the next output frame
+     // Port: music_wav (enhancements/music_wav.hpp): a RIFF WAVE file instead of Ogg Vorbis.
+     bool wav{};enhancements::WavInfo wav_info;std::size_t wav_at{};
++    std::unique_ptr<VitaAt3Decoder> at3;   // Vita: the PSP version's ATRAC3 track (vita_audio_options.hpp MUSIC PSP)
+     // Port: music_wav, a FLAC file (enhancements/music_flac.hpp).
+     bool flac{};enhancements::FlacInfo flac_info;std::size_t flac_at{};
+ #if defined(OR2_HAVE_VORBIS)
+@@ -57,14 +63,16 @@
+ #endif
+     void close(){
+ #if defined(OR2_HAVE_VORBIS)
+-        if(open&&!wav&&!flac)ov_clear(&vf);
++        if(open&&!wav&&!at3&&!flac)ov_clear(&vf);
+ #endif
++        at3.reset();
+         wav=false;wav_at=0;flac=false;flac_at=0;
+         open=false;ended=false;pending.clear();base=0;position=0;file.clear();read_at=0;
+     }
++    bool refill(std::string& error);   // decodes one block (m held)
+ };
+-MusicStream::MusicStream():impl_(new Impl){}
+-MusicStream::~MusicStream(){impl_->close();}
++MusicStream::MusicStream():impl_(std::make_shared<Impl>()){}
++MusicStream::~MusicStream(){if(impl_){std::lock_guard<std::mutex> lock(impl_->m);impl_->close();}}
+ bool MusicStream::decoder_available(){
+ #if defined(OR2_HAVE_VORBIS)
+     return true;
+@@ -73,7 +81,14 @@
+ #endif
+ }
+ bool MusicStream::open(std::vector<std::uint8_t> file,bool loop,std::string& error){
+-    auto& s=*impl_;s.close();
++    auto& s=*impl_;std::lock_guard<std::mutex> lock(s.m);s.close();
++    if(VitaAt3Decoder::probe(file)){   // Vita: the PSP music, ATRAC3 in RIFF WAVE (44.1 kHz stereo)
++        auto d=std::make_unique<VitaAt3Decoder>();
++        if(!d->open(std::move(file),error))return false;
++        s.rate=d->rate();s.channels=2;s.at3=std::move(d);
++        s.open=true;s.loop=loop;stats.rate=s.rate;stats.channels=s.channels;++stats.opens;
++        return true;
++    }
+     if(enhancements::music_wav_parse(file,s.wav_info)){   // Port: music_wav
+         s.file=std::move(file);s.wav=true;s.wav_at=0;s.rate=s.wav_info.rate;s.channels=s.wav_info.channels;
+         s.open=true;s.loop=loop;stats.rate=s.rate;stats.channels=s.channels;++stats.opens;
+@@ -98,26 +113,46 @@
+     return fail(error,"music: no Vorbis decoder in this build");
+ #endif
+ }
+-bool MusicStream::prime(std::string& error){return !impl_->open||impl_->ended||!impl_->pending.empty()||refill(error);}
++bool MusicStream::prime(std::string& error){std::lock_guard<std::mutex> lock(impl_->m);return !impl_->open||impl_->ended||!impl_->pending.empty()||impl_->refill(error);}
+ void MusicStream::swap(MusicStream& other) noexcept{impl_.swap(other.impl_);std::swap(stats,other.stats);}
+-void MusicStream::stop(){if(impl_->open)++stats.stops;impl_->close();}
+-bool MusicStream::playing()const{return impl_->open&&!impl_->ended;}
+-bool MusicStream::refill(std::string& error){
+-    if(impl_->wav){   // Port: music_wav, 2048 frames at a time
+-        auto& s=*impl_;
++void MusicStream::stop(){std::lock_guard<std::mutex> lock(impl_->m);if(impl_->open)++stats.stops;impl_->close();}
++bool MusicStream::playing()const{std::lock_guard<std::mutex> lock(impl_->m);return impl_->open&&!impl_->ended;}
++std::shared_ptr<void> MusicStream::lease()const{std::lock_guard<std::mutex> lock(impl_->m);return impl_->open&&!impl_->ended?std::shared_ptr<void>(impl_):nullptr;}
++bool MusicStream::decode_ahead(const std::shared_ptr<void>& lease,std::size_t frames,std::string& error){
++    if(!lease)return true;
++    auto& s=*static_cast<Impl*>(lease.get());std::lock_guard<std::mutex> lock(s.m);
++    if(!s.open||s.ended)return true;
++    // Source frames the next `frames` output frames read (index and index+1), as mix_add computes them.
++    const std::size_t last=std::size_t(s.position+double(s.rate)/48000.0*double(frames))+2u;
++    while(!s.ended&&(last-s.base)*2u>s.pending.size())if(!s.refill(error))return false;
++    return true;
++}
++bool MusicStream::Impl::refill(std::string& error){
++    OR2_PERF_ZONE("audio BGM decoder refill");
++    if(at3){   // Vita: one ATRAC3 block (1024 samples)
++        const auto r=at3->decode(pending,error);
++        if(r==VitaAt3Decoder::Result::Error)return false;
++        if(r==VitaAt3Decoder::Result::End){
++            if(!loop){ended=true;++ends_ahead;return true;}
++            at3->rewind();++loops_ahead;
++        }
++        return true;
++    }
++    if(wav){   // Port: music_wav, 2048 frames at a time
++        auto& s=*this;
+         if(s.wav_at>=s.wav_info.size){
+-            if(!s.loop){s.ended=true;++stats.ends;return true;}
+-            s.wav_at=0;++stats.loops;
++            if(!s.loop){s.ended=true;++ends_ahead;return true;}
++            s.wav_at=0;++loops_ahead;
+         }
+         s.wav_at=enhancements::music_wav_decode(s.file,s.wav_info,s.wav_at,2048,s.pending);
+         return true;
+     }
+-    if(impl_->flac){   // Port: music_wav, one FLAC frame at a time
+-        auto& s=*impl_;
++    if(flac){   // Port: music_wav, one FLAC frame at a time
++        auto& s=*this;
+         for(int attempt=0;attempt<2;++attempt){
+             if(s.flac_at>=s.flac_info.size){
+-                if(!s.loop){s.ended=true;++stats.ends;return true;}
+-                s.flac_at=s.flac_info.first;++stats.loops;
++                if(!s.loop){s.ended=true;++ends_ahead;return true;}
++                s.flac_at=s.flac_info.first;++loops_ahead;
+             }
+             const std::size_t had=s.pending.size();
+             s.flac_at=enhancements::music_flac_decode(s.file,s.flac_info,s.flac_at,s.pending);
+@@ -126,7 +161,7 @@
+         return fail(error,"music: no FLAC frame after a loop");
+     }
+ #if defined(OR2_HAVE_VORBIS)
+-    auto& s=*impl_;
++    auto& s=*this;
+     char raw[8192];int section=0;
+     for(int attempt=0;attempt<4;++attempt){
+         const long got=ov_read(&s.vf,raw,sizeof raw,0,2,1,&section);
+@@ -137,9 +172,9 @@
+             return true;
+         }
+         if(got==0){
+-            if(!s.loop){s.ended=true;++stats.ends;return true;}
++            if(!s.loop){s.ended=true;++ends_ahead;return true;}
+             if(ov_raw_seek(&s.vf,0)!=0)return fail(error,"music: loop seek failed");
+-            ++stats.loops;continue;
++            ++loops_ahead;continue;
+         }
+         if(got==OV_HOLE)continue;           // interruption in the data: skip
+         return fail(error,"music: Vorbis decode error");
+@@ -150,20 +185,23 @@
+ #endif
+ }
+ bool MusicStream::mix_add(double* acc,std::size_t frames,double gain,std::string& error){
+-    auto& s=*impl_;
++    OR2_PERF_ZONE("audio BGM resample + mix");
++    const float sample_gain=float(gain);
++    auto& s=*impl_;std::lock_guard<std::mutex> lock(s.m);
++    struct Fold{MusicStream& o;Impl& s;~Fold(){o.stats.loops+=s.loops_ahead;o.stats.ends+=s.ends_ahead;s.loops_ahead=0;s.ends_ahead=0;}} fold{*this,s};
+     if(!s.open||s.ended)return true;
+     const double step=double(s.rate)/48000.0;
+     for(std::size_t f=0;f<frames;++f){
+         const std::size_t index=std::size_t(s.position);
+         // frames index and index+1 (relative to base) must be decoded
+-        while(!s.ended&&(index+2u-s.base)*2u>s.pending.size())if(!refill(error))return false;
++        while(!s.ended&&(index+2u-s.base)*2u>s.pending.size())if(!s.refill(error))return false;
+         const std::size_t have=s.pending.size()/2u;
+         if(index-s.base>=have)break;                                   // stream finished
+         const std::size_t i0=index-s.base,i1=std::min(i0+1u,have-1u);
+-        const double fraction=s.position-double(index);
+-        const double l=s.pending[i0*2]+(s.pending[i1*2]-s.pending[i0*2])*fraction;
+-        const double r=s.pending[i0*2+1]+(s.pending[i1*2+1]-s.pending[i0*2+1])*fraction;
+-        acc[f*2]+=l*gain;acc[f*2+1]+=r*gain;
++        const float fraction=float(s.position-double(index));
++        const float l=s.pending[i0*2]+(s.pending[i1*2]-s.pending[i0*2])*fraction;
++        const float r=s.pending[i0*2+1]+(s.pending[i1*2+1]-s.pending[i0*2+1])*fraction;
++        acc[f*2]+=l*sample_gain;acc[f*2+1]+=r*sample_gain;
+         s.position+=step;++stats.frames;
+     }
+     // drop the consumed source frames

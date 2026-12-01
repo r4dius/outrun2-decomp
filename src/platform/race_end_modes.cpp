@@ -143,7 +143,7 @@ void anim_497220(PcRaceMemory& m,std::uint32_t p,float a,float b,float t,float s
 // 49A190: the goal voice still playing (427700(4), then the variant's own).
 bool goal_voice_49a190(PcRaceContext& c){
     if(call(c,0x427700u,{4u}))return true;
-    const std::uint32_t v=c.m.u32(0x780258u);                  // VM 49A19E: mov eax,[780258]
+    const std::uint32_t v=c.m.u32(0x780258u);                  // 49A19E: mov eax,[780258]
     if(v==5u||v==2u)return call(c,0x427700u,{0x8405u})!=0u;
     if(v==6u||v==4u)return call(c,0x427700u,{0x889cu})!=0u;
     return false;
@@ -163,6 +163,7 @@ PcRaceEndState::PcRaceEndState(){
     std::memcpy(camera_651758.data(),Exe651758,sizeof Exe651758);
     for(std::size_t i=0;i<EmbeddedExeRangeCount;++i){   // the arcade .data tables (EXE initial values)
         const auto& r=EmbeddedExeRanges[i];
+        if(!r.data)continue;   // no EXE image installed (tests without OR2_EXE): the tables stay zero
         if(r.base==0x6898c0u&&r.size>=arcade_6898c0.size())std::memcpy(arcade_6898c0.data(),r.data,arcade_6898c0.size());
         if(r.base==0x65a7a0u&&r.size>=arcade_65a7a0.size())std::memcpy(arcade_65a7a0.data(),r.data,arcade_65a7a0.size());
         if(r.base==0x638df0u&&r.size>=ending_638df0.size())std::memcpy(ending_638df0.data(),r.data,ending_638df0.size());
@@ -172,9 +173,10 @@ PcRaceEndState::PcRaceEndState(){
     m.map(BookBase,bookkeeping.data(),bookkeeping.size());m.map(SpTablesBase,sp_tables.data(),sp_tables.size());
     m.map(0x7d6720u,stats_7d6720.data(),stats_7d6720.size());
     std::uint32_t cell=BookBase;m.map(0x63960cu,reinterpret_cast<std::uint8_t*>(&cell),4);
+    bool table=false;   // 5DA300: the book layout table (EXE image; none in tests without OR2_EXE)
     for(std::size_t i=0;i<EmbeddedExeRangeCount;++i)
-        if(EmbeddedExeRanges[i].base==0x5da300u)m.map_const(0x5da300u,EmbeddedExeRanges[i].data,EmbeddedExeRanges[i].size);
-    sp_book_init_453440(m);
+        if(EmbeddedExeRanges[i].base==0x5da300u&&EmbeddedExeRanges[i].data){m.map_const(0x5da300u,EmbeddedExeRanges[i].data,EmbeddedExeRanges[i].size);table=true;}
+    if(table)sp_book_init_453440(m);
 }
 void race_end_map_tables(PcRaceMemory& m){
     m.map_const(0x5c4740u,Exe5c4740,sizeof Exe5c4740);
@@ -203,7 +205,7 @@ void mode20_init_49a1e0(PcRaceContext& c){
     const std::uint16_t si=std::uint16_t(variant);
     call(c,0x43f900u,{(si==2u||si==5u)?0x258u:0xf0u});
     suspend_race(c,player);
-    adv_release_45af40(c);                                   // tail 45AEF0
+    adv_release_45aef0(c);                                   // tail 45AEF0
 }
 void mode20_control_49a280(PcRaceContext& c){
     if(call(c,0x43fa90u,{})){
@@ -396,7 +398,7 @@ void mode27_init_49adc0(PcRaceContext& c){
         m.put8(0x836ce0u,0);
         call(c,0x427630u,{});call(c,0x428600u,{});
         suspend_race(c,player);
-        adv_release_45af40(c);
+        adv_release_45aef0(c);
     }
     const std::uint32_t v=m.u32(0x780258u);
     if(v==3u||v==4u)call(c,0x4edce0u,{0x10u},0x659930u);
@@ -447,7 +449,7 @@ void mode28_control_49af90(PcRaceContext& c){
         call(c,0x44fd00u,{});call(c,0x42ebf0u,{});call(c,0x4489f0u,{});
         release_course(c);
         call(c,0x42dfd0u,{});call(c,0x429a10u,{});call(c,0x47ed40u,{});call(c,0x465fa0u,{});
-        adv_release_45af40(c);
+        adv_release_45aef0(c);
         call(c,0x451a00u,{});call(c,0x4276b0u,{});
         const std::uint32_t v=m.u32(0x780258u);
         if(v==6u||v==5u){call(c,0x496170u,{});call(c,0x4e85e0u,{});m.put32(0x836d10u,2u);return;}
@@ -466,7 +468,7 @@ void mode28_control_49af90(PcRaceContext& c){
     m.put32(0x836d10u,3u);
 }
 void race_events_close_49ad00(PcRaceContext& c){
-    call(c,0x440330u,{8u,0x18u});call(c,0x440330u,{0x16au,0x15u});   // VM at 49AD0B = push 0x16A
+    call(c,0x440330u,{8u,0x18u});call(c,0x440330u,{0x16au,0x15u});   // 49AD0B: push 0x16A
     for(std::uint32_t id:{0x18au,0x1u,0x167u,0x181u,0x186u,0x187u,0x18du,0x184u,0x185u,0x17fu,0x183u,0x191u,0x190u,0x192u,0x193u,0x194u})
         call(c,0x4401d0u,{id});
 }
@@ -656,7 +658,7 @@ void mode34_init_49b470(PcRaceContext& c){
         m.put8(0x836ce0u,0);
         call(c,0x427630u,{});call(c,0x428600u,{});
         suspend_race(c,player);
-        adv_release_45af40(c);
+        adv_release_45aef0(c);
         sounds_49a130(c);
         call(c,0x427700u,{0x1a1u});
     }
@@ -749,12 +751,23 @@ namespace {
 // +0C animated picture {token, a, b}, +18 / +24 extra sprites, +30 / +3C text {id, y, -}.
 alignas(4) static std::uint32_t RewardRecords[9][18]{}; OR2_EXE_COPY(RewardRecords,0x5C1E58u,0x288u);
 }
-const std::uint32_t* mode36_reward_record(std::int32_t r){return r>=0&&r<=8?RewardRecords[r]:nullptr;}
+bool mode36_reward_record(std::int32_t r,std::array<std::uint32_t,18>& out,PcRaceMemory* m){
+    if(r>=0&&r<=8){std::memcpy(out.data(),RewardRecords[r],sizeof RewardRecords[r]);return true;}
+    const std::uint32_t at=0x5c1e58u+std::uint32_t(r)*0x48u;
+    for(std::uint32_t k=0;k<18u;++k){
+        const std::uint32_t a=at+k*4u;
+        if(m&&m->mapped(a,4))out[k]=m->u32(a);
+        else if(a>=0x401000u&&a+4u<=0x62f000u)out[k]=exe_image_u32(a);   // .text / .rdata: constants
+        else if(m)out[k]=m->u32(a);                                     // the original's fault
+        else return false;
+    }
+    return true;
+}
 namespace {
-const std::uint32_t* reward_record(PcRaceMemory& m){
-    const std::int32_t r=m.i32(0x67ee4cu);
-    if(r<0||r>8)throw std::out_of_range("mode 36: reward index [67EE4C] outside 5C1E58");
-    return RewardRecords[r];
+// 498212: the record of [67EE4C] (unchecked index, as the EXE reads it).
+std::array<std::uint32_t,18> reward_record(PcRaceMemory& m){
+    std::array<std::uint32_t,18> r{};(void)mode36_reward_record(m.i32(0x67ee4cu),r,&m);
+    return r;
 }
 }
 void mode36_init_4981a0(PcRaceContext& c){
@@ -772,7 +785,7 @@ void mode36_control_4981f0(PcRaceContext& c){
         if(!call(c,0x4299a0u,{}))return;
         if(call(c,0x427700u,{0x80a6u}))return;
         call(c,0x4999f0u,{});call(c,0x440110u,{0x199u,0x53u});
-        const auto* r=reward_record(m);
+        const auto r=reward_record(m);
         m.put32(0x67ee50u,1u);
         if(std::int32_t(r[0])>=0)m.put32(0x8366b0u,call(c,0x428320u,{r[0],5u,5u}));
         if(std::int32_t(r[6])>=0)m.put32(0x8366b8u,call(c,0x428320u,{r[6],6u,5u}));
@@ -786,7 +799,7 @@ void mode36_control_4981f0(PcRaceContext& c){
         m.put32(0x67ee50u,2u);return;
     }
     if(stage!=2u)return;
-    const auto* r=reward_record(m);
+    const auto r=reward_record(m);
     if(std::int32_t(r[3])>=0&&m.i32(0x8366b4u)<0&&call(c,0x428880u,{m.u32(0x8366b0u)})==4u){
         call(c,0x4285a0u,{m.u32(0x8366b0u)});m.put32(0x8366b0u,0xffffffffu);
         m.put32(0x8366b4u,call(c,0x428460u,{r[3],5u,0u,r[4],r[5]}));
@@ -815,7 +828,7 @@ void mode30_control_49b190(PcRaceContext& c){
         call(c,0x44fd00u,{});call(c,0x42ebf0u,{});call(c,0x4489f0u,{});
         release_course(c);
         call(c,0x42dfd0u,{});call(c,0x429a10u,{});call(c,0x47ed40u,{});call(c,0x465fa0u,{});
-        adv_release_45af40(c);
+        adv_release_45aef0(c);
         call(c,0x451a00u,{});call(c,0x4276b0u,{});
         m.put32(0x836d10u,2u);
     }else if(stage==2u){
@@ -829,7 +842,7 @@ void mode30_control_49b190(PcRaceContext& c){
 // ---- 49CDF0: close the race after a goal --------------------------------------
 void race_close_49cdf0(PcRaceContext& c){
     auto& m=c.m;
-    if(m.u32(m.u32(0x8369b4u)+8u))throw PcRaceEndUndefined{0x49cdfcu};   // goal-scene exit pointer (8369C8 table: never written)
+    if(const std::uint32_t fn=m.u32(m.u32(0x8369b4u)+8u))call(c,fn,{});   // 49CDFC call eax: the goal-scene exit (8369C8 table: never written)
     call(c,0x440a30u,{0x182u,1u});
     call(c,0x428600u,{});
     call(c,0x42dfb0u,{0x3cu});call(c,0x4299c0u,{0x3cu});
@@ -849,7 +862,7 @@ void race_close_49cdf0(PcRaceContext& c){
     for(std::uint32_t i=0;i<3;++i)call(c,0x4f0600u,{i});
     call(c,0x46fc30u,{0u});call(c,0x46fc30u,{1u});
     call(c,0x4276b0u,{});
-    adv_release_45af40(c);
+    adv_release_45aef0(c);
 }
 void model_release_499bb0(PcRaceContext& c){
     auto& m=c.m;
@@ -1006,7 +1019,7 @@ void mode19_init_49c9c0(PcRaceContext& c){
     m.put32(0x8369b4u,0);m.put32(0x8369b8u,0);
     const std::uint32_t rec=0x8369c8u+kind*12u;
     m.put32(0x8369bcu,0);m.put32(0x8369b4u,rec);
-    if(m.u32(rec))throw PcRaceEndUndefined{0x49cc29u};         // goal-scene init pointer (8369C8 table: never written)
+    if(const std::uint32_t fn=m.u32(rec))call(c,fn,{});       // 49CC29 jmp eax: the goal-scene init (8369C8 table: never written)
 }
 void goal_scene_49b2e0(PcRaceContext& c){
     auto& m=c.m;
@@ -1018,7 +1031,7 @@ void goal_scene_49b2e0(PcRaceContext& c){
             m.put32(0x8369bcu,1u);
         }
     }
-    if(m.u32(m.u32(0x8369b4u)+4u))throw PcRaceEndUndefined{0x49b381u};   // goal-scene control pointer
+    if(const std::uint32_t fn=m.u32(m.u32(0x8369b4u)+4u))call(c,fn,{});   // 49B381 call eax: the goal-scene control
     m.put32(0x8369b8u,m.u32(0x8369b8u)+1u);
 }
 void mode19_control_49cc50(PcRaceContext& c){
@@ -1129,18 +1142,126 @@ void mode19_exit_49cfd0(PcRaceContext& c){
     if(!(call(c,0x43f860u,{})&0xffu))race_close_49cdf0(c);
     call(c,0x440a30u,{0x182u,1u});
 }
+// 4B1670: the reached goal from the route (450320), 0 past the 15 goals.
+std::uint32_t route_goal_4b1670(PcRaceContext& c){
+    const std::uint32_t r=call(c,0x450320u,{});
+    return std::int32_t(r)<0x10?r:0u;
+}
+// 4B1680(route, stage): the goal index of the OutRun pyramid: stage * (stage + 1) / 2 plus the
+// right turns among the first `stage` route bits; 15 for a stage above 4 or a route above 15.
+std::uint32_t pyramid_goal_4b1680(std::uint32_t route,std::uint32_t stage){
+    if(stage>4u)return 0xfu;
+    if(stage==0)return 0;
+    if(route>0xfu)return 0xfu;
+    std::uint32_t right=0;
+    for(std::uint32_t b=0;b<stage;++b)right+=(route>>b)&1u;
+    return stage*(stage+1u)/2u+right;
+}
 // ---- mode 33 (network ranking; offline: straight to 34 / 24) ------------------
+// 49D4A0: signed in (7D68BC, not 7D68D2): the race's ranking row prepared (836910..836950: car
+// 4B99D0, transmission 48B140, mode [780258], the score 466190 / 451180, the gear / variant flags,
+// the goal, the course 78024C) by mode (time 45B820 / 10000, TA rings 48B320, coin 4954F0...), the
+// record table's row added (493C10) and uploaded (494140) unless an online ghost must be sent first
+// (48B350: 466DD0 fails -> state 3; 467A50 otherwise): state -1 (with an online board, 493DB0)
+// or 2. Not signed in: state 3.
 void mode33_init_49d4a0(PcRaceContext& c){
     auto& m=c.m;
-    if(m.u8(0x7d68bcu)&&!m.u8(0x7d68d2u))throw PcRaceEndUndefined{0x49d4bau};   // network ranking upload (7D68BC session) not ported
-    m.put32(0x836d14u,3u);
+    if(!m.u8(0x7d68bcu)||m.u8(0x7d68d2u)){m.put32(0x836d14u,3u);return;}
+    m.put32(0x83691cu,call(c,0x4b99d0u,{m.u32(0x799d18u)}));
+    m.put32(0x836920u,call(c,0x48b140u,{})&0xffu);
+    m.put32(0x83694cu,m.u32(0x780258u));
+    if(call(c,0x43f860u,{})&0xffu)
+        m.put32(0x836924u,m.u32(0x83694cu)==7u&&(call(c,0x48b350u,{})&0xffu)?call(c,0x466190u,{2u}):call(c,0x451180u,{1u}));
+    else m.put32(0x836924u,call(c,0x451180u,{0}));
+    m.put8(0x836928u,(call(c,0x48b180u,{})&0xffu)==1u?1u:0u);
+    m.put8(0x836929u,(call(c,0x48b1a0u,{})&0xffu)==1u?1u:0u);
+    const std::uint32_t goal=route_goal_4b1670(c);
+    m.put32(0x83692cu,goal);
+    m.put32(0x836930u,pyramid_goal_4b1680(goal,4u)-0xau);
+    const std::uint32_t course=m.u32(0x78024cu);
+    m.put32(0x836934u,course);
+    m.put8(0x836938u,course==0||course==2u?1u:0u);
+    m.put32(0x83693cu,0xffffffffu);m.put32(0x836940u,0xffffffffu);m.put32(0x836944u,0xffffffffu);
+    m.put8(0x836948u,0);
+    const std::uint32_t mode=m.u32(0x83694cu);
+    const auto time_10000=[&]{return std::uint32_t(std::int32_t(call(c,0x45b820u,{}))/10000);};
+    const auto short_course=[&]{const std::uint32_t v=m.u32(0x836934u);if(v==3u||v==2u){m.put32(0x83692cu,0x10u);m.put32(0x836930u,5u);}};
+    if(call(c,0x43f860u,{})&0xffu){
+        switch(mode){
+        case 1:m.put32(0x836940u,m.u32(0x83691cu));short_course();break;
+        case 2:m.put32(0x836940u,time_10000());break;
+        case 7:{
+            if(call(c,0x48b350u,{})&0xffu){
+                std::int32_t r=std::int32_t(call(c,0x48b320u,{}));
+                m.put32(0x836944u,std::uint32_t(r));
+                if(!(r>=0&&r<=0xe)){
+                    if(r>=0xf&&r<=0x1d)m.put32(0x836944u,std::uint32_t(r-0xf));
+                    else if(r>=0x1e&&r<=0x2c)m.put32(0x836944u,std::uint32_t(r-0x1e));
+                    else if(r>=0x2d&&r<=0x3b)m.put32(0x836944u,std::uint32_t(r-0x2d));}}
+            m.put8(0x836948u,call(c,0x48b360u,{}));
+            m.put32(0x83693cu,m.u32(0x836924u));
+            const std::uint32_t rings=call(c,0x48b320u,{});
+            m.put32(0x83692cu,rings);
+            if(std::int32_t(rings)>=0x50)m.put32(0x836930u,5u);
+            break;}
+        case 8:
+            if(call(c,0x4954a0u,{})&0xffu)m.put32(0x836944u,call(c,0x4954f0u,{}));
+            m.put8(0x836948u,call(c,0x4954b0u,{}));
+            m.put32(0x836940u,m.u32(0x83691cu));break;
+        case 9:m.put32(0x836940u,m.u32(0x83691cu));break;
+        default:break;}}
+    else switch(mode){
+        case 0:m.put32(0x83693cu,m.u32(0x836924u));short_course();break;
+        case 1:m.put32(0x836940u,m.u32(0x83691cu));short_course();break;
+        case 2:m.put32(0x836940u,time_10000());break;
+        default:break;}
+    const std::uint32_t flag=call(c,0x43f860u,{});
+    const std::uint32_t row=call(c,0x493c10u,{flag,m.u32(0x83694cu),m.u32(0x836930u),m.u8(0x836938u),m.u32(0x836944u),m.u8(0x836948u)},0x65f0c0u);
+    m.put32(0x836950u,row);
+    m.put32(0x836d14u,0);
+    m.put32(0x7d68d8u,0x1cu);
+    const auto upload=[&]{call(c,0x494140u,{m.u32(0x836950u),m.u32(0x836920u),m.u8(0x836929u),m.u32(0x7c23fcu),m.u8(0x836928u),
+        m.u32(0x83692cu),0,m.u32(0x836940u),m.u32(0x83693cu)},0x65f0c0u);};
+    if(call(c,0x493db0u,{row},0x65f0c0u)&0xffu){
+        if(call(c,0x48b350u,{})&0xffu){
+            if(!(call(c,0x466dd0u,{})&0xffu)){m.put32(0x836d14u,3u);return;}}
+        else call(c,0x467a50u,{});
+        upload();
+        m.put32(0x836d14u,0xffffffffu);return;}
+    upload();
+    m.put32(0x836d14u,2u);
 }
+// 49D850: the upload's steps by state +1: -1 waits for the record table (494040) and the owner's
+// dialog (443060), then the "rank" message box 836D30 (texts 0x3C9 / 0x3C8) when a new rank came
+// (672DF5), state 0, else 3; 0 the box's answer (48D420: 1 next, 2 skip to 3, 48CA30 closes it)
+// while the owner's +518 is idle; 1 the next request (493FC0(0)) when signed in, next; 2 / 3 the
+// next mode (43F8C0: 0x22 with 43F860, else 0x18) once the table is idle (2 only).
 void mode33_control_49d850(PcRaceContext& c){
     auto& m=c.m;
-    const std::uint32_t s=m.u32(0x836d14u)+1u;
-    if(s>4u)return;
-    if(s!=4u)throw PcRaceEndUndefined{0x49d85fu};              // states 0..2: network ranking dialogs
-    call(c,0x43f8c0u,{(call(c,0x43f860u,{})&0xffu)?0x22u:0x18u});
+    const auto next_mode=[&]{call(c,0x43f8c0u,{(call(c,0x43f860u,{})&0xffu)?0x22u:0x18u});};
+    const auto idle=[&]{return (call(c,0x494040u,{},0x65f0c0u)&0xffu)&&!(call(c,0x443060u,{},call(c,0x4035f0u,{}))&0xffu);};
+    switch(m.u32(0x836d14u)+1u){
+    case 0:
+        if(!idle())return;
+        if(m.u8(0x672df5u)){
+            const std::uint32_t t8=call(c,0x465eb0u,{0x3c8u}),t9=call(c,0x465eb0u,{0x3c9u});
+            call(c,0x48d0c0u,{t9,t8,3u,0x42c80000u,0x43160000u,0x43dc0000u,0x43340000u,0xcu,0},0x836d30u);
+            m.put32(0x836d14u,0);}
+        else m.put32(0x836d14u,3u);
+        return;
+    case 1:{
+        if(std::int32_t(m.u32(call(c,0x4035f0u,{})+0x518u))>0)return;
+        const std::uint32_t r=call(c,0x48d420u,{},0x836d30u);
+        if(r==1u)m.put32(0x836d14u,m.u32(0x836d14u)+1u);
+        else if(r==2u)m.put32(0x836d14u,3u);
+        else return;
+        call(c,0x48ca30u,{},0x836d30u);return;}
+    case 2:
+        if(m.u8(0x7d68bcu)&&!m.u8(0x7d68d2u))call(c,0x493fc0u,{0},0x65f0c0u);
+        m.put32(0x836d14u,m.u32(0x836d14u)+1u);return;
+    case 3:if(idle())next_mode();return;
+    case 4:next_mode();return;
+    default:return;}
 }
 // ---- GAD_PUB display 4998C0 (event 389) of the race end modes --------------
 // 497960 GAME OVER (mode 27): the banner sprite and, once, its voice.
@@ -1295,7 +1416,7 @@ bool gad_stage_table_4979e0(PcRaceContext& c){
 // name in font 9 (42CDD0, "PLAYER" without one), then in font 3 its time
 // (mission type 0: m'ss"mmm from frames / 60) or its 8-digit value (types
 // 2..3). Network races (495B00) list the CommRace player of that rank instead
-// (497579..: Steam build plain code; the FXT has a VM bridge at 4975BF): its name
+// (497579..): its name
 // 457A20 (+F), and its finish time 456D90 (+40) or text 438 while it races (456DA0, +3C).
 void gad_rank_row_497560(PcRaceContext& c,std::uint32_t x,std::uint32_t slot,std::uint32_t nx,std::uint32_t ny,std::uint32_t colour,std::uint32_t ty){
     auto& m=c.m;
@@ -1697,7 +1818,7 @@ void common_anim_4b72f0(PcRaceContext& c,std::uint32_t kind){
 }
 void common_anim_release_4b7630(PcRaceContext& c){
     auto& m=c.m;
-    call(c,0x4285a0u,{m.u32(0x687774u)});                  // VM at 4B7630 = mov eax,[687774]
+    call(c,0x4285a0u,{m.u32(0x687774u)});                  // 4B7630: mov eax,[687774]
     const std::uint32_t second=m.u32(0x687778u);
     m.put32(0x687774u,0xffffffffu);
     call(c,0x4285a0u,{second});
@@ -1706,12 +1827,12 @@ void common_anim_release_4b7630(PcRaceContext& c){
 std::uint32_t result_input_4bfb20(PcRaceContext& c){
     auto& m=c.m;
     const std::uint32_t object=call(c,0x4035f0u,{});
-    if(!(m.i32(object+0x518u)>0)&&call(c,0x4536f0u,{1u}))return 1u;   // VM at 4BFB25 = mov ecx,[eax+518]
+    if(!(m.i32(object+0x518u)>0)&&call(c,0x4536f0u,{1u}))return 1u;   // 4BFB25: mov ecx,[eax+518]
     const std::uint32_t again=call(c,0x4035f0u,{});
     if(m.i32(again+0x518u)>0)return 0u;
     return call(c,0x4536f0u,{4u})?1u:0u;
 }
-void adv_release_45af40(PcRaceContext& c){
+void adv_release_45aef0(PcRaceContext& c){
     auto& m=c.m;
     if(m.u32(0x7f1964u)){call(c,0x440cd0u,{0x7f1964u});m.put32(0x7f1958u,0);}
     m.put32(0x7f195cu,0);m.put32(0x7f1960u,2u);m.put32(0x7f196cu,0xfu);
@@ -1741,7 +1862,7 @@ void bookkeeping_453370(PcRaceContext& c){
     m.put32(0x7d6764u,0);
 }
 // ---- OUTRUN2SP route (menu mode 2 commit: [780260] = 0, +21C = 7) ----------------------
-// 487240: the camera override reset (protected head: al = [82E7D4]): the script 653788[scene]
+// 487240: the camera override reset (al = [82E7D4]): the script 653788[scene]
 // entries lose their +28 flag up to the 0x1F terminator, the player car +2DC = 0, then the
 // 4866D0 words.
 void camera_reset_487240(PcRaceContext& c){
@@ -1756,7 +1877,7 @@ void camera_reset_487240(PcRaceContext& c){
     m.put16(0x82e7c4u,0x7fffu);m.put8(0x82e7d4u,0xffu);m.put32(0x82e7c8u,0);m.put32(0x82e7ecu,0);
     m.put32(0x82e7e4u,2u);m.put16(0x82e7dcu,0);m.put32(0x82e7d0u,1u);m.put32(0x82e7c0u,1u);m.put16(0x82e7ccu,0);
 }
-// 4B6F80 (protected head: [842850] = 0): the arcade entry bytes.
+// 4B6F80 ([842850] = 0): the arcade entry bytes.
 void arcade_reset_4b6f80(PcRaceContext& c){
     auto& m=c.m;
     m.put8(0x842850u,0);m.put8(0x842874u,0);m.put8(0x84286cu,0);m.put8(0x842851u,3u);m.put8(0x842828u,0);
@@ -1769,7 +1890,7 @@ void mode7_control_49f360(PcRaceContext& c){call(c,0x43f8c0u,{9u});}
 void mode7_exit_49f370(PcRaceContext& c){
     call(c,0x44fd00u,{});call(c,0x42ebf0u,{});call(c,0x4489f0u,{});call(c,0x4489c0u,{});
     call(c,0x42dfd0u,{});call(c,0x429a10u,{});
-    adv_release_45af40(c);                                   // 45AEF0
+    adv_release_45aef0(c);                                   // 45AEF0
     camera_reset_487240(c);
     arcade_reset_4b6f80(c);
 }

@@ -1,0 +1,79 @@
+--- a/src/platform/vehicle_model_draw.cpp
++++ b/src/platform/vehicle_model_draw.cpp
+@@ -1,3 +1,4 @@
++#include "platform/vita_actor_pack.hpp"
+ #include "platform/vehicle_model_draw.hpp"
+ #include "driving/pc_x87.hpp"
+ #include "driving/pc_car_services_ghost.hpp"
+@@ -48,7 +49,7 @@
+     Bytes car=in.car;car.check(0,0xb6c);in.body_82e7f0.check(0x288,0x564-0x288+4);
+     const std::int32_t index=in.model+in.variant;
+     if(index<0||index>=30)throw std::out_of_range("46AE70 layout index outside 5B2F68's thirty records");
+-    const Bytes layout(const_cast<std::uint8_t*>(EmbeddedVehicleLayouts)+std::size_t(index)*0x128,0x128);
++    const Bytes layout(const_cast<std::uint8_t*>(vita_actor_player_layout(unsigned(index),EmbeddedVehicleLayouts+std::size_t(index)*0x128)),0x128);
+     const auto car_model=car.i8(0x11);
+     if(car_model<0||car_model>=30)throw std::out_of_range("46AE70 colour table index");
+     const std::uint32_t ct=EmbeddedVehicleColourIds[car_model],cb=car.u8(0x12),fade=car.u32(0xb68);
+@@ -141,7 +142,7 @@
+             if(car.i8(0x11)==5){
+                 driving::pc_matrix_push(s);translate(get3(layout,0x1c));
+                 driving::pc_matrix_rotate_x(s,car.f32(0x2fc));   // 46B5BD: +2FC as it stands (the top's angle)
+-                if(alt==1)draw_b0(0x4001a);else draw_a0(0x4001a);
++                if(vita_actor_player_layout(5,EmbeddedVehicleLayouts+5*0x128)==EmbeddedVehicleLayouts+5*0x128){if(alt==1)draw_b0(0x4001a);else draw_a0(0x4001a);}
+                 driving::pc_matrix_pop(s);
+             }
+         }
+@@ -195,7 +196,7 @@
+     car.check(0,0xb6c);in.body_82e7f0.check(0x288,0x564-0x288+4);
+     const std::int32_t index=in.model+in.variant;
+     if(index<0||index>=30)throw std::out_of_range("46A560 layout index outside 5B2F68's thirty records");
+-    const Bytes layout(const_cast<std::uint8_t*>(EmbeddedVehicleLayouts)+std::size_t(index)*0x128,0x128);
++    const Bytes layout(const_cast<std::uint8_t*>(vita_actor_player_layout(unsigned(index),EmbeddedVehicleLayouts+std::size_t(index)*0x128)),0x128);
+     const auto car_model=car.i8(0x11);
+     if(car_model<0||car_model>=30)throw std::out_of_range("46A560 colour table index");
+     const std::uint32_t ct=EmbeddedVehicleColourIds[car_model],cb=car.u8(0x12);
+@@ -273,7 +274,7 @@
+             if(car_model==5){
+                 driving::pc_matrix_push(s);translate(get3(layout,0x1c));
+                 driving::pc_matrix_rotate_x(s,car.f32(0x2fc));
+-                draw_0(0x4001a);
++                if(vita_actor_player_layout(5,EmbeddedVehicleLayouts+5*0x128)==EmbeddedVehicleLayouts+5*0x128)draw_0(0x4001a);
+                 driving::pc_matrix_pop(s);
+             }
+         }
+@@ -318,7 +319,7 @@
+ void vehicle_ending_model_draw_469ff0(Bytes car,std::int32_t model,PcMatrixStack& s,std::vector<PcVehicleDrawCall>& calls){
+     car.check(0,0x300);
+     if(model<0||model>=30)throw std::out_of_range("469FF0 layout index outside 5B2F68's thirty records");
+-    const Bytes layout(const_cast<std::uint8_t*>(EmbeddedVehicleLayouts)+std::size_t(model)*0x128,0x128);
++    const Bytes layout(const_cast<std::uint8_t*>(vita_actor_player_layout(unsigned(model),EmbeddedVehicleLayouts+std::size_t(model)*0x128)),0x128);
+     const auto car_model=car.i8(0x11);
+     if(car_model<0||car_model>=30)throw std::out_of_range("469FF0 colour table index");
+     const std::uint32_t colour=EmbeddedVehicleColourIds[car_model],cbyte=car.u8(0x12);
+@@ -382,7 +383,7 @@
+         if(car_model==5){
+             driving::pc_matrix_push(s);translate(get3(layout,0x1c));
+             driving::pc_matrix_rotate_x(s,car.f32(0x2fc));
+-            draw_0(0x4001a);
++            if(vita_actor_player_layout(5,EmbeddedVehicleLayouts+5*0x128)==EmbeddedVehicleLayouts+5*0x128)draw_0(0x4001a);
+             driving::pc_matrix_pop(s);
+         }
+     }
+@@ -403,7 +404,7 @@
+     Bytes car=in.car;car.check(0,0xea0);in.body_82e7f0.check(0x288,0x564-0x288+4);
+     const std::int32_t index=in.model+in.variant;
+     if(index<0||index>=30)throw std::out_of_range("469600 layout index outside 5B2F68's thirty records");
+-    const Bytes layout(const_cast<std::uint8_t*>(EmbeddedVehicleLayouts)+std::size_t(index)*0x128,0x128);
++    const Bytes layout(const_cast<std::uint8_t*>(vita_actor_player_layout(unsigned(index),EmbeddedVehicleLayouts+std::size_t(index)*0x128)),0x128);
+     auto record=[&](std::uint32_t pc,std::initializer_list<std::uint32_t> args){
+         PcVehicleDrawCall c{};c.pc=pc;c.argc=std::uint32_t(args.size());
+         unsigned k=0;for(auto a:args)c.args[k++]=a;
+@@ -510,7 +511,7 @@
+             if(car_model==5){
+                 driving::pc_matrix_push(s);translate(get3(layout,0x1c));
+                 driving::pc_matrix_rotate_x(s,car.f32(0x2fc));
+-                draw_0(0x4001a);
++                if(vita_actor_player_layout(5,EmbeddedVehicleLayouts+5*0x128)==EmbeddedVehicleLayouts+5*0x128)draw_0(0x4001a);
+                 driving::pc_matrix_pop(s);
+             }
+         }

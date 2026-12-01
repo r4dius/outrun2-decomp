@@ -1,15 +1,24 @@
 #include "driving/pc_d3dx.hpp"
+#include "driving/pc_d3dx_reference.hpp"
 #include "driving/pc_x87.hpp"
 #include "driving/pc_x87_f24.hpp"
+#include "system/dev_hooks.hpp"
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <cstring>
 #include <limits>
 namespace outrun::driving {
+namespace {std::atomic<PcD3dxCpuProfile> cpu_profile{PcD3dxCpuProfile::GenericX87};}
+PcD3dxCpuProfile pc_d3dx_cpu_profile() noexcept {return cpu_profile.load(std::memory_order_relaxed);}
+void pc_d3dx_select_cpu_profile(PcD3dxCpuProfile p) noexcept {cpu_profile.store(p,std::memory_order_relaxed);}
 namespace {
 using X=X87; // x87 register value (precision-controlled, pc_x87.hpp)
 float st(X v){return x87_float(v);} // fstp DWORD
 float st(F24 v){return v.v;}
+#if defined(OR2_X87_CHEAP_RENDER)
+float st(X87Render v){return x87_float(v);}
+#endif
 // Runs body<F24> (binary32 arithmetic, pc_x87_f24.hpp) and, when an operation
 // left the binary32 normal range, body<X87> again; the exact model only.
 #if OR2_X87_FAST && !defined(OR2_F24_OFF)
@@ -126,8 +135,42 @@ constexpr std::uint8_t D3dxMultiplyOrder[16][4][2]{
     {{15,13},{13,5},{14,9},{12,1}},
     {{14,10},{13,6},{12,2},{15,14}},
     {{15,15},{13,7},{12,3},{14,11}}};
+#if OR2_X87_FAST && !defined(OR2_F24_OFF) && (defined(__GNUC__)||defined(__clang__))
+namespace {
+// The binary32 multiply in 4 lanes (SSE / NEON through the vector extension): per row I and sum position
+// N, lane j holds the product element (I, j) adds at position N, so every lane sums the products of its
+// own element in the table's order, exactly as the scalar body (no contraction: -ffp-contract=off).
+typedef float F4 __attribute__((vector_size(16)));
+typedef std::uint32_t U4 __attribute__((vector_size(16)));
+template<unsigned I,unsigned N> inline F4 multiply_term(const PcMatrix16& a,const PcMatrix16& b){
+    constexpr auto& o0=D3dxMultiplyOrder[I*4u][N];constexpr auto& o1=D3dxMultiplyOrder[I*4u+1u][N];
+    constexpr auto& o2=D3dxMultiplyOrder[I*4u+2u][N];constexpr auto& o3=D3dxMultiplyOrder[I*4u+3u][N];
+    const F4 x{a[o0[0]],a[o1[0]],a[o2[0]],a[o3[0]]},y{b[o0[1]],b[o1[1]],b[o2[1]],b[o3[1]]};
+    return x*y;
+}
+template<unsigned I> inline void multiply_row(const PcMatrix16& a,const PcMatrix16& b,PcMatrix16& out){
+    const F4 r=((multiply_term<I,0>(a,b)+multiply_term<I,1>(a,b))+multiply_term<I,2>(a,b))+multiply_term<I,3>(a,b);
+    std::memcpy(out.data()+I*4u,&r,16);
+}
+// f24_dot_range of both matrices, 4 words at a time.
+inline bool multiply_range(const PcMatrix16& a,const PcMatrix16& b){
+    U4 bad{};
+    for(unsigned k=0;k<4;++k){U4 x,y;std::memcpy(&x,a.data()+k*4u,16);std::memcpy(&y,b.data()+k*4u,16);
+        bad|=((x&0x7fffffffu)!=0u)&((((x>>23)&0xffu)-97u)>60u);
+        bad|=((y&0x7fffffffu)!=0u)&((((y>>23)&0xffu)-97u)>60u);}
+    return (bad[0]|bad[1]|bad[2]|bad[3])==0u;
+}
+}
+#endif
 PcMatrix16 pc_d3dx_matrix_multiply(const PcMatrix16& a,const PcMatrix16& b){
-#if OR2_X87_FAST && !defined(OR2_F24_OFF)
+    if(pc_d3dx_cpu_profile()==PcD3dxCpuProfile::ReferenceSse)return d3dx_reference::multiply(a,b);
+#if OR2_X87_FAST && !defined(OR2_F24_OFF) && (defined(__GNUC__)||defined(__clang__))
+    if(multiply_range(a,b)){
+        PcMatrix16 out;
+        multiply_row<0>(a,b,out);multiply_row<1>(a,b,out);multiply_row<2>(a,b,out);multiply_row<3>(a,b,out);
+        return out;
+    }
+#elif OR2_X87_FAST && !defined(OR2_F24_OFF)
     if(f24_dot_range(a.data(),16)&&f24_dot_range(b.data(),16)){   // binary32, no range checks needed (pc_x87_f24.hpp)
         PcMatrix16 out{};
         for(unsigned e=0;e<16;++e){
@@ -156,6 +199,7 @@ bool pc_d3dx_matrix_inverse(PcMatrix16& out,const PcMatrix16& in){
     out=result;return true;
 }
 PcVec3 pc_d3dx_vec3_transform_coord(const PcVec3& v,const PcMatrix16& m){
+    if(pc_d3dx_cpu_profile()==PcD3dxCpuProfile::ReferenceSse)return d3dx_reference::coord(v,m);
 #if OR2_X87_FAST && !defined(OR2_F24_OFF)
     if(f24_dot_range(m.data(),16)&&f24_dot_range(v.data(),3)){
         std::array<float,4> q{};
@@ -176,6 +220,7 @@ PcVec3 pc_d3dx_vec3_transform_coord(const PcVec3& v,const PcMatrix16& m){
         return PcVec3{q[0],q[1],q[2]};});
 }
 PcVec3 pc_d3dx_vec3_transform_normal(const PcVec3& v,const PcMatrix16& m){
+    if(pc_d3dx_cpu_profile()==PcD3dxCpuProfile::ReferenceSse)return d3dx_reference::normal(v,m);
 #if OR2_X87_FAST && !defined(OR2_F24_OFF)
     if(f24_dot_range(m.data(),12)&&f24_dot_range(v.data(),3))
         return PcVec3{(v[2]*m[8]+v[1]*m[4])+v[0]*m[0],(v[2]*m[9]+v[1]*m[5])+v[0]*m[1],(v[2]*m[10]+v[1]*m[6])+v[0]*m[2]};
@@ -187,6 +232,7 @@ PcVec3 pc_d3dx_vec3_transform_normal(const PcVec3& v,const PcMatrix16& m){
         return r;});
 }
 PcVec3 pc_d3dx_vec3_normalize(const PcVec3& v){
+    if(pc_d3dx_cpu_profile()==PcD3dxCpuProfile::ReferenceSse)return d3dx_reference::normalize(v);
     X sq=X(v[0])*v[0];sq+=X(v[1])*v[1];sq+=X(v[2])*v[2];
     const float squared=st(sq);
     constexpr float eps=1.1920928955078125e-7f;
@@ -242,4 +288,58 @@ void pc_d3dx_look_at_rh(Bytes out,const PcVec3& eye,const PcVec3& at,const PcVec
     out.putf(0x30,tx);out.putf(0x34,ty);out.putf(0x38,tz);
     out.putf(0x0c,0.f);out.putf(0x1c,0.f);out.putf(0x2c,0.f);out.putf(0x3c,1.f);
 }
+#if defined(OR2_X87_CHEAP_RENDER)
+// The renderer's copies (pc_d3dx.hpp render_math): the generic bodies above on X87Render.
+namespace render_math {
+using R=X87Render;
+PcMatrix16 matrix_multiply(const PcMatrix16& a,const PcMatrix16& b){
+    if(pc_d3dx_cpu_profile()==PcD3dxCpuProfile::ReferenceSse){
+#if defined(__GNUC__) || defined(__clang__)
+        if(!OR2_ENV_ON("OR2_RENDER_MATRIX_RANGE_REFERENCE")&&d3dx_reference::matrix_products_bounded(a,b))
+            return d3dx_reference::multiply(a,b,true);
+#endif
+        return d3dx_reference::multiply(a,b);
+    }
+    PcMatrix16 out{};
+    for(unsigned e=0;e<16;++e){
+        const auto& o=D3dxMultiplyOrder[e];
+        const R p0=R(a[o[0][0]])*R(b[o[0][1]]),p1=R(a[o[1][0]])*R(b[o[1][1]]),p2=R(a[o[2][0]])*R(b[o[2][1]]),p3=R(a[o[3][0]])*R(b[o[3][1]]);
+        out[e]=x87_float(((p0+p1)+p2)+p3);
+    }
+    return out;
+}
+bool matrix_inverse(PcMatrix16& out,const PcMatrix16& in){
+    PcMatrix16 r{};float det=0.f;
+    if(!inverse_impl<R>(in,r,det))return false;
+    out=r;return true;
+}
+PcVec3 vec3_transform_coord(const PcVec3& v,const PcMatrix16& m){
+    if(pc_d3dx_cpu_profile()==PcD3dxCpuProfile::ReferenceSse)return pc_d3dx_vec3_transform_coord(v,m);
+    std::array<float,4> q{};
+    for(unsigned c=0;c<4;++c)q[c]=x87_float(((R(v[0])*R(m[c])+R(v[1])*R(m[4+c]))+R(v[2])*R(m[8+c]))+R(m[12+c]));
+    const R difference=R(q[3])-R(1.0f);const R epsilon=R(1.1920928955078125e-7f);
+    if(!(difference>=-epsilon&&difference<=epsilon)){
+        const R inv=R(1.0f)/R(q[3]);
+        for(unsigned c=0;c<3;++c)q[c]=x87_float(inv*R(q[c]));
+    }
+    return PcVec3{q[0],q[1],q[2]};
+}
+PcVec3 vec3_transform_normal(const PcVec3& v,const PcMatrix16& m){
+    if(pc_d3dx_cpu_profile()==PcD3dxCpuProfile::ReferenceSse)return pc_d3dx_vec3_transform_normal(v,m);
+    PcVec3 r{};
+    for(unsigned c=0;c<3;++c)r[c]=x87_float((R(v[2])*R(m[8+c])+R(v[1])*R(m[4+c]))+R(v[0])*R(m[c]));
+    return r;
+}
+PcVec3 vec3_normalize(const PcVec3& v){
+    if(pc_d3dx_cpu_profile()==PcD3dxCpuProfile::ReferenceSse)return pc_d3dx_vec3_normalize(v);
+    R sq=R(v[0])*R(v[0]);sq+=R(v[1])*R(v[1]);sq+=R(v[2])*R(v[2]);
+    const float squared=x87_float(sq);
+    constexpr float eps=1.1920928955078125e-7f;
+    if(std::isfinite(squared)&&std::fabs(squared-1.0f)<=eps)return v;
+    if(!(squared>std::numeric_limits<float>::min()))return {0.f,0.f,0.f};
+    const R inv=R(1.0f)/x87_sqrt(R(squared));
+    return {x87_float(inv*R(v[0])),x87_float(inv*R(v[1])),x87_float(inv*R(v[2]))};
+}
+}
+#endif
 }

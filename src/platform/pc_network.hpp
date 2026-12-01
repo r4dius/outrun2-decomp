@@ -1,8 +1,8 @@
 #pragma once
 // LAN layer (reports/decomp/network.md): the network tick 454670 that the frame
 // loop 417B20 runs once per frame (the service object 83612C and its state
-// machine 494790, the sessions [7D68AC] / [7D68B0], the lobby 988F40), run
-// translated (pc_network_tr.cpp) over its own persistent memory. The game's
+// machine 494790, the sessions [7D68AC] / [7D68B0], the lobby 988F40), native
+// (pc_network_native.inc and its includes) over its own persistent memory. The game's
 // LAN protocol is UDP on ports 41455..41457: its socket wrappers 491990 /
 // 491A90 / 491B60 and the interface list 516D10 are answered natively over BSD
 // sockets (the platform supplies them through PcNetworkPlatform).
@@ -14,6 +14,8 @@
 namespace outrun::platform {
 struct NativeRuntimeContext;
 class PcRaceMemory;
+struct PcRaceCall;
+using PcRaceService=std::function<std::uint32_t(const PcRaceCall&)>;
 // Platform sockets (POSIX on the host, libnx BSD sockets on the Switch).
 struct PcNetworkInterface { std::uint32_t address{},broadcast{},netmask{}; };   // network byte order
 struct PcNetworkPlatform {
@@ -25,8 +27,28 @@ struct PcNetworkPlatform {
     // Next datagram into data (at most size bytes); bytes, 0 when none is waiting, -1 on error.
     std::function<int(int socket,std::uint8_t* data,std::uint32_t size,std::uint32_t& address,std::uint16_t& port)> receive_from;
     std::function<std::vector<PcNetworkInterface>()> interfaces;
+    // TCP and name lookup (the online services: Demonware login and lobby), all non-blocking.
+    // A host name's IPv4 addresses (network byte order); empty when it does not resolve.
+    std::function<std::vector<std::uint32_t>(const std::string& name)> resolve;
+    // A TCP socket; -1 on failure.
+    std::function<int()> open_tcp;
+    // Starts a connection to address:port (network byte order): 0 connected, 1 in progress, -1 failed.
+    std::function<int(int socket,std::uint32_t address,std::uint16_t port)> connect;
+    // Bytes sent / received; receive 0 = the peer closed; -2 = would block; -1 = error.
+    std::function<int(int socket,const std::uint8_t* data,std::uint32_t size)> send;
+    std::function<int(int socket,std::uint8_t* data,std::uint32_t size)> receive;
+    // Readiness now (no wait): bit 0 readable, bit 1 writable, bit 2 error / failed connection.
+    std::function<int(int socket)> poll;
 };
+// The host name the online layer resolves for the name the game asks for (the hook of the
+// online_server option; the original name when it is off).
+std::string native_network_host_name(const std::string& name);
+// The online_server option: the replacement server's host name, empty for the original names.
+void native_network_set_online_server(const std::string& host);
 void native_network_set_platform(PcNetworkPlatform);
+// Release only this runtime's borrowed mappings, guest arena and owned sockets.
+// Other live runtimes retain independent sessions and platform socket services.
+void native_network_release_context(NativeRuntimeContext&);
 // The frame's 454670.
 bool native_network_tick_454670(NativeRuntimeContext&);
 // A network-module function called by the frontend screens (454100 / 454140 /
@@ -34,8 +56,14 @@ bool native_network_tick_454670(NativeRuntimeContext&);
 // Maps the network-owned blocks the race code reads (the remote players' car states
 // 7DD139..7DE418, the start state 850B00.., the session pointer 7D68AC and the guest heap)
 // into a race module's memory, as views of the network module's memory. No-op offline.
+void native_network_map_shared(NativeRuntimeContext&,PcRaceMemory&);
+// Uses the selected runtime; callers owning a context should pass it explicitly.
 void native_network_map_shared(PcRaceMemory&);
 bool native_network_invoke(NativeRuntimeContext&,std::uint32_t pc,std::uint32_t ecx,std::initializer_list<std::uint32_t> args,std::uint32_t* eax=nullptr);
+bool native_network_invoke(NativeRuntimeContext&,std::uint32_t pc,std::uint32_t ecx,const std::vector<std::uint32_t>& args,std::uint32_t* eax=nullptr);
+// The native network code over another runtime's memory m (mapping the shared network regions),
+// its outside calls to service; false when pc has no native code.
+bool native_network_call_on(NativeRuntimeContext&,PcRaceMemory& m,const PcRaceService& service,const PcRaceCall& k,std::uint32_t& eax);
 // The network module's memory (830C30 service ready, 7D68BC signed in, the
 // 830C10 player name): 0 / ignored before the first tick maps it.
 std::uint8_t native_network_u8(std::uint32_t address);

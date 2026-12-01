@@ -90,7 +90,7 @@ bool xbox_renderer_set_frontend_overlay(XboxRenderer& renderer,std::uint32_t tok
 // after the frame clear and before the frontend/UI command lists. The device
 // is nullptr when it could not be created (xbox_renderer_pc_error says why).
 platform::PcD3D9Device* xbox_renderer_pc_device(XboxRenderer& renderer);
-bool xbox_renderer_set_pc_scene(XboxRenderer& renderer,std::function<void(platform::PcD3D9Device&)> scene);
+bool xbox_renderer_set_pc_scene(XboxRenderer& renderer,std::function<void()> scene);
 std::string xbox_renderer_pc_error(const XboxRenderer& renderer);
 bool xbox_renderer_draw(XboxRenderer& renderer);
 XboxRendererStats xbox_renderer_stats(const XboxRenderer& renderer);

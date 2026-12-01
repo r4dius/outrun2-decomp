@@ -1,0 +1,101 @@
+{
+  "scope": "Observed Switch FFP fallback states. Alpha function is canonicalized to disabled only when the runtime predicate proves it cannot reject.",
+  "evidence": {
+    "path": "work/distribution/current/switch-shadow-resolve-live.log",
+    "sha256": "cd7a3422088997dce32923231383a1ffd57b34f465b65e0d0285d9c6b9204853"
+  },
+  "states": [
+    {
+      "name": "shadow",
+      "key": [
+        4,
+        2,
+        0,
+        4,
+        2,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        3,
+        0,
+        1,
+        3,
+        0,
+        1,
+        0,
+        0,
+        1,
+        1,
+        0,
+        3,
+        0,
+        1,
+        3,
+        0,
+        1,
+        0,
+        0,
+        1,
+        2,
+        0,
+        3,
+        0,
+        1,
+        3,
+        0,
+        1,
+        0,
+        0,
+        1,
+        3,
+        0,
+        0,
+        7,
+        3
+      ]
+    },
+    {
+      "name": "scene",
+      "key": [
+        4,
+        0,
+        2,
+        4,
+        0,
+        2,
+        0,
+        0,
+        1,
+        0,
+        1,
+        1,
+        0,
+        7,
+        3
+      ]
+    },
+    {
+      "name": "ui",
+      "key": [
+        4,
+        2,
+        0,
+        4,
+        2,
+        0,
+        0,
+        0,
+        1,
+        0,
+        1,
+        1,
+        0,
+        7,
+        3
+      ]
+    }
+  ]
+}

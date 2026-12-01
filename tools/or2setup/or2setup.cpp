@@ -3,7 +3,7 @@
 //
 //   or2setup <game folder> [<output folder>]
 //
-// The game folder holds your own OutRun 2006 Coast 2 Coast installation with
+// The game folder holds your own OutRun 2006: Coast 2 Coast installation with
 // a readable copy of OR2006C2C.EXE (any name ending in .exe). The image is
 // written as <game folder>/OR2006C2C.cache (or in the output folder); copy
 // the whole game folder (with it) to the device afterwards.
@@ -27,14 +27,14 @@ int main(int argc,char** argv){
         return 2;
     }
     const std::string game=argv[1],cache_dir=argc>2?argv[2]:game,cache=cache_dir+"/"+ExeImageCacheName;
-    std::printf("OutRun 2006 Coast 2 Coast - preparing %s\n\n",game.c_str());
+    std::printf("OutRun 2006: Coast 2 Coast - preparing %s\n\n",game.c_str());
     std::vector<std::uint8_t> image;std::string path,error;ExeSource source=ExeSource::Missing;bool checking=false;
     std::printf("  Finding your OR2006C2C.EXE...\n");
     const bool found=exe_image_find_source(game,image,path,&source,&error,[&](std::uint64_t d,std::uint64_t t){checking=true;bar("Checking the game data",d,t);});
     if(checking)std::printf("\n");
     if(!found){
         const char* title="OR2006C2C.EXE not found";
-        const char* sentence="This file is required from your own OutRun 2006 Coast 2 Coast installation (Steam version).";
+        const char* sentence="This file is required from your own OutRun 2006: Coast 2 Coast installation (Steam version).";
         if(source==ExeSource::Compressed){
             title="OR2006C2C.EXE cannot be used yet";
             sentence="This file was found in your own game installation, but this build cannot read it yet.";

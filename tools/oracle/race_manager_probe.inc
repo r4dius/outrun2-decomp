@@ -16,7 +16,7 @@ if(only=="race_manager_probe"){
     constexpr unsigned base=0x3a900000,trace=base,values=base+0x8000,code=base+0x9000,course=base+0xe000,stages=base+0xf000,
         works=base+0x10000,scratch=base+0x28000;
     constexpr unsigned kWork=0x1000,kRec=48,kSave=0x36c;
-    map_at(base,0x30000,PROT_READ|PROT_WRITE|PROT_EXEC);map_original_arithmetic_bridge(file);
+    map_at(base,0x30000,PROT_READ|PROT_WRITE|PROT_EXEC);
     for(unsigned page:{0x7d2000u,0x7d3000u,0x799000u,0x79a000u,0x79f000u,0x780000u,0x7c2000u,0x637000u,0x680000u,0x80f000u,0x7f9000u,
                        0x7f1000u,0x635000u,0x7de000u,0x7dd000u,0x844000u})
         if(mprotect(reinterpret_cast<void*>(page),4096,PROT_READ|PROT_WRITE))throw std::runtime_error("race manager globals");

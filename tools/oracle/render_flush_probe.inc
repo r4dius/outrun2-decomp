@@ -16,7 +16,6 @@ if(only=="render_flush_probe"){
     constexpr unsigned base=0x3a800000,car_window=0x5c000000,colour_window=0x58000000;
     map_at(base,0x10000,PROT_READ|PROT_WRITE|PROT_EXEC);map_at(car_window,0x2000000,PROT_READ|PROT_WRITE);
     map_at(colour_window,0x2000000,PROT_READ|PROT_WRITE);
-    map_original_arithmetic_bridge(file);
     init_matrix_oracle_globals();wire_d3dx_imports(map_d3dx29(argv[7]));
     {   auto* iat=reinterpret_cast<void*>(0x596000u);
         if(mprotect(iat,4096,PROT_READ|PROT_WRITE))throw std::runtime_error("flush IAT");
@@ -118,7 +117,7 @@ if(only=="render_flush_probe"){
         std::vector<std::uint8_t> pmt(64u*1024u*1024u);uLongf size=uLongf(pmt.size());
         if(uncompress(pmt.data(),&size,packed.data(),uLong(packed.size()))!=Z_OK)throw std::runtime_error("inflate "+path);
         pmt.resize(size);return pmt;};
-    PcShaderCache cache{};PcShaderGlobals sg{};sg.generated_key_1039ec0=g32(0x1039ec0);
+    PcShaderCache cache{};PcShaderGlobals sg{};
     auto load=[&](Loaded& l,const std::string& path,std::uint32_t resource,std::uint32_t window){
         l.pmt=inflate(path);Bytes pb(l.pmt.data(),l.pmt.size());
         const auto ss=pb.u32(8),vs=pb.u32(12);
@@ -204,7 +203,13 @@ if(only=="render_flush_probe"){
         if(g.size()!=n.size()){report(what+" call count guest="+std::to_string(g.size())+" native="+std::to_string(n.size()));}
         for(std::size_t k=0;k<std::min(g.size(),n.size());++k)if(g[k]!=n[k]){
             std::ostringstream o;o<<what<<" call "<<k<<" guest";for(auto v:g[k])o<<" "<<std::hex<<v;o<<" | native";for(auto v:n[k])o<<" "<<std::hex<<v;
-            report(o.str());break;}
+            report(o.str());
+            if(std::getenv("OR2_RF_DUMP")&&mismatches<=2){   // the calls around the first difference
+                auto dump=[&](const char* side,const std::vector<std::vector<std::uint32_t>>& v){
+                    for(std::size_t j=k>12?k-12:0;j<std::min(v.size(),k+12);++j){std::cerr<<side<<" "<<std::dec<<j<<":";
+                        for(std::size_t w=0;w<v[j].size()&&w<6;++w)std::cerr<<" "<<std::hex<<v[j][w];std::cerr<<std::dec<<char(10);}};
+                dump("G",g);dump("N",n);}
+            break;}
         native.calls.clear();fake_d3d9::reset_log();
     };
     // Renderer init (40F6B0) on both.

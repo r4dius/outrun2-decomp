@@ -1,10 +1,18 @@
 #include "platform/frontend_ui_resources.hpp"
+#include "enhancements/hud_widescreen.hpp"
+#include "enhancements/button_icons.hpp"   // button_family: the help bar captions' gap
+#include "enhancements/tweaks.hpp"         // hide_online_text
 #include "platform/title_owner.hpp"
 #include "platform/pc_address_view.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
 namespace outrun::platform {
+// Port: hide_online_text (tweaks.hpp, OutRun2006Tweaks HideOnlineSigninText): the SIGN IN caption 0x298
+// (446CF0 swaps it with 0x297 by 7D68BC) keeps neither its button (446A80 / 446B20) nor its text (446510).
+bool frontend_help_caption_hidden(std::uint32_t caption){
+    return caption==0x298u&&enhancements::tweak_on(enhancements::Tweak::HideOnlineText);
+}
 driving::PcUiNotifyServices FrontendUiResources::notify(){
     driving::PcUiNotifyServices s{};s.user=this;
     s.handle_void=[](void* p,std::uint32_t pc,std::uint32_t h){
@@ -24,13 +32,18 @@ driving::PcUiResourceTickServices4659f0 FrontendUiResources::ticks(){
 }
 driving::PcEmbeddedSlotsServices446cf0 FrontendUiResources::embedded_slots(){
     return {this,notify(),ticks(),
-        [](void* p,unsigned pc,driving::Bytes child,unsigned token,unsigned,unsigned x,unsigned y){
+        [](void* p,unsigned pc,driving::Bytes child,unsigned token,unsigned slot,unsigned x,unsigned y){
             auto& ui=*static_cast<FrontendUiResources*>(p);
             if(pc!=0x446a80&&pc!=0x446b20&&pc!=0x446c50){ui.missing_pc=pc;return;}
+            if(pc!=0x446c50&&ui.slots_embedded&&slot<4u){   // Port: hide_online_text
+                const driving::Bytes e(const_cast<std::uint8_t*>(ui.slots_embedded),0x68cu);
+                if(e.u32(0x408)<32u&&frontend_help_caption_hidden(e.u32(0x18u+e.u32(0x408)*0x20u+slot*4u))){ui.slot_hidden=true;return;}
+            }
             const unsigned args[]{token,pc==0x446a80?0u:25u,pc==0x446c50?0u:25u,14,
                 pc==0x446b20?0u:3u,x,y,0x3f800000,0x3f800000,pc==0x446c50?0xbf800000u:0x3f800000u,0};
             unsigned result{};ui.call(0x465860,child,args,11,result);
         },[](void* p,unsigned pc,driving::Bytes child){unsigned result{};auto& ui=*static_cast<FrontendUiResources*>(p);
+            if(ui.slot_hidden){ui.slot_hidden=false;return;}
             if(!ui.missing_pc)ui.call(pc,child,nullptr,0,result);}};
 }
 bool FrontendUiResources::input_feedback(driving::Bytes root,unsigned key,std::int32_t argument){
@@ -65,6 +78,7 @@ bool FrontendUiResources::commands(std::uint32_t pc,driving::Bytes b,const std::
         driving::object_block_init_442ac0(b,0,init);return missing_pc==0;
     }
     if(b.size()<0x68c||(n&&!a)||b.u32(0x408)>=32){missing_pc=pc;return false;}
+    slots_embedded=b.data();
     const auto s=embedded_slots();
     if((pc==0x440ea0||pc==0x446d90)&&n==8){
         std::array<std::uint32_t,8> args;std::copy(a,a+8,args.begin());
@@ -96,8 +110,13 @@ bool frontend_slot_captions_446a50(driving::Bytes embedded,const FrontendFontPac
         FrontendTextStyle style;style.scale_x=1.0f;style.scale_y=1.0f;style.mode=0xeu;style.color=0xffffffffu;
         std::int32_t x=cvtt(fx);
         if(i>1u){style.flags=0xau;x-=0x14;}else{style.flags=9u;x+=0x11;}   // 42C360: right / left, centred vertically
+        // Port (button_icons): with pad buttons the gap between a caption and its button is the same
+        // on both sides of the bar (8 pixels from the 28-pixel button; the PC keys leave 4 on the left
+        // and 12 on the right, user 2026-10-18).
+        if(enhancements::button_family()!=enhancements::ButtonFamily::None)x+=4;
         x=x-std::int32_t(off)+0x140;
         FrontendTextCursor cursor;cursor.x=std::int16_t(x);cursor.y=std::int16_t(cvtt(fy)+0xf0);cursor.origin_x=cursor.x;
+        if(frontend_help_caption_hidden(embedded.u32(row+0x18u)))continue;   // Port: hide_online_text
         const std::string* s=table->get(embedded.u32(row+0x18u));
         if(!s||!frontend_text_draw(fonts->fonts[9],style,cursor,*s,glyphs))return false;
     }
@@ -115,14 +134,18 @@ std::uint32_t FrontendUiResources::sprite_call(std::uint32_t pc,const std::uint3
 }
 bool FrontendUiResources::finalize(driving::Bytes r){
     if(r.size()<0xa0u){missing_pc=0x4656b0u;return false;}
-    if(r.u32(0x9cu)!=0u){missing_pc=0x4656b0u;return false;} // explicit guest follow-pointer boundary
+    if(r.u32(0x9cu)!=0u){                                   // 4656C3: +40..+48 = the 3 floats at [+98]
+        float v[3];
+        if(!follow||!follow(follow_user,r.u32(0x98u),v)){missing_pc=0x4656b0u;return false;}
+        r.putf(0x40u,v[0]);r.putf(0x44u,v[1]);r.putf(0x48u,v[2]);
+    }
     if(r.u32(0x24u)!=0u)return true;
     if(r.u32(8u)==~0u)return true;
     std::array<float,16> matrix{};
     matrix[0]=r.f32(0x64u);matrix[5]=r.f32(0x68u);matrix[10]=r.f32(0x6cu);matrix[15]=1.0f;
     matrix[12]=r.f32(0x40u);matrix[13]=r.f32(0x44u);matrix[14]=r.f32(0x48u);
-    if(sprites.set_matrix(r.u32(8u),matrix))return true;
-    missing_pc=0x4656b0u;return false;
+    (void)sprites.set_matrix(r.u32(8u),matrix);   // 4287B0: nothing for a handle outside the pool
+    return true;
 }
 bool FrontendUiResources::call(std::uint32_t pc,driving::Bytes r,const std::uint32_t* a,
     std::size_t n,std::uint32_t& result){
@@ -139,6 +162,7 @@ bool FrontendUiResources::call(std::uint32_t pc,driving::Bytes r,const std::uint
     if(pc==0x4652e0u&&n==0){result=driving::ui_resource_ready_4652e0(r,notify());return true;}
     if(pc==0x465860u&&n==11){
         std::array<std::uint32_t,11> args{};std::copy(a,a+11,args.begin());
+        {float x;std::memcpy(&x,&args[5],4);x=enhancements::hud_ui_x(x);std::memcpy(&args[5],&x,4);}   // port: 16:9 side panels
         driving::ui_resource_configure_465860(r,args,notify());return true;
     }
     if(pc==0x465970u&&n==0){driving::ui_resource_commit_465970(r,commit());return missing_pc==0u;}
@@ -146,6 +170,7 @@ bool FrontendUiResources::call(std::uint32_t pc,driving::Bytes r,const std::uint
     if(pc==0x4656b0u&&n==0)return finalize(r);
     if((pc==0x465310u||pc==0x4653c0u)&&n==4){
         float x,y,duration;std::memcpy(&x,a,4);std::memcpy(&y,a+1,4);std::memcpy(&duration,a+2,4);
+        if(pc==0x4653c0u)x=enhancements::hud_ui_x(x);   // port: 16:9 side panels (a move to a place)
         if(!std::isfinite(x)||!std::isfinite(y)||!std::isfinite(duration)){missing_pc=pc;return false;}
         const bool scale=pc==0x465310u;
         const unsigned current=scale?0x64u:0x40u,target=current+12u,step=current+24u;

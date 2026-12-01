@@ -37,7 +37,7 @@ struct NativeRaceEnd {
     std::uint32_t rankings_saves{};
     std::int32_t mission_reward_last{-1};std::uint32_t mission_rewards_deferred{};   // 499890 / 499730 rewards given (mode 0x24)    // 4165F0: rankings.dat written (406C50 status 0)   // 447750 / 4478F0 / 447A60 / 447C10 calls into the common save
     // 4493C0 = [7D2698], stored by 4177CA from [740CA0], the language index
-    // the protected launcher writes (0 English, the XST column read here).
+    // the launcher writes (0 English, the XST column read here).
     std::uint32_t language_7d2698{};
     std::vector<PcVehicleDrawCall>* scene_draws{};
     std::uint32_t scene_displays{},scene_display_faults{},scene_display_fault{},scene_display_skipped{};
@@ -47,7 +47,7 @@ struct NativeRaceEnd {
     // In-race text globals 956BA0.. (42CA60 font, 42CC60 scale, 42CCA0
     // colour, 42CCB0 mode, 42CC00 cursor; 42CCC0 = 42C720 + 42C5A0).
     struct Text { const FrontendFont* font{};FrontendTextStyle style{};FrontendTextCursor cursor{};std::int16_t base_y{}; } text;
-    std::uint32_t frontend_manager_659944{};                 // 4EDCE0 on 659930 (+14)
+    std::uint32_t frontend_manager_659944{2u};               // 4EDCE0 on 659930 (+14); .data boot value 2
     std::uint32_t attract_frames_83037c{};                   // 48B1F0 (mode 10 counter)
     // OUTRUN2SP arcade frontend words without another owner.
     std::uint32_t word_830370{},word_813744{};               // 48B200, 47EF20
@@ -70,7 +70,9 @@ struct NativeRaceEnd {
     driving::PcRelocCategoryBlobR077 miles_blob{};
     std::uint32_t miles_releases{};
     static constexpr std::uint32_t TextBase=0x5ef00000u;
-    std::array<std::uint8_t,0x400> text_465eb0{};            // the last 465EB0 string (localized text)
+    std::array<std::uint8_t,0x1000> text_465eb0{};           // the last four 465EB0 strings (localized text), 0x400 each
+    std::uint32_t text_slot{};
+    FrontendTextLines window_lines{};                        // the mode 33 message box 836D30
     bool miles_loaded{};
     std::uint32_t fault{};std::string error;
     std::string bank_error;
@@ -87,6 +89,10 @@ std::int32_t native_mission_reward_499730(NativeRuntimeContext&,bool commit);
 bool native_race_end_mode(NativeRuntimeContext&,std::uint32_t mode,std::uint32_t token,NativeModePhase phase);
 // Event 0x188 callbacks 4AE750/4AE960/4AED20/4AED50/4AEEC0/4AEEE0; false otherwise.
 bool native_race_end_event_invoke(NativeRuntimeContext&,std::uint32_t callback);
+// Verification (game_selftest --services): body runs in the race-end context, its memory (the
+// native state at its PC addresses: 7B17F8 records, GAD_PUB, 7F9460...) and its services (the
+// service cases 4165F0, 447750, 495820 ... of this runtime). False when a fault is latched.
+bool native_race_end_context_run(NativeRuntimeContext&,const std::function<void(PcRaceContext&)>& body);
 // An event callback no native owner takes, through the translated original (bulk_tr.cpp)
 // over the race-end memory: false when it is not translated. A faulting callback is
 // skipped afterwards (bulk_event_faults) instead of latching the race end.

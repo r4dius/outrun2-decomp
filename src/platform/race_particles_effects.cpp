@@ -5,7 +5,11 @@
 // 41F7F0/41F870/41F8F0/41F970, 41F9F0), tire marks (41FB50/41FDD0/4862C0),
 // sources 8..10 (420110/420180, 420350/4203E0, 4207B0/420820) and the glow
 // colour interpolation 4160F0.
+#include "enhancements/frame_rate.hpp"
 #include "platform/race_particles_port.hpp"
+#include "enhancements/hud_widescreen.hpp"
+#include "enhancements/arcade_glow.hpp"
+#include "enhancements/tweaks.hpp"
 #include "driving/pc_d3dx.hpp"
 namespace outrun::platform::particles_detail {
 bool tire_smoke_test_41d180(P&,std::uint32_t);
@@ -146,7 +150,7 @@ void spark_req_41d810(P& p){
             project_449940(p,p.f(cam+0xb0),p.f(cam+0xb4),L,L);
             p.pop();
             if(!jp5(p.x(L+8),X(0.0f))){
-                std::array<float,16> t{1,0,0,0,0,1,0,0,0,0,1,0,p.f(L),st(-p.x(L+4)),0,1};   // D3DXMatrixTranslation(x, -y, 0)
+                std::array<float,16> t{1,0,0,0,0,1,0,0,0,0,1,0,enhancements::hud_projected_x(p.f(L)),st(-p.x(L+4)),0,1};   // D3DXMatrixTranslation(x, -y, 0); port: 16:9 2D layer
                 std::array<std::uint8_t,64> tb{};std::memcpy(tb.data(),t.data(),64);
                 const std::uint32_t T=0x7fff0240u;const std::size_t mk2=p.m.mark();p.m.map(T,tb.data(),64);
                 try{
@@ -612,6 +616,8 @@ void backfire_ctrl_41f9f0(P& p,std::uint32_t at){
     if(n-1<=0)kill(q);
 }
 // ---- tire marks (41FB50, 41FDD0, 4862C0) -------------------------------------
+std::vector<std::uint32_t>& tire_mark_latest(){static std::vector<std::uint32_t> v;return v;}
+std::uint64_t& tire_mark_serial_41fb50(){static std::uint64_t s{};return s;}
 namespace {
 // 4862C0(vertices, kind): appends 6 vertices (0x90 bytes) to the ring of
 // tire-mark kind at 64FE1C + kind*0x14 (+0 index, +8 count, +C buffer). The
@@ -622,6 +628,7 @@ void tire_mark_add_4862c0(P& p,std::uint32_t vertices,std::uint32_t kind){
     const std::uint32_t e=0x64fe1cu+kind*0x14u;
     const std::uint32_t at=p.u(e)*0x90u+p.u(e+0xc);
     p.copy(at,vertices,0x24);
+    tire_mark_latest().push_back(at);   // port: frame_rate (tire_mark_disp_486450)
     const std::uint32_t n=p.u(e)+1u;p.put(e,n);
     if(std::int32_t(n)>=p.i(e+8))p.put(e,0);
 }
@@ -661,6 +668,7 @@ X tire_mark_quad_41fdd0(P& p,std::uint32_t edi,std::uint32_t esi,float a0,float 
 // +- half the tire width across the direction of travel; a strip opens, grows
 // (41FDD0 quad) or closes with the surface kind of the tire.
 void tire_mark_req_41fb50(P& p){
+    tire_mark_latest().clear();tire_mark_serial_41fb50()=enhancements::display_tick_serial();
     const std::uint32_t car=p.u(0x799d18u);
     TireRecord* tires=p.array<TireRecord>(0x934448u,4);
     TireMark* marks=p.array<TireMark>(0x9174d8u,4);
@@ -831,7 +839,13 @@ void glow_colour_4160f0(P& p){
             }
         }else throw std::logic_error("particles: 4160F0 reads an uninitialized PC stack word (car+5C not 0/1)");
     }
-    p.copy(0x8a8c18u,src,0x11);                    // relocated snippet 448486: ECX = [1039EA8] = 0x11
+    p.copy(0x8a8c18u,src,0x11);                    // 0x11 dwords
+    if(enhancements::rendering_arcade_models()){
+        std::array<std::uint32_t,17> record{};
+        for(unsigned i=0;i<record.size();++i)record[i]=p.u(0x8a8c18u+i*4u);
+        enhancements::arcade_glow_parameters((src-0x622528u)/0x44u,record);
+        for(unsigned i=0;i<record.size();++i)p.put(0x8a8c18u+i*4u,record[i]);
+    }
     p.putx(0x8a8c30u,(p.x(0x8a8c30u)-X(4.0f))*t+X(4.0f));
     p.putx(0x8a8c20u,(p.x(0x8a8c20u)-X(4.0f))*t+X(4.0f));
 }

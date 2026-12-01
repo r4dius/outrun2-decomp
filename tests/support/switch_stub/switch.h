@@ -9,6 +9,7 @@ inline Handle threadGetCurHandle(){return 0u;}
 using Result=std::uint32_t;
 constexpr Result RESULT_OK=0;
 inline Result svcSetThreadCoreMask(Handle,s32,u32){return 0u;}
+inline Result svcSetThreadPriority(Handle,u32){return 0u;}
 #define R_SUCCEEDED(x) ((x)==RESULT_OK)
 inline u64 armGetSystemTick(){return 123456u;}
 inline u64 armGetSystemTickFreq(){return 19200000u;}
@@ -30,10 +31,29 @@ struct ClkrstSession{int unused;};
 inline bool hosversionAtLeast(int,int,int){return false;}
 inline Result clkrstInitialize(){return 1u;}
 inline void clkrstExit(){}
+enum ApmPerformanceMode{ApmPerformanceMode_Normal=0,ApmPerformanceMode_Boost=1};
+inline ApmPerformanceMode appletGetPerformanceMode(){return ApmPerformanceMode_Normal;}
+inline Result apmInitialize(){return 1u;}
+inline void apmExit(){}
+inline Result apmGetPerformanceConfiguration(ApmPerformanceMode,u32*){return 1u;}
+inline Result apmSetPerformanceConfiguration(ApmPerformanceMode,u32){return 1u;}
+
 inline Result clkrstOpenSession(ClkrstSession*,PcvModuleId,u32){return 1u;}
 inline void clkrstCloseSession(ClkrstSession*){}
 inline Result clkrstSetClockRate(ClkrstSession*,u32){return 1u;}
 inline Result clkrstGetClockRate(ClkrstSession*,u32*){return 1u;}
+// Controller vibration (switch/source/main.cpp Vibration): no device on the host.
+struct HidVibrationDeviceHandle{u32 type_value{};};
+struct HidVibrationValue{float amp_low{},freq_low{},amp_high{},freq_high{};};
+enum HidNpadIdType{HidNpadIdType_No1=0,HidNpadIdType_Handheld=0x20};
+enum HidNpadStyleTag{HidNpadStyleTag_NpadFullKey=1u<<0,HidNpadStyleTag_NpadHandheld=1u<<1,HidNpadStyleTag_NpadJoyDual=1u<<2};
+inline Result hidInitializeVibrationDevices(HidVibrationDeviceHandle*,int,HidNpadIdType,HidNpadStyleTag){return 1u;}
+inline Result hidSendVibrationValues(const HidVibrationDeviceHandle*,const HidVibrationValue*,int){return 1u;}
+// set:sys serial (switch/source/main.cpp, protect_login_data): no console serial on the host.
+struct SetSysSerialNumber{char number[0x18]{};};
+inline Result setsysInitialize(){return 1u;}
+inline void setsysExit(){}
+inline Result setsysGetSerialNumber(SetSysSerialNumber*){return 1u;}
 struct NxlinkHostStub { u32 s_addr{}; };
 inline NxlinkHostStub __nxlink_host{};
 inline Result socketInitializeDefault(){return 1u;}

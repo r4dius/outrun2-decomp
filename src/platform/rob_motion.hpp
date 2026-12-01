@@ -20,10 +20,14 @@ struct RobotHeap {
     struct Block { std::uint32_t base{}; std::vector<std::uint8_t> bytes; bool live{}; };
     std::vector<Block> blocks;        // reserved; a block is never moved while mapped
     std::uint32_t next{Base};
-    std::uint32_t mallocs{},frees{};
-    // 580253: 0 when the range is exhausted (the PC malloc's NULL).
+    std::uint32_t mallocs{},frees{},reused{};
+    bool fresh{};                     // the last malloc added blocks.back() (to map); false: a freed block came back
+    // 580253: 0 when the range is exhausted (the PC malloc's NULL). A freed
+    // block large enough is handed out again first (best fit): its storage
+    // and mapping stay where they are, so every race reuses the same range
+    // like the PC heap instead of exhausting it after a few races.
     std::uint32_t malloc(std::uint32_t n);
-    // 580BC2: the block stays mapped (its address is not reused), marked free.
+    // 580BC2: the block stays mapped and is marked free for the next malloc.
     void free(std::uint32_t address);
     void map(PcRaceMemory&);
 };

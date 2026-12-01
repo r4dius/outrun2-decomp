@@ -24,8 +24,10 @@
 #include "platform/pc_render_flush.hpp"
 #include "platform/pc_render_queue.hpp"
 #include "driving/pc_matrix_stack.hpp"
+#include <array>
 #include <functional>
 namespace outrun::platform {
+class PcSceneRenderer;
 struct PcCarReflectionInputs {
     std::uint8_t player_flags_79fb50{};     // event 8 flags
     std::uint8_t final_stage_7d33d0{};      // 44B7B0(0): byte [7D33D0]
@@ -34,6 +36,8 @@ struct PcCarReflectionInputs {
     driving::Bytes light_899c38{nullptr,0}; // 0xA0-byte scene light record
     driving::Bytes scn_efc{nullptr,0};      // [79F5EC] work: +00 flags, +9C object value (empty: event closed)
     std::uint32_t layer_7d25f0{};           // 404540 layer
+    bool restore_frame_viewport{};         // The ending returns to the full viewport after the cube update.
+    std::array<std::uint32_t,6> frame_viewport{};
 };
 struct PcCarReflectionServices {
     std::function<void()> env_model_44cd30;
@@ -45,6 +49,8 @@ struct PcCarReflectionServices {
 // Errors the port met (a service missing, the SCN_EFC work closed) are counted here.
 struct PcCarReflectionStats {
     std::uint32_t inits{},frames{},faces{},skipped_closed_scn_efc{};
+    std::uint32_t compatibility_target_binds{};
+    std::uint32_t model_pass_clears{};
 };
 // 413B30 on the device and the renderer globals. The PC builds the face
 // matrices in the current stack matrix (leaving RotationY(pi) there at
@@ -52,6 +58,10 @@ struct PcCarReflectionStats {
 void car_reflection_init_413b30(PcFlushContext&,driving::PcMatrixStack& scratch);
 // 413F50: releases the cube and the depth surface, clears 8A89F0..8A8BF8.
 void car_reflection_release_413f50(PcFlushContext&);
+void car_reflection_publish_owned(PcSceneRenderer&);
+void car_reflection_withdraw_owned(PcSceneRenderer&);
+// [8A89F0] (bit 0: 413B30 done) without waiting for the render worker.
+std::uint32_t car_reflection_flags_8a89f0(PcFlushContext&);
 // 414340 / 414050 / 413FC0. view: the renderer's culling copy of 95D860 and
 // the 404310 frustum (PcRenderContext::view), kept equal to the globals.
 void car_reflection_frame_414340(PcFlushContext&,driving::PcMatrixStack&,PcRenderView& view,

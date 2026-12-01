@@ -1,4 +1,5 @@
 #include "platform/title_owner.hpp"
+#include "enhancements/enhancements_menu.hpp"
 #include "driving/pc_driving.hpp"
 #include "driving/pc_x87.hpp"
 
@@ -83,7 +84,7 @@ bool frontend_input_action_48f5f0(std::uint8_t* object,std::size_t size,
     else if(keys&0x8000)result=8;
     else if(keys&0x4000)result=9;
     const auto old=previous;previous=result;
-    // The original protected comparison is action == shared 6591E4.
+    // The comparison is action == shared 6591E4.
     // Even -1 is forwarded to 440ED0 when the action changes.
     constexpr std::uint32_t feedback_keys[]{4,8,0x400,0x1000,0x800,0x2000,0x10,0x20,0x8000,0x4000};
     return result>=10||result==old||(feedback&&feedback(user,feedback_keys[result],argument));
@@ -263,7 +264,7 @@ TitleOwnerInitialUiState4d5e40 title_menu_records(const TitleMenuGlobals& global
         else if(globals.manager_present&&globals.manager_child_key!=7)state.entries[state.entry_count++]=9;
         state.entries[state.entry_count++]=6;
     }
-    for(unsigned entry:{10u,11u,13u})state.entries[state.entry_count++]=entry;
+    for(unsigned entry:{10u,11u,TitleMenuAudioEntry})state.entries[state.entry_count++]=entry;
     if(globals.root_state==2)state.entries[state.entry_count++]=14;
     return state;
 }
@@ -294,6 +295,15 @@ bool title_menu_control_4d7300(std::uint8_t* object,std::size_t size,TitleMenuGl
     unsigned ignored{};
     if(!services.call(services.user,0x48dda0,object,0x34,0,ignored))return false;
     std::int32_t selected;std::memcpy(&selected,object+0x34,4);
+    // Port: 4D5E40 inserts ENHANCEMENTS after AUDIO.
+    bool enhancements_row=false;
+    if(enhancements::EnhancementsTitleEntry){
+        const auto records=title_menu_records(globals);
+        for(unsigned i=0;i<records.entry_count;++i)if(records.entries[i]==TitleMenuAudioEntry){
+            const auto row=std::int32_t(i)+1;
+            if(selected==row)enhancements_row=true;else if(selected>row)--selected;
+            break;}
+    }
     if(globals.root_state==3&&globals.variant==4&&selected>=1&&
        globals.manager_present&&globals.manager_child_key==7)++selected;
     if(globals.delay_692c9c>0)globals.delay_692c9c-=1.f;
@@ -301,6 +311,9 @@ bool title_menu_control_4d7300(std::uint8_t* object,std::size_t size,TitleMenuGl
     unsigned action{};if(!services.call(services.user,0x48f5f0,object,0,1,action))return false;
     if(action==0){
         if(globals.feature_mask&1){put32(object,0x9ac,get32(object,0x9ac)+1);put32(object,0x9b0,2);return true;}
+        if(enhancements_row){   // port: the SETTINGS window (stage 3) with the ENHANCEMENTS pages in it
+            enhancements::enhancements_menu_start_direct();
+            put32(object,0x9b4,3);put32(object,0x9ac,get32(object,0x9ac)+1);put32(object,0x9b0,1);return true;}
         constexpr unsigned pause_targets[]{~0u,12,15,3,6,9};
         constexpr unsigned menu_targets[]{3,6,9,18};
         const unsigned count=globals.root_state==2?4:6;

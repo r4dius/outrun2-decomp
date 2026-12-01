@@ -1,0 +1,4 @@
+[
+  {"key":"widget:showroom.money","text":"0","x":480,"y":87,"capHeight":10.625,"inkWidth":0,"anchor":0,"lineStep":17,"color":16777215,"letterSpacing":0,"wordSpacing":0,"scaleX":1,"binding":"Showroom money owned"},
+  {"key":"widget:showroom.price","text":"0","x":480,"y":368,"capHeight":10.625,"inkWidth":0,"anchor":0,"lineStep":17,"color":2243722,"letterSpacing":0,"wordSpacing":0,"scaleX":1,"binding":"Showroom item price"}
+]

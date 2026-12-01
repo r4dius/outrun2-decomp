@@ -1,4 +1,4 @@
-// PS5 entry: the SDL/OpenGL renderer, SDL audio output and DualSense input
+// PS5 entry: the Vulkan renderer, SDL audio output and DualSense input
 // around the shared game host (src/runtime/game_host); same flow as mac/source/main.cpp.
 // application folders, the player options and the result log.
 #include "setup_display.hpp"
@@ -7,6 +7,8 @@
 #include <map>
 
 #include "runtime/game_host.hpp"
+#include "system/title_movie.hpp"
+#include <thread>
 #include "platform/pc_scene_renderer.hpp"
 #include <memory>
 #include "platform_api.hpp"
@@ -29,14 +31,44 @@
 #include "platform/pc_vehicle_control.hpp"
 #include "platform/vehicle_pose_filter.hpp"
 #include "renderer.hpp"
+#include "enhancements/arcade_models.hpp"   // arcade_set_extra_folder: arcade/
+#include "pack_http.hpp"
+#include <filesystem>
+#if defined(OR2_PS5_PAYLOAD) && !defined(OR2_PS4)
+#include <pthread.h>
+#include <sched.h>
+#include <sys/param.h>
+#include <sys/cpuset.h>
+#endif
+#ifndef OR2_PS4
+#include "storage.hpp"                       // title_directory
+#endif
+#include "platform/game_folder.hpp"           // pc/, arcade/, cache/, savegame/
 #ifdef OR2_PS5_VULKAN
-#include "vk_d3d9.hpp"
+#include "render/vulkan/vk_d3d9.hpp"
 #endif
 #include "enhancements/gpu_backend.hpp"
 #include "enhancements/frame_rate.hpp"
+#include "platform/goal_render_trace.hpp"
+#include "enhancements/performance_overlay.hpp"
 #include "audio.hpp"
 #include "movie_clock.hpp"
 #include "frame_profile.hpp"
+#ifdef OR2_PS5_PAYLOAD
+// Public ABI in ps5platform/kernel.h, from the pinned homebrew SDK.
+extern "C" std::uint64_t sceKernelReadTsc(void);
+extern "C" std::uint64_t sceKernelGetTscFrequency(void);
+extern "C" std::int32_t sceKernelAvailableFlexibleMemorySize(std::size_t* available);
+extern "C" std::int32_t sceKernelConfiguredFlexibleMemorySize(std::size_t* configured);
+extern "C" std::int64_t sceKernelGetDirectMemorySize(void);
+extern "C" std::int32_t sceKernelAvailableDirectMemorySize(std::int64_t search_start,std::int64_t search_end,std::size_t alignment,
+                                                           std::int64_t* physical_start,std::size_t* available);
+#endif
+#if defined(OR2_PS5_PAYLOAD) && defined(OR2_PS5_VULKAN) && !defined(OR2_PS4)
+extern "C" void or2_ps5_video_trace_configure(unsigned phase,unsigned game_frame);
+extern "C" int or2_ps5_video_trace_dump(const char* path);
+extern "C" void or2_ps5_video_trace_shutdown(void);
+#endif
 #include <array>
 #include <cerrno>
 #include <cmath>
@@ -50,6 +82,10 @@ namespace {
 namespace rt=outrun::runtime;
 using rt::result_printf;using rt::write_failure_log;using rt::open_result_log;
 
+// Input is sampled on simulation ticks (60 Hz), while the presenter draws
+// every real frame (60/120 Hz). Measure here so the overlay never combines
+// two 120 Hz renders into one CPU sample.
+void overlay_frame(const rt::GameHost&,const outrun::ps5_runtime::Ps5Renderer*);
 // The PS5 renderer as the game host's presenter.
 class Ps5Presenter final : public rt::Presenter {
 public:
@@ -64,7 +100,7 @@ public:
     bool set_frontend_overlay(std::uint32_t t,float f)override{return outrun::ps5_runtime::ps5_renderer_set_frontend_overlay(r_,t,f);}
     bool set_frontend_game_backdrop(bool v)override{return outrun::ps5_runtime::ps5_renderer_set_frontend_game_backdrop(r_,v);}
     bool set_movie_frame(const std::uint8_t* rgba,std::uint32_t w,std::uint32_t h)override{return outrun::ps5_runtime::ps5_renderer_set_movie_frame(r_,rgba,w,h);}
-    bool set_pc_scene(std::function<void(outrun::platform::PcD3D9Device&)> scene)override{return outrun::ps5_runtime::ps5_renderer_set_pc_scene(r_,std::move(scene));}
+    bool set_pc_scene(std::function<void()> scene)override{return outrun::ps5_runtime::ps5_renderer_set_pc_scene(r_,std::move(scene));}
     bool draw()override{
         const auto result=outrun::ps5_runtime::ps5_renderer_draw(r_);
 #if defined(OR2_PS5_VULKAN) && defined(OR2_PS5_MENU_TRACE)
@@ -76,12 +112,26 @@ public:
         return result;
     }
     bool frontend_animation_complete()const override{return outrun::ps5_runtime::ps5_renderer_stats(r_).frontend_animation_complete;}
-    void scene_to_frame()override{outrun::ps5_runtime::ps5_renderer_scene_to_frame(r_);}   // MSAA resolve / FXAA before the 2D layer (Options > Settings)
+    void scene_to_frame()override{
+#ifdef OR2_PS5_FSR
+        if(host_.pc_scene){const auto& view=host_.pc_scene->render_view();const auto& f=view.frustum_95bf40;
+            const auto mode=context_.mode_state.current;
+            std::array<float,3> direction{};float length=0;
+            for(unsigned i=0;i<3;++i){direction[i]=view.target[i]-view.eye[i];length+=direction[i]*direction[i];}
+            length=std::sqrt(length);float dot=1;
+            if(length>0.00001f){for(auto& v:direction)v/=length;
+                if(fsr_camera_seen_){dot=0;for(unsigned i=0;i<3;++i)dot+=direction[i]*fsr_direction_[i];}
+                fsr_direction_=direction;fsr_camera_seen_=true;}
+            if(f[4]>0)outrun::ps5_runtime::ps5_renderer_set_fsr_camera(r_,f[4],f[5],2.f*std::atan(std::abs(f[3])/f[4]),mode!=fsr_mode_||dot<.7f);
+            fsr_mode_=mode;}
+#endif
+        outrun::ps5_runtime::ps5_renderer_scene_to_frame(r_);
+    }   // MSAA resolve / FXAA before the 2D layer (Options > Settings)
     void cycle_pc_diagnostic()override{}
     void disable_pc_specialised_shaders()override{}
 private:
     outrun::ps5_runtime::Ps5Renderer& r_;
-    rt::GameHost& host_;outrun::platform::NativeRuntimeContext& context_;unsigned menu_frames_{};
+    rt::GameHost& host_;outrun::platform::NativeRuntimeContext& context_;unsigned menu_frames_{},fsr_mode_{~0u};std::array<float,3> fsr_direction_{};bool fsr_camera_seen_{};
 };
 // Core Audio as the game host's audio output.
 class Ps5AudioOutput final : public rt::AudioOutput {
@@ -103,17 +153,22 @@ u64 to_dualsense(std::uint64_t b){u64 m=0;for(const auto& [ds,pad]:PadMap)if(b&p
 u64 dualsense_mapped(){u64 m=0;for(const auto& e:PadMap)m|=e.first;return m;}
 
 // PS5 options live in the application home. The reference CPU backend exposes
-// car reflections; Switch clock controls have no PS5 service. With the OpenGL
+// car reflections; Switch clock controls have no PS5 service. With the Vulkan
 // backend, also set in Options > Settings:
 //   widescreen=0        the PC's 4:3 instead of the 16:9 (Hor+) default
+//   aspect=21:9         4:3, 16:9, 21:9 or 32:9 (Hor+; written with widescreen)
 //   resolution=WxH      3D resolution: its height (480 .. 2160, default 2160); the width follows the aspect
-//   antialiasing=off    off, msaa2, msaa4 or fxaa
+//   antialiasing=msaa4  off, msaa2, msaa4 or fxaa (msaa4 by default, r4dius 2026-10-20)
 // PS5 defaults (no options.ini key yet): 16:9 at 2160p.
-struct Options {bool reflections{true};outrun::enhancements::VideoSettings video{true,{3840,2160},outrun::enhancements::Antialiasing::Off};} g_options;
+struct Options {bool reflections{true};outrun::enhancements::VideoSettings video{true,{3840,2160},outrun::enhancements::Antialiasing::Msaa4x};} g_options;   // MSAA 4x by default (r4dius 2026-10-20)
 const char* const OptionsDefault=
     "# OutRun 2006 PS5 options (edit and restart)\n"
     "reflections=1\n";
 void load_options(){
+#if !OR2_ENHANCEMENTS
+    // The original game (OR2_ENHANCEMENTS=OFF): no options.ini; the console display at 4:3 (GpuVideoBackend), no anti-aliasing.
+    return;
+#endif
     const std::string path=rt::home()+"/options.ini";
     std::FILE* f=std::fopen(path.c_str(),"rb");
     if(!f){if(std::FILE* w=std::fopen(path.c_str(),"wb")){std::fputs(OptionsDefault,w);std::fclose(w);}return;}
@@ -132,49 +187,130 @@ void load_options(){
 // Touch-pad performance overlay, drawn by the native 2D flush (pc_screen.hpp).
 struct Overlay {
     bool on{};std::uint64_t last{},sum_dt{},sum_wait{},sum_gpu_ns{},sum_record_ns{},sum_present_ns{};unsigned n{},toast_frames{};
+    std::uint64_t presented_last{},generated_last{},sum_presented{},sum_generated{};
+    std::uint64_t peak_cpu_ticks{};
+    std::uint64_t log_dt{},log_cpu{},log_cpu_peak{},log_frame_peak{},log_gpu{},log_gpu_peak{};unsigned log_frames{};
+    std::array<std::uint64_t,2> log_kind_cpu{},log_kind_peak{};
+    std::array<unsigned,2> log_kind_frames{};
+    // Actual simulation updates, unlike display_ticks() which returns one at
+    // 60 Hz even when the original timing accumulator requests two updates.
+    std::array<unsigned,3> log_updates{};
+    std::uint64_t log_frame_min{};
+    unsigned log_short_frames{},log_long_frames{};
     std::string stats,toast;
 } g_overlay;
 std::string video_settings(){
-#if defined(OR2_PS5_OPENGL) || defined(OR2_PS5_VULKAN)
+#ifdef OR2_PS5_VULKAN
     const auto* backend=outrun::enhancements::video_backend();const auto settings=backend?backend->current():g_options.video;
-#ifdef OR2_PS5_OPENGL
-    return "OpenGL "+outrun::enhancements::resolution_label(settings.resolution)+(settings.widescreen?" 16:9 ":" 4:3 ")+outrun::enhancements::antialiasing_key(settings.antialiasing);
-#else
     return "Vulkan "+outrun::enhancements::resolution_label(settings.resolution)+(settings.widescreen?" 16:9 ":" 4:3 ")+outrun::enhancements::antialiasing_key(settings.antialiasing);
-#endif
 #else
     return "CPU 640x480 4:3";
 #endif
 }
 void overlay_frame(const rt::GameHost& s,const outrun::ps5_runtime::Ps5Renderer* renderer){
     auto& o=g_overlay;
+#if defined(OR2_PS5_PAYLOAD) && defined(OR2_PS5_VULKAN) && !defined(OR2_PS4)
+    if(s.runtime&&outrun::platform::g_goal_render_trace){
+        const auto& r=*s.runtime;const auto& bytes=r.event_function36.car_select.car_799d18;
+        const outrun::driving::Bytes car(const_cast<std::uint8_t*>(bytes.data()),bytes.size());
+        const auto mode=r.mode_state.current,rate=outrun::enhancements::display_rate();
+        const auto* area=r.race_area.get();
+        const bool cape=area&&area->memory.mapped(0x7d2e90u,4)&&area->memory.u32(0x7d2e90u)==0x1cu&&
+            (mode==19u||((mode==16u||mode==18u)&&car.i16(0x64)>=550));
+        const bool pause=r.start_mode.game_flag_780248||r.event_function36.title_pause_flag_7d2614||mode==18u;
+        static bool cape_paused=false,cape_goal=false;
+        if(!cape){cape_paused=false;cape_goal=false;}else{if(pause)cape_paused=true;if(mode==19u)cape_goal=true;}
+        const unsigned phase=cape?(cape_goal?8u:0u)+(rate==60u?4u:0u)+(pause?3u:cape_paused?4u:2u):(rate==60u&&mode==16u?1u:0u);
+        or2_ps5_video_trace_configure(phase,unsigned(r.completed_frames));
+        static bool was_racing=false;
+        if(was_racing&&(pause||(mode!=16u&&mode!=19u)))
+            (void)or2_ps5_video_trace_dump((rt::home()+"/videoout-cadence.csv").c_str());
+        was_racing=!pause&&(mode==16u||mode==19u);
+    }
+#endif
+    if(auto* trace=outrun::platform::g_goal_render_trace.get();trace&&trace->dump_requested&&s.runtime){
+        const auto mode=s.runtime->mode_state.current;
+        const bool pause=s.runtime->start_mode.game_flag_780248||s.runtime->event_function36.title_pause_flag_7d2614||mode==18u;
+        if(pause||(mode!=16u&&mode!=19u)){
+            if(renderer)outrun::ps5_runtime::ps5_renderer_settle(*const_cast<outrun::ps5_runtime::Ps5Renderer*>(renderer));
+            outrun::platform::render_worker_fence();
+            if(trace->dump())std::fprintf(stdout,"[goal-render-trace] saved bounded moving/pause/resume PMT snapshots\n");
+        }
+    }
     const std::uint64_t now=OR2_PROFILE_TICK(),freq=OR2_PROFILE_FREQ();
     const auto wait=rt::frame_wait_ticks();rt::frame_wait_ticks()=0;
     if(o.last&&now>o.last){
-        o.sum_dt+=now-o.last;o.sum_wait+=std::min(wait,now-o.last);++o.n;
-        if(renderer){const auto stats=outrun::ps5_runtime::ps5_renderer_stats(*renderer);o.sum_gpu_ns+=stats.last_gpu_ns;o.sum_record_ns+=stats.last_record_ns;o.sum_present_ns+=stats.last_present_ns;}
+        const double history_frame=double(now-o.last)*1000.0/double(freq);
+        const double history_wait=double(std::min(wait,now-o.last))*1000.0/double(freq);
+        outrun::enhancements::performance_overlay_sample(history_frame,history_frame-history_wait,
+            renderer?double(outrun::ps5_runtime::ps5_renderer_stats(*renderer).last_gpu_ns)/1e6:0.0,history_wait,outrun::enhancements::display_rate());
+        const auto dt=now-o.last,cpu=dt-std::min(wait,dt);
+        o.sum_dt+=dt;o.sum_wait+=std::min(wait,dt);++o.n;
+        o.peak_cpu_ticks=std::max(o.peak_cpu_ticks,cpu);
+        o.log_dt+=dt;o.log_cpu+=cpu;o.log_cpu_peak=std::max(o.log_cpu_peak,cpu);o.log_frame_peak=std::max(o.log_frame_peak,dt);
+        if(!o.log_frame_min||dt<o.log_frame_min)o.log_frame_min=dt;
+        const auto rate=outrun::enhancements::display_rate();
+        if(double(dt)*double(rate)<double(freq)*0.75)++o.log_short_frames;
+        if(double(dt)*double(rate)>double(freq)*1.25)++o.log_long_frames;
+        if(s.runtime)++o.log_updates[std::min(2u,s.runtime->frame_state.updates_95af48)];
+        // Reuse existing clock/GPU measurements; no extra queries or clock reads.
+        const auto gpu=renderer?outrun::ps5_runtime::ps5_renderer_stats(*renderer).last_gpu_ns:0u;
+        o.log_gpu+=gpu;o.log_gpu_peak=std::max(o.log_gpu_peak,gpu);
+        const unsigned kind=outrun::enhancements::display_ticks()?1u:0u;
+        o.log_kind_cpu[kind]+=cpu;o.log_kind_peak[kind]=std::max(o.log_kind_peak[kind],cpu);++o.log_kind_frames[kind];
+        if(++o.log_frames==120){
+            const auto milliseconds=1000.0/double(freq);
+            std::fprintf(stdout,"[ps5-loop] real-fps=%.2f CPU=%.3fms CPU-max=%.3fms frame-max=%.3fms frames=%u\n",
+                o.log_dt?double(o.log_frames)*double(freq)/double(o.log_dt):0.0,
+                double(o.log_cpu)*milliseconds/o.log_frames,double(o.log_cpu_peak)*milliseconds,double(o.log_frame_peak)*milliseconds,o.log_frames);
+            std::fprintf(stdout,"[ps5-loop-detail] GPU=%.3fms GPU-max=%.3fms tick-CPU=%.3fms tick-max=%.3fms tick-frames=%u display-CPU=%.3fms display-max=%.3fms display-frames=%u\n",
+                double(o.log_gpu)/1e6/o.log_frames,double(o.log_gpu_peak)/1e6,
+                double(o.log_kind_cpu[1])*milliseconds/std::max(1u,o.log_kind_frames[1]),double(o.log_kind_peak[1])*milliseconds,o.log_kind_frames[1],
+                double(o.log_kind_cpu[0])*milliseconds/std::max(1u,o.log_kind_frames[0]),double(o.log_kind_peak[0])*milliseconds,o.log_kind_frames[0]);
+            std::fprintf(stdout,"[ps5-cadence] target=%u frame-min=%.3fms frame-max=%.3fms short=%u long=%u updates-0=%u updates-1=%u updates-2plus=%u\n",
+                rate,double(o.log_frame_min)*milliseconds,double(o.log_frame_peak)*milliseconds,
+                o.log_short_frames,o.log_long_frames,o.log_updates[0],o.log_updates[1],o.log_updates[2]);
+            o.log_dt=o.log_cpu=o.log_cpu_peak=o.log_frame_peak=o.log_gpu=o.log_gpu_peak=0;o.log_frames=0;
+            o.log_kind_cpu={};o.log_kind_peak={};o.log_kind_frames={};
+            o.log_updates={};o.log_frame_min=0;o.log_short_frames=o.log_long_frames=0;
+#ifdef OR2_PS5_PAYLOAD
+            // The title's memory with each report: a stop with no crash.txt (the system ending the title)
+            // shows whether memory ran out first (flexible: libc / anonymous; direct: GPU allocations).
+            {std::size_t flexible_free=0,flexible_size=0,direct_free=0;std::int64_t start=0;
+             (void)sceKernelAvailableFlexibleMemorySize(&flexible_free);(void)sceKernelConfiguredFlexibleMemorySize(&flexible_size);
+             const auto direct_size=sceKernelGetDirectMemorySize();
+             (void)sceKernelAvailableDirectMemorySize(0,direct_size,0x10000,&start,&direct_free);
+             std::fprintf(stdout,"[ps5-mem] flexible-free=%.1fMB of %.1fMB direct-largest-free=%.1fMB of %.1fMB\n",
+                 double(flexible_free)/1048576.0,double(flexible_size)/1048576.0,double(direct_free)/1048576.0,double(direct_size)/1048576.0);}
+#endif
+            // Flush both runtime streams with the bounded frame report;
+            // car/hitch traces on stderr must not write files twice a second.
+            std::fflush(stdout);std::fflush(stderr);
+        }
+        if(renderer){const auto stats=outrun::ps5_runtime::ps5_renderer_stats(*renderer);o.sum_gpu_ns+=stats.last_gpu_ns;o.sum_record_ns+=stats.last_record_ns;o.sum_present_ns+=stats.last_present_ns;o.sum_presented+=stats.presentations-o.presented_last;o.sum_generated+=stats.generated_frames-o.generated_last;}
     }
+    if(renderer){const auto stats=outrun::ps5_runtime::ps5_renderer_stats(*renderer);o.presented_last=stats.presentations;o.generated_last=stats.generated_frames;}
     o.last=now;
     if(o.n>=20u){
         const double frame_ms=double(o.sum_dt)*1000.0/double(freq)/o.n;
         const double cpu_ms=double(o.sum_dt-o.sum_wait)*1000.0/double(freq)/o.n;
         char t[512];
-#if defined(OR2_PS5_OPENGL) && defined(OR2_PS5_PAYLOAD)
-        // Native GL timers use the CPU clock; do not display them as GPU load.
-        std::snprintf(t,sizeof t,"FPS %.1f %.1fms\nCPU/GL %.1fms\nDRAW %.1fms SWAP %.1fms\nGPU n/d\n",
-            frame_ms>0?1000.0/frame_ms:0.0,frame_ms,cpu_ms,double(o.sum_record_ns)/1e6/o.n,double(o.sum_present_ns)/1e6/o.n);
-#else
         const double gpu_ms=double(o.sum_gpu_ns)/1e6/o.n;
-        std::snprintf(t,sizeof t,"FPS %.1f %.1fms\nCPU %.1fms %.0f%%\nGPU %.1fms %.0f%%\n",
-            frame_ms>0?1000.0/frame_ms:0.0,frame_ms,cpu_ms,frame_ms>0?cpu_ms*100.0/frame_ms:0.0,gpu_ms,frame_ms>0?gpu_ms*100.0/frame_ms:0.0);
-#endif
+        std::snprintf(t,sizeof t,"FPS %.1f %.1fms\nCPU %.1fms %.0f%% MAX %.1fms\nGPU %.1fms %.0f%%\n",
+            frame_ms>0?1000.0/frame_ms:0.0,frame_ms,cpu_ms,frame_ms>0?cpu_ms*100.0/frame_ms:0.0,
+            double(o.peak_cpu_ticks)*1000.0/double(freq),gpu_ms,frame_ms>0?gpu_ms*100.0/frame_ms:0.0);
         o.stats=t;
+#ifdef OR2_PS5_VULKAN
+        if(o.sum_generated){std::snprintf(t,sizeof t,"DISPLAY %.1f FPS / REAL %.1f FPS\n",
+            frame_ms>0?1000.0/frame_ms*double(o.sum_presented)/o.n:0.0,frame_ms>0?1000.0/frame_ms:0.0);o.stats=t+o.stats;}
+#endif
 #ifdef OR2_PS5_VULKAN
         std::snprintf(t,sizeof t,"DRAW %.1fms SWAP %.1fms\nWAIT %.1fms\n",double(o.sum_record_ns)/1e6/o.n,double(o.sum_present_ns)/1e6/o.n,double(o.sum_wait)*1000.0/double(freq)/o.n);
         o.stats+=t;
 #endif
         std::snprintf(t,sizeof t,"SND %ums skip %llu\n",unsigned((s.audio_output?s.audio_output->queued_frames():0u)/48u),(unsigned long long)s.audio_drops);
-        o.stats+=t;o.sum_dt=o.sum_wait=o.sum_gpu_ns=o.sum_record_ns=o.sum_present_ns=0;o.n=0;
+        o.stats+=t;o.sum_dt=o.sum_wait=o.sum_gpu_ns=o.sum_record_ns=o.sum_present_ns=o.sum_presented=o.sum_generated=0;o.n=0;
+        o.peak_cpu_ticks=0;
     }
     std::string text;
     if(o.on)text=o.stats+video_settings();
@@ -216,6 +352,13 @@ int main(int argc,char** argv){
     // PS5-owned logs/saves/caches are separate from read-only PC data.
     try{rt::home()=application_home(argc,argv);}catch(const std::exception& e){
         std::fprintf(stderr,"PS5 application home: %s\n",e.what());return 1;}
+    // The player's arcade files: arcade/ in the title folder (beside the game at its root, as arcade/
+    // beside the PC exe); then, for older installs, assets/arcade.
+#ifndef OR2_PS4   // PS4: its own folders (ps4/source); storage.cpp is PS5 only
+    {const auto title=outrun::ps5_runtime::title_directory(argc,argv);
+     outrun::enhancements::arcade_set_first_folder(title+"/arcade");
+     outrun::enhancements::arcade_set_extra_folder(title+"/assets/arcade");}
+#endif
     // FRAME RATE default: 60 (options.ini overrides; 120 in Options > Settings).
     g_options.video.frame_rate=60u;
     load_options();
@@ -229,16 +372,126 @@ int main(int argc,char** argv){
         render_profile=true;std::fclose(flag);
     }
     constexpr unsigned ClockReads=8192;
+    const auto tsc_frequency=sceKernelGetTscFrequency(),tsc_begin=sceKernelReadTsc();
     const auto clock_begin=std::chrono::steady_clock::now();
     for(unsigned i=0;i<ClockReads;++i)(void)std::chrono::steady_clock::now();
     const auto clock_ns=std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now()-clock_begin).count();
+    const auto tsc_end=sceKernelReadTsc();
+    // Use the SDK's platform counter for coarse event/wait profiling. Its
+    // frequency comes from the kernel, never from an assumed CPU clock.
+    // Check it against the existing monotonic-clock benchmark before use.
+    bool tsc_profile=false;
+    if(tsc_frequency&&tsc_end>tsc_begin&&clock_ns>0){
+        const double elapsed=double(tsc_end-tsc_begin)*1e9/double(tsc_frequency);
+        tsc_profile=std::abs(elapsed-double(clock_ns))<std::max(50000.0,double(clock_ns)*.05);
+        if(tsc_profile)rt::profile_clock()={sceKernelReadTsc,tsc_frequency};
+    }
+    const auto profile_begin=std::chrono::steady_clock::now();
+    for(unsigned i=0;i<ClockReads;++i)(void)OR2_PROFILE_TICK();
+    const auto profile_ns=std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now()-profile_begin).count();
+    std::fprintf(stdout,"[ps5-cpu-profile] event-clock=%s frequency=%llu read=%.1fns\n",
+        tsc_profile?"kernel-tsc":"steady",(unsigned long long)OR2_PROFILE_FREQ(),double(profile_ns)/ClockReads);
+    std::fprintf(stdout,"[ps5-build] compiled=%s %s\n",__DATE__,__TIME__);
     std::fprintf(stdout,"[ps5-cpu-profile] detailed-zones=%u steady-clock=%.1fns/read (%u reads)\n",
         unsigned(render_profile),double(clock_ns)/ClockReads,ClockReads);
+#endif
+#ifndef OR2_PS5_PAYLOAD
+    // Host builds as the console: the renderer timing zones (two clock reads each, thousands per
+    // race frame) only with OR2_PS5_RENDER_PROFILE, so host profiles show the shipped code's costs.
+    render_profile=std::getenv("OR2_PS5_RENDER_PROFILE")!=nullptr;
+    rt::frame_profile_renderer_zones()=render_profile;
+    // OR2_PS5_HITCHES: the console's profile-hitches.flag (stutter log) and its background asset
+    // reads, for the section-change spike checks (work/ps5perf/spikes_c2c.sh).
+    if(std::getenv("OR2_PS5_HITCHES")){rt::frame_profile_live()=true;outrun::platform::retail_asset_set_background_synchronous(false);}
+#endif
+#ifdef OR2_PS5_PAYLOAD
+    rt::frame_profile_renderer_zones()=render_profile;
+    // Temporary console investigation. The diagnostic delivery supplies this
+    // flag; ordinary builds allocate/capture nothing. Serialize only in
+    // pause/results, never on the racing draw path.
+#ifndef OR2_PS4
+    if(auto* flag=std::fopen((rt::home()+"/goal-render.flag").c_str(),"rb")){
+        std::fclose(flag);outrun::platform::configure_goal_render_trace(rt::home()+"/goal-render-trace.log");
+        std::fprintf(stdout,"[goal-render-trace] bounded Cape and VideoOut capture enabled\n");
+    }
+#endif
+    // Coarse event/display hitch attribution without per-draw timing zones.
+    if(auto* flag=std::fopen((rt::home()+"/profile-hitches.flag").c_str(),"rb")){
+        std::fclose(flag);rt::frame_profile_live()=true;
+        std::fprintf(stdout,"[ps5-cpu-profile] coarse hitch tracing enabled\n");
+    }
+    // The arcade loading trace (enhancements arcade_models / texture_packs, OR2_ARCADE_TIMING):
+    // each model / texture conversion with its time and thread, and the worker's prefetches.
+    if(auto* flag=std::fopen((rt::home()+"/arcade-timing.flag").c_str(),"rb")){
+        std::fclose(flag);setenv("OR2_ARCADE_TIMING","1",1);
+        std::fprintf(stdout,"[ps5-cpu-profile] arcade loading trace enabled\n");
+    }
+    // A/B of the fixed-state pixel pipelines (vk_draw_pipeline.inc, OR2_VK_FIXED_STATE=0: the uniforms).
+    if(auto* flag=std::fopen((rt::home()+"/vk-fixed-state-off.flag").c_str(),"rb")){
+        std::fclose(flag);setenv("OR2_VK_FIXED_STATE","0",1);
+        std::fprintf(stdout,"[ps5-cpu-profile] fixed-state pipelines off\n");
+    }
+#endif
+#ifdef OR2_PS5_PAYLOAD
+    // File IO/inflate are isolated by the common asset worker. Registration
+    // and GPU uploads stay on the game thread; lockstep host checks stay sync.
+    outrun::platform::retail_asset_set_background_synchronous(false);
+    std::fprintf(stdout,"[ps5-workers] background asset reads enabled\n");
+    // The title and attract movies are decoded (Bink, then the RGBA conversion) one
+    // frame ahead on a worker thread: the game thread only takes the newest due frame.
+    outrun::platform::TitleMovie::background_spawn()=[](std::function<void()> body)->std::function<void()>{
+        auto thread=std::make_shared<std::thread>(std::move(body));
+        return [thread]{if(thread->joinable())thread->join();};};
+    outrun::ps5::pack_http_install();   // DOWNLOAD PACK (enhancements/pack_download.hpp)
+#ifndef OR2_PS4
+    // The arcade texture conversion worker (enhancements/arcade_models.hpp): lowest priority, alone
+    // on the last core this title may use (the game, render and recording threads keep the others).
+    outrun::enhancements::arcade_set_worker_setup([]{
+        cpuset_t mask;CPU_ZERO(&mask);int core=-1,count=0;
+        if(cpuset_getaffinity(CPU_LEVEL_WHICH,CPU_WHICH_TID,-1,sizeof mask,&mask)==0)
+            for(int c=0;c<64;++c)if(CPU_ISSET(c,&mask)){core=c;++count;}
+        if(count>2){cpuset_t one;CPU_ZERO(&one);CPU_SET(core,&one);
+            if(cpuset_setaffinity(CPU_LEVEL_WHICH,CPU_WHICH_TID,-1,sizeof one,&one)!=0)core=-1;}
+        else core=-1;
+        sched_param priority{};priority.sched_priority=sched_get_priority_min(SCHED_OTHER);
+        pthread_setschedparam(pthread_self(),SCHED_OTHER,&priority);
+        std::fprintf(stdout,"[ps5-workers] arcade conversion worker core=%d of %d, lowest priority\n",core,count);});
+#endif
+#ifdef OR2_PS5_VULKAN
+    // Startup compilation A/B: a temporary per-application file permits
+    // measuring 1..7 compiler workers on the same native executable.
+    if(auto* file=std::fopen((rt::home()+"/vk-pipeline-workers.txt").c_str(),"rb")){
+        unsigned count=0;
+        if(std::fscanf(file,"%u",&count)==1&&count>=1&&count<=7){
+            char value[16];std::snprintf(value,sizeof value,"%u",count);
+            setenv("OR2_PS5_VK_PSO_WORKERS",value,1);
+            std::fprintf(stdout,"[ps5-workers] pipeline compilation override=%u\n",count);
+        }
+        std::fclose(file);
+    }
+    // Startup-only diagnostic override: 0 is serial, 1..4 are recording
+    // workers. It permits an identical-options A/B on a native console.
+    if(auto* file=std::fopen((rt::home()+"/vk-record-workers.txt").c_str(),"rb")){
+        unsigned count=0,batch=0;   // "count [draws per batch]"
+        if(std::fscanf(file,"%u",&count)==1&&count<=4){
+            outrun::render::vulkan::Context::set_recording_workers(int(count));
+            if(std::fscanf(file,"%u",&batch)==1)outrun::render::vulkan::Context::set_recording_batch(batch);
+            std::fprintf(stdout,"[ps5-workers] recording override=%u batch=%u\n",count,batch);
+        }
+        std::fclose(file);
+    }
+    // Same kind of A/B switch for the render thread (D3D9 relay): 0 draws on the game thread.
+    if(auto* file=std::fopen((rt::home()+"/render-thread.txt").c_str(),"rb")){
+        unsigned on=1;
+        if(std::fscanf(file,"%u",&on)==1)outrun::ps5_runtime::g_render_thread=on?1:0;
+        std::fclose(file);
+    }
+#endif
 #endif
     rt::GameHost diag{};
     Ps5AudioOutput audio;
     diag.audio_output=&audio;
-    diag.save_directory=rt::home()+"/SaveGame";
+    diag.save_directory=outrun::platform::save_folder(rt::home());   // savegame/ (an older SaveGame/ taken over)
     PadState pad{};
     bool console_live=true;
     outrun::ps5::DualSenseInput input_adapter;
@@ -262,21 +515,39 @@ int main(int argc,char** argv){
         p.connected=padIsConnected(&pad);
         return p;};
     // The touch pad controls the overlay. Other inputs belong to the game.
-    diag.platform_keys=[&diag,&active_renderer,render_profile](std::uint64_t,std::uint64_t down){
-#ifdef OR2_PS5_PAYLOAD
-        // GameHost sets this from the race mode just before platform_keys.
-        // Disabling zones skips their clock calls; it does not alter game time,
-        // CPU/GPU measurements, or the frame/fence profiling used by the overlay.
-        outrun::platform::pc_perf_enabled()&=render_profile;
+    diag.frame_presented=[&diag,&active_renderer]{overlay_frame(diag,active_renderer);};
+    diag.platform_keys=[&diag,&active_renderer](std::uint64_t,std::uint64_t down){
+#ifdef OR2_PS5_FSR
+        // An initialization failure falls back in the renderer. Reflect that
+        // in the settings and persisted options before the next menu frame.
+        if(active_renderer){
+            auto* backend=static_cast<outrun::enhancements::GpuVideoBackend*>(outrun::enhancements::video_backend());
+            const auto available=outrun::ps5_runtime::ps5_renderer_fsr_versions(*active_renderer);
+            const auto generation=outrun::ps5_runtime::ps5_renderer_frame_generation_available(*active_renderer);
+            if(backend&&backend->frame_generation_available()!=generation){backend->set_frame_generation_available(generation);backend->apply(backend->current());}
+            if(backend&&backend->fsr_versions()!=available){
+                backend->set_fsr_versions(available,[active_renderer](const outrun::enhancements::FsrSettings& s){
+                    if(active_renderer&&!outrun::ps5_runtime::ps5_renderer_set_fsr(*active_renderer,s))throw std::runtime_error("Cannot apply FSR settings");
+                });
+                backend->apply(backend->current());
+            }
+        }
 #endif
         diag.widescreen=outrun::ps5_runtime::g_widescreen;
         if((down&rt::PadMinus)!=0u)g_overlay.on=!g_overlay.on;
-        overlay_frame(diag,active_renderer);};
-    diag.map_input=[&diag,&pad,&input_adapter,&lifecycle](std::uint64_t held,std::uint64_t,const rt::PadSnapshot&,outrun::platform::NativeInputState& out){
+        };
+    std::string race_exit_report;
+    diag.map_input=[&diag,&pad,&input_adapter,&lifecycle,&race_exit_report](std::uint64_t held,std::uint64_t,const rt::PadSnapshot&,outrun::platform::NativeInputState& out){
         pad.sample.buttons=std::uint32_t((pad.sample.buttons&~dualsense_mapped())|to_dualsense(held));
         out=input_adapter.update(pad.sample,diag.runtime?diag.runtime->mode_state.current:0u);
-        out.exit_requested|=diag.render_failed||!application_running();
-        if(out.exit_requested)lifecycle.stop();};
+        out.exit_requested|=diag.render_failed||!application_running()||(diag.runtime&&outrun::platform::native_runtime_quit_requested(*diag.runtime));
+        if(out.exit_requested){
+            // Capture before the runtime destroys AREA and clears its current
+            // record pointer. No per-frame file IO or profiling is added.
+            if(diag.runtime&&race_exit_report.empty())
+                race_exit_report=outrun::platform::native_race_area_report(*diag.runtime)+outrun::platform::native_race_manager_report(*diag.runtime);
+            lifecycle.stop();
+        }};
     diag.sample_status=[&diag,&console_live](const outrun::platform::NativeInputState& out,std::uint64_t held,std::uint64_t down,std::uint64_t up){
         if(console_live&&((diag.input_samples&0xffu)==1u||down!=0u||up!=0u)){
             std::printf("\x1b[6;1Hinput samples=%u connected=%u                         \n",diag.input_samples,unsigned(out.connected));
@@ -301,7 +572,7 @@ int main(int argc,char** argv){
     {outrun::ps5_runtime::SetupDisplay display;
      auto setup=display.platform();
      setup.wait_for_exit=[&pad]{wait_for_plus(pad);};
-     const bool ready=outrun::platform::exe_setup_prepare(retail_root,rt::home(),setup,&error);
+     const bool ready=outrun::platform::exe_setup_prepare(retail_root,rt::home()+"/cache",setup,&error);   // cache/OR2006C2C.cache
      display.close();
      if(!ready){
         std::printf("OR2006C2C.EXE: %s\n",error.c_str());
@@ -355,8 +626,14 @@ int main(int argc,char** argv){
     // Options > Settings enhancement rows: 16:9, 3D resolution, MSAA / FXAA,
     // frame rate. The scanout is chosen before the display opens.
     outrun::enhancements::GpuVideoBackend video(rt::home()+"/options.ini",g_options.video);
+    video.set_default_settings(decltype(g_options){}.video);   // SETTINGS > RESET: the port's own defaults, before options.ini
 #ifdef OR2_PS5_VULKAN
-    {const auto start=video.current().resolution;outrun::ps5_runtime::vulkan::Context::prefer_scanout(start.width,start.height);}
+    // 21:9 and 32:9 too: the composed frame follows the back buffer's shape (renderer_present.inc).
+    video.set_wide_aspects({outrun::enhancements::WideAspect::R16x9,outrun::enhancements::WideAspect::R21x9,outrun::enhancements::WideAspect::R32x9});
+    // Keep the native output large enough for every live resolution choice.
+    // Otherwise launching at 1440p permanently downsamples a later 4K scene
+    // into that scanout, despite the resolution row correctly showing 4K.
+    {const auto start=video.current().resolution;outrun::render::vulkan::Context::prefer_scanout(std::max(start.width,3840u),std::max(start.height,2160u));}
 #endif
     if(!outrun::ps5_runtime::ps5_renderer_initialize(renderer,nullptr,error,&data.start_loading,nullptr,nullptr,nullptr)){
         consoleInit(nullptr);console_live=true;std::printf("OutRunPS5 renderer initialization failed.\n\n%s\n\nPress Options to exit.\n",error.c_str());write_failure_log(5u,"renderer",error.c_str());consoleUpdate(nullptr);wait_for_plus(pad);
@@ -371,19 +648,38 @@ int main(int argc,char** argv){
     }
     Ps5Presenter presenter(renderer,diag,context);
     diag.presenter=&presenter;active_renderer=&renderer;
+#if defined(OR2_PS5_VULKAN) && defined(OR2_PS5_PAYLOAD)
+    if(auto* device=outrun::ps5_runtime::ps5_renderer_api_device(renderer))
+        device->set_draw_profiling(render_profile);
+#endif
+#ifdef OR2_PS5_VULKAN
+    if(auto* vk=outrun::ps5_runtime::ps5_renderer_api_device(renderer)){
+        video.set_msaa_available(vk->msaa_available(2),vk->msaa_available(4));
+        video.set_transparency_sample_available(vk->transparency_sample_available());
+    }
+#endif
     // The video rows apply to the renderer from here on.
-#if defined(OR2_PS5_OPENGL) || defined(OR2_PS5_VULKAN)
+#ifdef OR2_PS5_VULKAN
+    #ifdef OR2_PS5_FSR
+    if(outrun::ps5_runtime::ps5_renderer_fsr_available(renderer))video.set_fsr_versions(outrun::ps5_runtime::ps5_renderer_fsr_versions(renderer),[&renderer](const outrun::enhancements::FsrSettings& s){
+        if(!outrun::ps5_runtime::ps5_renderer_set_fsr(renderer,s))throw std::runtime_error("Cannot apply FSR settings");});
+#endif
     video.attach([&renderer](std::uint32_t w,std::uint32_t h,bool wide,unsigned msaa,bool fxaa){outrun::ps5_runtime::ps5_renderer_set_video(renderer,w,h,wide,msaa,fxaa);});
-    outrun::enhancements::set_video_backend(&video);
+#if defined(OR2_PS4)
+    outrun::enhancements::set_video_backend(&video,"ps4");
+#else
+    outrun::enhancements::set_video_backend(&video,"ps5");
+#endif
 #endif
 #ifdef OR2_PS5_VULKAN
     // FRAME RATE 60 / 120 when the display opened at 120 Hz, applied at once
     // through the VideoOut flip rate.
-    {using outrun::ps5_runtime::vulkan::Context;
-     if(Context::display_refresh()>=120u)video.set_frame_rates({60,120},[](std::uint32_t fps){Context::pace_frames(fps);});
+    video.set_frame_generation_available(outrun::ps5_runtime::ps5_renderer_frame_generation_available(renderer));
+    {using outrun::render::vulkan::Context;
+     if(Context::display_refresh()>=120u)video.set_frame_rates({60,120},[&renderer](std::uint32_t fps){outrun::ps5_runtime::ps5_renderer_settle(renderer);Context::pace_frames(fps);});
      else video.set_frame_rates({60});}
     std::fprintf(stderr,"[frame-rate] %u fps, display %u Hz\n",unsigned(outrun::enhancements::display_rate()),
-        outrun::ps5_runtime::vulkan::Context::display_refresh());
+        outrun::render::vulkan::Context::display_refresh());
 #endif
     if(auto* pc_device=outrun::ps5_runtime::ps5_renderer_pc_device(renderer)){
         rt::attach_pc_scene(diag,context,retail,*pc_device);
@@ -391,12 +687,11 @@ int main(int argc,char** argv){
         // Bounded capture of the car-select owner's inputs and first geometry.
         // The shared renderer/decompilation and the owner's game state stay intact.
         if(diag.pc_scene){auto camera=diag.pc_scene->vehicle_camera;
-            auto* vk_device=static_cast<outrun::ps5_runtime::VulkanD3D9Device*>(pc_device);
-            diag.pc_scene->vehicle_camera=[&,camera,vk_device,reported=false](outrun::driving::Bytes& car,outrun::driving::Bytes& view)mutable{
+            diag.pc_scene->vehicle_camera=[&,camera,reported=false](outrun::driving::Bytes& car,outrun::driving::Bytes& view)mutable{
                 const bool ok=camera&&camera(car,view);
                 const auto& owner=context.event_state.slots[8];
                 if(ok&&!reported&&owner.function_id==0x2bu&&(owner.flags&3u)==2u&&!rt::frame_profile().active){
-                    reported=true;vk_device->trace_menu_vertices(12);
+                    reported=true;outrun::ps5_runtime::ps5_renderer_device_call(renderer,[](outrun::render::VulkanD3D9Device& d){d.trace_menu_vertices(12);});
                     std::fprintf(stdout,"[ps5-menu-pose] mode=%u control=%x model=%u flags=%x brightness=%.4g position=%.4g,%.4g,%.4g matrix=%.4g,%.4g,%.4g,%.4g translation=%.4g,%.4g,%.4g\n",
                         context.mode_state.current,owner.ctrl_callback,car.u8(0x11),car.u32(4),car.f32(0x58),car.f32(0x14),car.f32(0x18),car.f32(0x1c),
                         car.f32(0xb0),car.f32(0xc4),car.f32(0xd8),car.f32(0xec),car.f32(0xe0),car.f32(0xe4),car.f32(0xe8));
@@ -419,7 +714,14 @@ int main(int argc,char** argv){
     auto& license_owners=*fe.license_owners;
     (void)outrun::ps5_runtime::ps5_renderer_set_frontend_visible(renderer,false);
     const auto rc=outrun::platform::run_native_runtime(context,binding.services);
+    if(race_exit_report.empty())race_exit_report=context.loop_exit_race_report;
     rt::close_frontend(diag,context,fe);
+#if defined(OR2_PS5_PAYLOAD) && defined(OR2_PS5_VULKAN) && !defined(OR2_PS4)
+    or2_ps5_video_trace_shutdown();
+    (void)or2_ps5_video_trace_dump((rt::home()+"/videoout-cadence.csv").c_str());
+#endif
+    outrun::platform::render_worker_fence();
+    if(outrun::platform::g_goal_render_trace)(void)outrun::platform::g_goal_render_trace->dump();
     const auto renderer_stats=outrun::ps5_runtime::ps5_renderer_stats(renderer);
     const auto pc_scene_error=outrun::ps5_runtime::ps5_renderer_pc_error(renderer);
     const std::string pc_scene_summary=rt::pc_scene_summary(diag);
@@ -993,13 +1295,15 @@ const bool core_passed=loader_bytes_match&&rc==0u&&ev405.function_id==36u&&ev405
     result_printf(result_log,"\nOriginal welcome and license owners/persistence are connected; effect audio and subsequent menu handlers remain incomplete. START/race are not certified playable. Missing controllers are logged, never replaced with a diagnostic drive.\n");
     if(result_log)result_printf(result_log,"PS5 result log: %s\n",result_log_path);
     else result_printf(nullptr,"PS5 result log unavailable: errno=%d\n",result_log_error);
+    result_printf(result_log,"Race state before shutdown:\n%s",race_exit_report.c_str());
+    result_printf(result_log,"Application exit code=%u\n",rc==0u&&!diag.render_failed?0u:3u);
     result_printf(result_log,"Use L1+R1+Options to exit.\n");
     if(result_log){std::fflush(result_log);std::fclose(result_log);}
     consoleUpdate(nullptr);
     wait_for_plus(pad);
 
-    
-    
+
+
     consoleExit(nullptr);
 
     // Diagnostic coverage is reported above; application errors determine exit.

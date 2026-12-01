@@ -35,6 +35,8 @@ struct RaceCameraOverride {                  // PC 0x82E7C0..0x82E7EC
     std::uint32_t steering_82e7ec{};
 };
 void race_camera_override_init_4866d0(RaceCameraOverride&);
+// 82E7C0..82E7EC as the PC lays them out (0x30 bytes), for guest views of the block.
+void race_camera_override_bytes(const RaceCameraOverride&,std::uint8_t* out);
 // Returns the missing PC callee (486730) when 82E7D8 != 0, else 0.
 std::uint32_t race_camera_override_control_4874a0(RaceCameraOverride&);
 // 49F400: event 10 flags 79FB50 & 3 -> 4695C0 (returned as missing), else 0.

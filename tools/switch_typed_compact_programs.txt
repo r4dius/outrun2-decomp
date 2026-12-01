@@ -1,0 +1,23 @@
+# Switch-only compact model stages. A selection is valid only for the pinned source stages.
+# Key | layer | fog (normal or disabled) | source VS FS SS | compact VS FS SS
+0d7a034b | 5 | normal | typed_f89c27090276_vsh typed_cc1c4b884f03_fsh typed_0733ad9670d8_ss_fsh | compact_world_b46d67a441cbdc96_vsh compact_world_a21f5840cc66bf66_fsh compact_world_c9ce6b8a36294191_ss_fsh
+2e4b3aea | 5 | normal | typed_a6e386aeafdb_vsh typed_30c7a08368af_fsh typed_88b920bfa524_ss_fsh | compact_world_7b746c695502eab6_vsh compact_world_ad60deace08bcf0e_fsh compact_world_96e865493f112579_ss_fsh
+3abbc815 | 3 | normal | typed_a701745e038f_vsh typed_dcd23b057f1f_fsh typed_8338687c71e1_ss_fsh | compact_sky_ordinary_vsh compact_sky_ordinary_fsh compact_sky_ordinary_ss_fsh
+3abbc815 | 3 | disabled | typed_a701745e038f_vsh typed_dcd23b057f1f_fsh typed_8338687c71e1_ss_fsh | compact_sky_fog_free_vsh compact_sky_fog_free_fsh compact_sky_fog_free_ss_fsh
+47767733 | 5 | normal | typed_5404fac41066_vsh typed_cc1c4b884f03_fsh typed_0733ad9670d8_ss_fsh | compact_world_6c8d3034c487fc40_vsh compact_world_a21f5840cc66bf66_fsh compact_world_c9ce6b8a36294191_ss_fsh
+79a2e632 | 5 | normal | typed_e5a6849a4d7d_vsh typed_4a8f178f8d68_fsh typed_2e5079d71835_ss_fsh | compact_world_3728a20e7fd7f160_vsh compact_world_a0f1ad80bd724d31_fsh compact_world_6e93f28097dd68e6_ss_fsh
+8f5806d7 | 5 | normal | typed_50423cdf63b2_vsh typed_554c7b8db241_fsh typed_cd0b55fc4568_ss_fsh | compact_world_d2c640ce9beee12b_vsh compact_world_09404d3a2e13dbe6_fsh compact_world_f0997d5909779e93_ss_fsh
+9095d38a | 5 | normal | typed_bb747af26346_vsh typed_cc1c4b884f03_fsh typed_0733ad9670d8_ss_fsh | compact_world_647520c761a77f1f_vsh compact_world_a21f5840cc66bf66_fsh compact_world_c9ce6b8a36294191_ss_fsh
+9105ec1e | 5 | normal | typed_c03bc65c8b10_vsh typed_d22c22c42b4e_fsh typed_df60967cfaf5_ss_fsh | compact_world_801e632e7b865f88_vsh compact_world_bfdb4189212c2e8d_fsh compact_world_37f1b88ed2903e95_ss_fsh
+ace3fcdf | 5 | normal | typed_62724c20d99f_vsh typed_554c7b8db241_fsh typed_cd0b55fc4568_ss_fsh | compact_world_892b1a0fa2d074fe_vsh compact_world_09404d3a2e13dbe6_fsh compact_world_f0997d5909779e93_ss_fsh
+d08af6a6 | 5 | normal | typed_8093ec50e50c_vsh typed_d22c22c42b4e_fsh typed_df60967cfaf5_ss_fsh | compact_world_d2063d67c9625942_vsh compact_world_bfdc0233f59a15c1_fsh compact_world_1ac9ef6cd309830b_ss_fsh
+e2cdfd42 | 5 | normal | typed_6019d9a1027e_vsh typed_30c7a08368af_fsh typed_88b920bfa524_ss_fsh | compact_world_9b7b6a1a80485a65_vsh compact_world_ad60deace08bcf0e_fsh compact_world_96e865493f112579_ss_fsh
+e36867ea | 5 | normal | typed_763c8bf6d86f_vsh typed_4a8f178f8d68_fsh typed_2e5079d71835_ss_fsh | compact_world_32c291e630b0a923_vsh compact_world_a0f1ad80bd724d31_fsh compact_world_6e93f28097dd68e6_ss_fsh
+eaf5d66e | 5 | normal | typed_536b1ab640d6_vsh typed_554c7b8db241_fsh typed_cd0b55fc4568_ss_fsh | compact_world_efb7ef743ef13ebd_vsh compact_world_09404d3a2e13dbe6_fsh compact_world_f0997d5909779e93_ss_fsh
+# Sky pairs for the qualified no-discard programs, with a fixed vertex-fog variant.
+14b94dac | 3 | normal | typed_a701745e038f_vsh typed_33dbe45f25b1_fsh | compact_sky_ordinary_vsh compact_sky_ordinary_known_pass_fsh
+14b94dac | 3 | disabled | typed_a701745e038f_vsh typed_33dbe45f25b1_fsh | compact_sky_fog_free_vsh compact_sky_fog_free_known_pass_fsh
+bf9d5138 | 3 | normal | typed_a701745e038f_vsh typed_33dbe45f25b1_fsh | compact_sky_ordinary_vsh compact_sky_ordinary_known_pass_fsh
+bf9d5138 | 3 | disabled | typed_a701745e038f_vsh typed_33dbe45f25b1_fsh | compact_sky_fog_free_vsh compact_sky_fog_free_known_pass_fsh
+14b94dac | 3 | vertex | typed_a701745e038f_vsh typed_33dbe45f25b1_fsh | compact_sky_ordinary_vsh compact_sky_vertex_fog_known_pass_fsh
+bf9d5138 | 3 | vertex | typed_a701745e038f_vsh typed_33dbe45f25b1_fsh | compact_sky_ordinary_vsh compact_sky_vertex_fog_known_pass_fsh

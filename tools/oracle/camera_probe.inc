@@ -3,7 +3,7 @@ if(only=="camera_probe"){
     // routines it depends on, executed directly from the mapped DLL.
     if(argc<=7||std::string(argv[7])=="-")throw std::runtime_error("camera oracle requires pinned d3dx9_29.dll");
     constexpr unsigned base=0x3a800000;
-    map_at(base,0x10000,PROT_READ|PROT_WRITE|PROT_EXEC);map_original_arithmetic_bridge(file);
+    map_at(base,0x10000,PROT_READ|PROT_WRITE|PROT_EXEC);
     init_matrix_oracle_globals();wire_d3dx_imports(map_d3dx29(argv[7]));
     {   // The DLL's msvcrt _finite import is not loaded in this harness. Supply
         // an exact equivalent (finite <=> exponent not all ones) at its IAT slot.

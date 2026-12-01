@@ -26,7 +26,7 @@ if(only=="race_traffic_probe"){
     constexpr unsigned Cfg=base+0x22000u,Chain=base+0x22400u,ModelData=base+0x23000u,Player=base+0x24000u,Works=base+0x26000u;
     constexpr unsigned WorksEnd=Works+24u*0x10f0u,AppearPts=base+0x40000u,Area=base+0x44400u,Camera=base+0x44800u,Params=base+0x45000u,BusFix=base+0x47800u,TrimT=base+0x47900u,LenTab=base+0x48000u;
     constexpr unsigned Objs=base+0x50000u,Gates=base+0x54000u,Rob=base+0x57000u,MtxTrace=base+0x60000u,CornerVals=base+0x5f000u;   // MtxTrace: 4287B0 matrices (kind 17)   // Heart Attack: OSO object works, gate objects 0x134.., robots 362/363
-    map_at(base,0x70000,PROT_READ|PROT_WRITE|PROT_EXEC);map_original_arithmetic_bridge(file);
+    map_at(base,0x70000,PROT_READ|PROT_WRITE|PROT_EXEC);
     {   unsigned restored=0;const std::size_t text_file=pe_file_offset(file,0x401000u);
         for(std::uint32_t a=0x401000u;a<0x401000u+0x194881u;a+=0x100u){
             const std::size_t n=std::min<std::size_t>(0x100u,0x401000u+0x194881u-a);
@@ -61,7 +61,7 @@ if(only=="race_traffic_probe"){
         {0x44bec0,0,0},{0x4efb90,1,0},{0x4f0030,2,0},{0x43eb60,5,10},{0x43e570,3,11},{0x440180,2,0},{0x440200,1,0},{0x4874f0,2,0},
         {0x455c10,0,0},{0x4f6e40,1,0},{0x4a4010,1,0},{0x5051d0,2,0},{0x487570,1,0},{0x4a20f0,1,0},{0x4a2120,0,0},{0x4960a0,1,0},
         {0x55a930,0,0},{0x43e6c0,3,11},{0x43f960,0,0},{0x440110,2,0},{0x4401d0,1,0},{0x440bb0,2,0},{0x44b750,1,0},{0x44c520,0,0},
-        {0x44c8d0,1,0},{0x44dc50,1,0},{0x44f0f0,2,0},{0x450380,1,0},{0x4551c0,1,0},{0x45c440,0,0},{0x45c450,0,0},{0x45c460,0,0},
+        {0x44c8d0,1,0},{0x44dc50,1,0},{0x44f0f0,2,0},{0x450380,1,0},{0x45c440,0,0},{0x45c450,0,0},{0x45c460,0,0},
         {0x496390,0,0},{0x4963b0,0,0},{0x4b00e0,0,0},{0x4f9ea0,0,0},
         {0x4a6ea0,4,0},{0x424940,1,0},{0x44fe40,0,0},{0x4a2270,5,0},{0x502420,1,0},{0x45b510,0,0},{0x45d820,0,0},{0x450680,0,0},
         {0x440bd0,2,0},{0x483e90,1,13},{0x45aff0,0,0},{0x45b810,0,0},{0x4b01a0,2,2},{0x455150,1,0},
@@ -134,7 +134,8 @@ if(only=="race_traffic_probe"){
             fail(s.str());break;}
     };
     struct Mirror{std::uint32_t base,end;std::vector<std::uint8_t> bytes;};
-    std::vector<Mirror> mirrors{{0x800a00u,0x80fb50u,{}},{0x84bd00u,0x84d900u,{}},{0x64de00u,0x64e200u,{}},{0x6a4e2cu,0x6a4e60u,{}},
+    std::vector<Mirror> mirrors{{0x800a00u,0x80fb50u,{}},{0x7e16f8u,0x7e16f8u+24u*0x85cu,{}},   // 4551C0: player and traffic records; event 31 uses record 23.
+        {0x84bd00u,0x84d900u,{}},{0x64de00u,0x64e200u,{}},{0x6a4e2cu,0x6a4e60u,{}},
         {0x6a5df8u,0x6a6de8u,{}},{0x650500u,0x651100u,{}},{0x799b30u,0x79a300u,{}},{0x79fb48u,0x79fd50u,{}},{0x780200u,0x780280u,{}},{LenTab,LenTab+0x2000u,{}},
         {0x680ad4u,0x680ae0u,{}},{0x8367c0u,0x8367ecu,{}},{0x7f9460u,0x7f9610u,{}},{0x5c21e0u,0x5c2210u,{}},{0x599400u,0x599500u,{}},{0x5c3e00u,0x5c4100u,{}},{0x5c6fc0u,0x5c6fe0u,{}},{0x850ba0u,0x8514a0u,{}},{0x6ac880u,0x6ac9c0u,{}},{0x5e0980u,0x5e0c80u,{}},{0x5a9100u,0x5afe00u,{}},{0x7162c0u,0x7162d0u,{}},{0x5da2c0u,0x5da2e0u,{}},{0x79f570u,0x79f580u,{}},{AppearPts,AppearPts+0x4200u,{}},{Area,Area+0x200u,{}},{Camera,Camera+0x400u,{}},{Params,Params+0x2500u,{}},{BusFix,BusFix+0x100u,{}},{TrimT,TrimT+0x700u,{}},{0x5a2900u,0x5a2a00u,{}},{0x5a4600u,0x5a4700u,{}},{0x5b0000u,0x5b0400u,{}},
         {0x5b3a00u,0x5b4600u,{}},{0x619a00u,0x619b00u,{}},{0x628000u,0x628400u,{}},
@@ -316,7 +317,7 @@ if(only=="race_traffic_probe"){
         setv(0x4efb90,Rec+rnd(8)*0x14u);setv(0x4f0030,Rec2);setv(0x43eb60,rnd(4)?0u:1u);setv(0x455c10,1u+rnd(3));setv(0x4a20f0,rnd(3)?rnd(50):0xffffffffu-rnd(5));
         setv(0x4a2120,rnd(200));setv(0x4960a0,rnd(2));setv(0x55a930,rnd(4)?0u:1u);
         setv(0x43e6c0,rnd(8)?1u:0u);setv(0x43f960,rnd(2));setv(0x44b750,rng());setv(0x44c520,rnd(8000));setv(0x44c8d0,Area);
-        setv(0x44dc50,rnd(0x42));setv(0x44f0f0,rnd(2));setv(0x450380,rnd(16));setv(0x4551c0,rnd(2));
+        setv(0x44dc50,rnd(0x42));setv(0x44f0f0,rnd(2));setv(0x450380,rnd(16));
         {const std::uint32_t z[]{0x16u,9u,2u,6u,0u};setv(0x45c440,rnd(3)?z[rnd(5)]:rnd(30));}
         setv(0x45c450,rnd(300));setv(0x45c460,rnd(300));setv(0x496390,rnd(2));setv(0x4963b0,rnd(2));setv(0x4b00e0,rnd(2));
         setv2(0x43e6c0,fb(real(2,30)));

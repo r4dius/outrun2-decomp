@@ -1,9 +1,11 @@
 #include "vehicle_creation_queue.hpp"
+#include "extra_vehicle.hpp"
 #include <algorithm>
 namespace outrun::platform {
 using driving::Bytes;
 bool vehicle_creation_reset_49fa60(VehicleCreationQueue& s){
     if(s.fault)return false;
+    s.visual_models.clear();
     Bytes b(s.object.data(),s.object.size());b.put8(0x108,0);b.put8(0x109,0);
     std::fill(s.object.begin()+0x110,s.object.begin()+0x4d0,0);return true;
 }
@@ -31,6 +33,8 @@ bool vehicle_creation_offline_440380(VehicleCreationQueue& s,unsigned model,unsi
     if(!api.event_setup_440110||!api.event_setup_440110(api.user,8,0x26)){s.fault=0x440110;return false;}
     const unsigned clamped=std::clamp(unsigned(std::uint8_t(colour)),1u,8u);
     const auto signed_model=static_cast<std::int8_t>(std::uint8_t(model));
+    if(s.scud_f40_selected&&s.scud_f40_available&&model==ScudF40BaseModel)
+        return vehicle_creation_append_49fa80(s,8,player_slot,ScudF40Model,clamped,0x4081);
     return vehicle_creation_append_49fa80(s,8,player_slot,unsigned(std::int32_t(signed_model)),clamped,0x4081);
 }
 }

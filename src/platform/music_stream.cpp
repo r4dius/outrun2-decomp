@@ -1,4 +1,7 @@
 #include "platform/music_stream.hpp"
+#include "enhancements/music_wav.hpp"
+#include "enhancements/music_flac.hpp"
+#include "system/perf.hpp"
 #include <algorithm>
 #include <cstring>
 #if defined(OR2_HAVE_VORBIS)
@@ -38,6 +41,10 @@ struct MusicStream::Impl {
     std::vector<std::int16_t> pending;   // decoded source frames (stereo) not yet consumed
     std::size_t base{};                  // index of pending[0] (frames)
     double position{};                   // source frame position of the next output frame
+    // Port: music_wav (enhancements/music_wav.hpp): a RIFF WAVE file instead of Ogg Vorbis.
+    bool wav{};enhancements::WavInfo wav_info;std::size_t wav_at{};
+    // Port: music_wav, a FLAC file (enhancements/music_flac.hpp).
+    bool flac{};enhancements::FlacInfo flac_info;std::size_t flac_at{};
 #if defined(OR2_HAVE_VORBIS)
     OggVorbis_File vf{};
     static std::size_t read(void* p,std::size_t size,std::size_t n,void* user){
@@ -51,8 +58,9 @@ struct MusicStream::Impl {
 #endif
     void close(){
 #if defined(OR2_HAVE_VORBIS)
-        if(open)ov_clear(&vf);
+        if(open&&!wav&&!flac)ov_clear(&vf);
 #endif
+        wav=false;wav_at=0;flac=false;flac_at=0;
         open=false;ended=false;pending.clear();base=0;position=0;file.clear();read_at=0;
     }
 };
@@ -67,6 +75,16 @@ bool MusicStream::decoder_available(){
 }
 bool MusicStream::open(std::vector<std::uint8_t> file,bool loop,std::string& error){
     auto& s=*impl_;s.close();
+    if(enhancements::music_wav_parse(file,s.wav_info)){   // Port: music_wav
+        s.file=std::move(file);s.wav=true;s.wav_at=0;s.rate=s.wav_info.rate;s.channels=s.wav_info.channels;
+        s.open=true;s.loop=loop;stats.rate=s.rate;stats.channels=s.channels;++stats.opens;
+        return true;
+    }
+    if(enhancements::music_flac_parse(file,s.flac_info)){   // Port: music_wav, FLAC
+        s.file=std::move(file);s.flac=true;s.flac_at=s.flac_info.first;s.rate=s.flac_info.rate;s.channels=s.flac_info.channels;
+        s.open=true;s.loop=loop;stats.rate=s.rate;stats.channels=s.channels;++stats.opens;
+        return true;
+    }
 #if defined(OR2_HAVE_VORBIS)
     s.file=std::move(file);s.read_at=0;
     const ov_callbacks cb{&Impl::read,&Impl::seek,nullptr,&Impl::tell};
@@ -81,9 +99,34 @@ bool MusicStream::open(std::vector<std::uint8_t> file,bool loop,std::string& err
     return fail(error,"music: no Vorbis decoder in this build");
 #endif
 }
+bool MusicStream::prime(std::string& error){return !impl_->open||impl_->ended||!impl_->pending.empty()||refill(error);}
+void MusicStream::swap(MusicStream& other) noexcept{impl_.swap(other.impl_);std::swap(stats,other.stats);}
 void MusicStream::stop(){if(impl_->open)++stats.stops;impl_->close();}
 bool MusicStream::playing()const{return impl_->open&&!impl_->ended;}
 bool MusicStream::refill(std::string& error){
+    OR2_PERF_ZONE("music stream decode");
+    if(impl_->wav){   // Port: music_wav, 2048 frames at a time
+        auto& s=*impl_;
+        if(s.wav_at>=s.wav_info.size){
+            if(!s.loop){s.ended=true;++stats.ends;return true;}
+            s.wav_at=0;++stats.loops;
+        }
+        s.wav_at=enhancements::music_wav_decode(s.file,s.wav_info,s.wav_at,2048,s.pending);
+        return true;
+    }
+    if(impl_->flac){   // Port: music_wav, one FLAC frame at a time
+        auto& s=*impl_;
+        for(int attempt=0;attempt<2;++attempt){
+            if(s.flac_at>=s.flac_info.size){
+                if(!s.loop){s.ended=true;++stats.ends;return true;}
+                s.flac_at=s.flac_info.first;++stats.loops;
+            }
+            const std::size_t had=s.pending.size();
+            s.flac_at=enhancements::music_flac_decode(s.file,s.flac_info,s.flac_at,s.pending);
+            if(s.pending.size()>had)return true;
+        }
+        return fail(error,"music: no FLAC frame after a loop");
+    }
 #if defined(OR2_HAVE_VORBIS)
     auto& s=*impl_;
     char raw[8192];int section=0;
@@ -109,6 +152,7 @@ bool MusicStream::refill(std::string& error){
 #endif
 }
 bool MusicStream::mix_add(double* acc,std::size_t frames,double gain,std::string& error){
+    OR2_PERF_ZONE("music stream mixing");
     auto& s=*impl_;
     if(!s.open||s.ended)return true;
     const double step=double(s.rate)/48000.0;

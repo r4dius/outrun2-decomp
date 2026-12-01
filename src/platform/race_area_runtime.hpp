@@ -37,6 +37,7 @@
 // for the event-359 owner); unanswered they are missing.
 #include "platform/race_area.hpp"
 #include "platform/race_sky.hpp"
+#include "platform/retail_asset_store.hpp"
 #include "platform/pc_car_reflection.hpp"
 #include "driving/pc_car_services.hpp"
 #include "driving/pc_common_control.hpp"
@@ -80,11 +81,19 @@ struct NativeRaceAreaRuntime {
     // {+0 payload pointer, +4 mode}; the handle is base+payload size.
     std::map<std::uint32_t,std::vector<std::uint8_t>> allocations;
     std::uint32_t next_allocation{};
-    struct Slot { PcRaceAsyncSlot pc{}; std::uint32_t path{},mode{}; std::string name; };
+    std::uint64_t section_list_revision{};
+    // Port (MODELS switched in a race, native_race_area_model_lists_refresh): the file and mode each
+    // 44FD80 allocation was made from, and the allocations whose list moved to another window
+    // (new base -> the old one, which keeps the handle the game holds; freed with it).
+    std::map<std::uint32_t,std::pair<std::string,std::uint32_t>> allocation_sources;
+    std::map<std::uint32_t,std::uint32_t> allocation_moved;
+    struct Slot { PcRaceAsyncSlot pc{}; std::uint32_t path{},mode{}; std::string name;
+        std::shared_ptr<RetailBackgroundRead> read; };   // port: the file still being read (state 1)
     std::array<Slot,RaceAreaSlotCount> slots{};
     // START lanes mirrored into 7D306C/7D3070 (44C310 run by 49BA80).
     std::array<std::uint32_t,2> start_lane_crc{},start_lane_state{};
     std::uint32_t start_lane_reset_count{0xffffffffu};
+    std::array<std::uint32_t,2> start_lane_handle{};   // the mirror's allocation handle while 7D306C/7D3070 still hold it
     // 7B11A8 allocator selector stack (440D10/440D30/440D50/440D70).
     driving::PcAllocatorStateStacks alloc_stacks{};
     // Course road tables 804480 / 800DA8 / 80A670 (46FAC0/46FC40/46FDE0,
@@ -93,7 +102,7 @@ struct NativeRaceAreaRuntime {
     std::vector<std::uint8_t> road_preload=std::vector<std::uint8_t>(2u*driving::PcRoadPrimaryBlock);
     std::vector<std::uint8_t> road_secondary=std::vector<std::uint8_t>(12u*driving::PcRoadSecondaryBlock);
     driving::PcRoadTableLoaderState road_loader{};
-    std::uint32_t road_requests{},road_bytes{};
+    std::uint32_t road_requests{},road_bytes{},road_submits{};
     driving::PcRoadTableArena road_arena(){return {driving::Bytes(road_primary.data(),road_primary.size()),
         driving::Bytes(road_preload.data(),road_preload.size()),driving::Bytes(road_secondary.data(),road_secondary.size())};}
     // 4103A0 renderer words 89EDBC/89EDC0/89EDC4 (consumer 4103F0/40FD70 not wired).
@@ -116,9 +125,10 @@ struct NativeRaceAreaRuntime {
     struct ObjectLane {
         std::uint32_t state{},handle{},payload{},token{},mode{};
         std::vector<std::uint8_t> image;std::string path;std::uint32_t loads{};
+        std::shared_ptr<RetailBackgroundRead> read;   // port: the file still being read (state 1)
     };
     std::array<ObjectLane,3> placements{},dynamics{};
-    std::uint32_t start_objects_crc{0xffffffffu},start_objects_state{0xffffffffu},start_dynamics_state{0xffffffffu};
+    std::uint32_t start_objects_crc{0xffffffffu},start_dynamics_crc{0xffffffffu},start_objects_state{0xffffffffu},start_dynamics_state{0xffffffffu};
     // Car reflection cube (414340 face scenes): 44CD30 / 451C20 runs and their aborts.
     PcCarReflectionStats cube{};
     std::uint32_t cube_model_runs{},cube_sky_runs{},cube_aborts{};std::string cube_error;
@@ -129,6 +139,13 @@ struct NativeRaceAreaRuntime {
     std::array<std::uint32_t,6> light_words_6a5dc4{0x00000000u,0x00001402u,0x0c640000u,0x0000ffffu,0x50000000u,0x40103040u};bool light_words_written{};
     std::uint32_t collision_releases{};
     std::vector<std::vector<std::uint8_t>> retired_images;   // released lane images, dropped at the next rebuild
+    // Lockstep / test only (OR2_LOCKSTEP_PMT=1): the loaded PMT banks as the EXE's loader leaves them
+    // in guest memory (race_area_runtime.cpp map_pmt_guest_images): the 7C2800 bank records and
+    // a relocated copy of each bank's system section. Off in normal runs.
+    std::vector<std::uint8_t> pmt_banks_7c2800;
+    std::array<std::uint8_t,0x30> camera_override_82e7c0{};
+    struct PmtImage { const std::uint8_t* source{};std::size_t size{};std::uint32_t base{};std::vector<std::uint8_t> bytes; };
+    std::map<std::uint32_t,PmtImage> pmt_images;
     // ---- course-prog: end ----
     // Report.
     std::map<std::uint32_t,std::uint32_t> routed,missing,recorded;
@@ -139,12 +156,21 @@ struct NativeRaceAreaRuntime {
     std::uint32_t frame{};
     std::uint32_t inits{},controls{},control_aborts{},displays{},display_aborts{},destroys{};
     std::uint32_t sky_inits{},sky_controls{},sky_control_aborts{},sky_displays{},sky_display_aborts{};
-    std::uint32_t last_area_draws{},last_sky_draws{},total_draws{},skipped_objects{},bank_failures{};
+    std::uint32_t last_area_draws{},last_sky_draws{},total_draws{},skipped_objects{},bank_failures{},deferred_draws{};   // deferred: draws waiting a frame for their bank (ensure_bank draw)
+    std::array<std::uint32_t,4> last_scenery_sample{~0u,~0u,~0u,~0u};   // stage, model generation, mode, time bucket
     std::map<std::uint32_t,std::uint32_t> skipped_ids;   // resource id -> draws skipped (not resident)
     bool resource_requested{};   // 42DEB0 / 429920 asked by the AREA (44E590 on the final course): ready at once
     std::map<std::uint32_t,std::uint32_t> draws_by_pc;
     std::vector<PcVehicleDrawCall> draw_list;          // display draw list (reused)
     std::set<std::uint32_t> banks_loaded;
+    // Port: 448AD0 archives read and inflated off the game thread (the PC
+    // loads its requests in the background), by resource id.
+    std::map<std::uint32_t,std::shared_ptr<RetailBackgroundRead>> reads;
+    bool ahead_zone_traced{};   // OR2_BANKS_AHEAD_TRACE: the zone start traced (R98)
+    bool start_banks_prefetched{};   // the START resources' banks queued since the last 44CB00
+    // Road table transfers still being read (RoadIo, by handle).
+    struct RoadRead { std::shared_ptr<RetailBackgroundRead> read; driving::PcRoadTableRequest request; };
+    std::map<std::uint32_t,RoadRead> road_reads;
     bool initialized{},sky_initialized{},init_failed{},sky_init_failed{},colour_hooked{};
 };
 NativeRaceAreaRuntime& native_race_area(NativeRuntimeContext&);
@@ -165,6 +191,14 @@ std::uint32_t native_race_road_tables_46fc30(NativeRuntimeContext&,std::uint32_t
 // Course teardown services 43DE50(lane) / 44A1A0 / 4F11B0(lane) / 4F0600(lane).
 void native_race_area_teardown(NativeRuntimeContext&,std::uint32_t pc,std::uint32_t arg);
 std::uint32_t native_race_area_call(NativeRuntimeContext&,PcSceneRenderer*,const PcRaceCall&);
+std::uint32_t native_race_area_requests_lane(NativeRuntimeContext&);
+// Port (enhancements/arcade_models.hpp, MODELS switched in a race): every course section list the
+// race holds (the 44C310 geometry lanes, the 44FD80 slots of cs_*_bin files) takes its file's cached
+// bytes again (retail_asset_replace_model_files put the other choice's there): a lane gets a new
+// identity (sync_start_lanes remakes it before the AREA display), a slot a new image its handle now
+// points to. Returns the lists' file names (lower case, the ones unchanged too): the course section
+// banks those lists index may be swapped in the same frame, the others wait for their next load.
+std::vector<std::string> native_race_area_model_lists_refresh(NativeRuntimeContext&);
 std::uint32_t native_race_road_tables_46fe50(NativeRuntimeContext&,std::uint32_t which,std::uint32_t kind);
 // Read-only view of the road tables for 4A4010 GetRoadOfs / CalcOfsLeftLane.
 driving::PcRoadTableArena native_race_road_tables(NativeRuntimeContext&);
@@ -175,8 +209,8 @@ driving::PcRoadTableArena native_race_road_tables(NativeRuntimeContext&);
 bool race_area_loader_image(const std::vector<std::uint8_t>& file_bytes,bool sz,std::uint32_t base,
     std::uint32_t mode,std::vector<std::uint8_t>& image,std::string& error);
 // PC 44FC60(slot, &a, &b, out) for a completed (state 4) or empty slot:
-// a = +24, b = +28, out = +14 (440CC0), then the protected bridge at 44FCA4
-// clears +14 (measured) and 44FBE0/44F950 zero the slot. Returns the handle
+// a = +24, b = +28, out = +14 (440CC0), then 44FCA4 clears +14 and
+// 44FBE0/44F950 zero the slot. Returns the handle
 // 44FBE0 frees through 440CD0 (out == null), else 0.
 std::uint32_t race_async_take_44fc60(PcRaceAsyncSlot&,std::uint32_t* a,std::uint32_t* b,std::uint32_t* out);
 // PC 407C30 / 407E40 on the light words 899B98..89A4F8 (lights = 0x960 bytes).
@@ -195,8 +229,7 @@ std::uint32_t race_preset_43f960(std::uint32_t preset_78024c);
 // PC 4F0430 state 1 (after 44FC60): relocates the dynamic stage-object
 // table loaded at payload p (84D6C0[lane]) in place.
 void race_objects_relocate_4f0430(const PcRaceMemory&,std::uint32_t p);
-// PC 4F0D10(lane) after its protected prologue (measured: EAX =
-// [84D6CC+lane*4], TEST AX,AX): walks the 0x28-byte placement records of
+// PC 4F0D10(lane) (EAX = [84D6CC+lane*4], TEST EAX,EAX): walks the 0x28-byte placement records of
 // [root] while +4 >= -10000.0 and opens event [5DA050+lane*8]+k with
 // function [5DA068+type*4] (440110). Returns the number opened.
 std::uint32_t race_objects_open_4f0d10(const PcRaceMemory&,std::uint32_t lane,std::uint32_t root,
@@ -218,6 +251,9 @@ void race_objects_copy_4efd20(const PcRaceMemory&,std::uint32_t e,std::uint32_t 
 // mirrors START's 44D720 words 7D33BC/7D3188 while 44CB00 has not run;
 // rebuild=false returns the memory as the current AREA callback built it.
 PcRaceMemory& native_race_area_memory(NativeRuntimeContext&,PcSceneRenderer* renderer,bool rebuild);
+// 44C610 / 44C640's record [[[7D3188]+14]+58] on the AREA memory (4 bytes: i16 trigger, u8
+// seconds): false when the pointer is 0 or not mapped.
+bool native_race_area_transition_44c610(NativeRuntimeContext&,std::array<std::uint8_t,4>& record);
 // Executes a race draw list (405360 / 4056D0 on resident banks, 4044A0 /
 // 4044C0 / 4044E0 LOD threshold, 4044F0, 404540, 4052B0, 4052C0, 405350)
 // on the renderer. Returns the objects drawn.
@@ -232,6 +268,11 @@ void native_car_reflection_init(PcSceneRenderer&);
 // PC 448810 bank of a resource that is not loaded has no objects): false
 // when it is not resident or cannot be loaded (counted by the AREA owner).
 bool native_race_bank_ensure(NativeRuntimeContext&,PcSceneRenderer&,std::uint32_t resource);
+// Port (race intro, 2026-11-07): each frame of the race's loading screen (mode 13) before the race area
+// starts, the model banks START names (the lists the area prefetches as it starts) read in the background
+// and installed a budget per frame (PcSceneRenderer::step_banks; whole at once where reads are synchronous,
+// the lockstep runs): the area's first frame found them all to install at once (two frames of 50 to 100 ms).
+void native_race_start_banks_ahead(NativeRuntimeContext&,PcSceneRenderer&);
 // ---- race manager binding: end ----
 // One-line status for traces.
 std::string native_race_area_status(const NativeRuntimeContext&);

@@ -8,7 +8,6 @@ if(only=="autoscene_table_observe"){
             if(std::memcmp(reinterpret_cast<void*>(a),file.data()+text_file+(a-0x401000u),n))r060_raw_write(a,file.data()+text_file+(a-0x401000u),n);
         }
     }
-    map_original_arithmetic_bridge(file);
     for(std::uint32_t id=0;id<0x80u;++id){
         std::ostringstream s;s<<std::hex<<"scene "<<id<<":";bool any=false;
         for(std::uint32_t k=0;k<3u;++k){prepare(0x51b740u);reinterpret_cast<unsigned*>(S)[0]=id;reinterpret_cast<unsigned*>(S)[1]=k;run();

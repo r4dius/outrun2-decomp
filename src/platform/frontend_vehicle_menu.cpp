@@ -1,5 +1,9 @@
 #include "frontend_vehicle_menu.hpp"
 #include "frontend_vehicle_preview.hpp"
+#include "enhancements/tweaks.hpp"
+#if defined(OR2_DEV_HOST_HOOKS)
+#include "system/dev_hooks.hpp"
+#endif
 namespace outrun::platform {
 using driving::Bytes;
 namespace {
@@ -7,9 +11,9 @@ Bytes object(FrontendVehicleMenu& c){return {c.object.data(),c.object.size()};}
 bool fail(FrontendVehicleMenu& c,FrontendVehicleMenuServices& s,unsigned pc){s.missing=c.fault=pc;return false;}
 bool valid(FrontendVehicleMenu& c,FrontendVehicleMenuServices& s){
     if(c.fault){s.missing=c.fault;return false;}
-    return (c.constructed&&c.cursor_84b0e8>=0&&c.cursor_84b0e8<15&&c.variant_84b0e9>=0&&c.variant_84b0e9<=1)||fail(c,s,0x4c9290);
+    return (c.constructed&&c.cursor_84b0e8>=0&&c.cursor_84b0e8<(c.extra_car_available&&c.variant_84b0e9==1?16:15)&&c.variant_84b0e9>=0&&c.variant_84b0e9<=1)||fail(c,s,0x4c9290);
 }
-unsigned selected(const FrontendVehicleMenu& c){return unsigned(c.cursor_84b0e8+15*c.variant_84b0e9);}
+unsigned selected(const FrontendVehicleMenu& c){return c.cursor_84b0e8==15?ScudF40MenuIndex:unsigned(c.cursor_84b0e8+15*c.variant_84b0e9);}
 bool resource(FrontendVehicleMenu& c,FrontendVehicleMenuServices& s,unsigned off,unsigned pc,const unsigned* a=nullptr,unsigned n=0){
     unsigned result{};return (s.ui.call(pc,object(c).sub(off,0xa0),a,n,result)&&!s.ui.missing_pc)||fail(c,s,s.ui.missing_pc?s.ui.missing_pc:pc);
 }
@@ -40,11 +44,11 @@ bool carousel_init(FrontendVehicleMenu& c,FrontendVehicleMenuServices& s){
     auto w=object(c).sub(0xc8,0x118);FrontendCarouselServices api{s.ui,s.timer};
     if(!frontend_carousel_init_51b7b0(w,table(c),0,30,api))return fail(c,s,api.missing);
     frontend_carousel_position_51bd00(w,0,0,0);frontend_carousel_scale_51bc40(w,1,1,0);
-    frontend_carousel_select_51bdb0(w,c.cursor_84b0e8);return true;
+    frontend_carousel_select_51bdb0(w,c.cursor_84b0e8==15?11:c.cursor_84b0e8);return true;
 }
 bool preview(FrontendVehicleMenu& c,FrontendVehicleMenuServices& s){
     const auto index=selected(c);
-    return external(c,s,0x48c290,0x34,{index,std::uint8_t(c.colours_68eca8[index]+1),unsigned(vehicle_unlocked_4c8f90(s.profile,index))});
+    return external(c,s,0x48c290,0x34,{index,std::uint8_t(c.colours_68eca8[index]+1),unsigned(vehicle_unlocked_4c8f90(s.profile,index,c.extra_car_available))});
 }
 bool caption(FrontendVehicleMenu& c,FrontendVehicleMenuServices& s){
     const unsigned a[]{0x4400db,0,0,4,0,0,0,0x3f800000,0x3f800000,0x3f800000,0};
@@ -71,9 +75,9 @@ bool frontend_vehicle_menu_init_4c9010(FrontendVehicleMenu& c,FrontendVehicleMen
     if(c.initialized_84b0ea)return true;
     auto b=object(c);b.put32(4,0x53);b.put8(0x15d0,0);
     if(!carousel_init(c,s))return false;
-    const auto index=selected(c);const bool unlocked=vehicle_unlocked_4c8f90(s.profile,index);
-    if(unlocked&&!vehicle_colour_unlocked_4c8fc0(s.profile,index,unsigned(c.colours_68eca8[index]))){
-        unsigned colour=0;while(colour<8&&!vehicle_colour_unlocked_4c8fc0(s.profile,index,colour))++colour;
+    const auto index=selected(c);const bool unlocked=vehicle_unlocked_4c8f90(s.profile,index,c.extra_car_available);
+    if(unlocked&&!vehicle_colour_unlocked_4c8fc0(s.profile,index,unsigned(c.colours_68eca8[index]),c.extra_car_available)){
+        unsigned colour=0;while(colour<8&&!vehicle_colour_unlocked_4c8fc0(s.profile,index,colour,c.extra_car_available))++colour;
         c.colours_68eca8[index]=std::int8_t(colour==8?0:colour);
     }
     if(!external(c,s,0x48c170,0x34,{index,unsigned(unlocked)})||!preview(c,s))return false;
@@ -94,35 +98,56 @@ bool frontend_vehicle_menu_control_4c9290(FrontendVehicleMenu& c,FrontendVehicle
     }else{
         if(!input(c,s,0,pressed))return false;
         if(pressed==0){
-            const auto index=selected(c);if(!vehicle_unlocked_4c8f90(s.profile,index))return sound(c,s,3);
+            auto index=selected(c);
+#if defined(OR2_DEV_HOST_HOOKS)
+            const auto test_index=OR2_ENV_COUNT("OR2_HOST_VEHICLE_MENU_INDEX");
+            if(test_index>0u&&test_index<VehicleMenuModels.size()&&
+               vehicle_unlocked_4c8f90(s.profile,test_index,c.extra_car_available)){
+                index=test_index;
+                std::fprintf(stderr,"[host vehicle] menu=%u model=%u\n",index,VehicleMenuModels[index]);
+            }
+#endif
+            if(!vehicle_unlocked_4c8f90(s.profile,index,c.extra_car_available))return sound(c,s,3);
             b.put32(4,0x10);
-            if(!external(c,s,0x48b130,0,{VehicleMenuModels[index]})||
-               !external(c,s,0x48b190,0,{unsigned(c.variant_84b0e9!=0)})||
+            if(!external(c,s,0x48b130,0,{vehicle_menu_model(index)})||
+               !external(c,s,0x48b190,0,{unsigned(index>=15u&&index!=ScudF40MenuIndex)})||
                !external(c,s,0x48b150,0,{std::uint8_t(c.colours_68eca8[index]+1)})||!sound(c,s,64))return false;
             action=4;return true;
         }
         if(pressed==1){action=2;return true;}
         if(pressed==3||pressed==5){
+            const bool forward=pressed==5,extra=c.extra_car_available&&c.variant_84b0e9==1;
+            const int cursor=c.cursor_84b0e8;
+            const bool wrap=enhancements::tweak_on(enhancements::Tweak::MenuSelectionWrap);
+            if(extra&&(cursor==15||(cursor==14&&forward)||(cursor==0&&!forward&&wrap))){
+                const int next=cursor==15?(forward?(wrap?0:15):14):15;
+                if(next!=cursor){
+                    c.cursor_84b0e8=std::int8_t(next);
+                    if(!carousel_init(c,s)||!preview(c,s)||!resource(c,s,0x1530,0x465250)||!caption(c,s)||!sound(c,s,1))return false;
+                }
+            }else{
             const auto old=w.i32(0xb4);
             if(!frontend_carousel_move(w,table(c),pressed==5,carousel))return fail(c,s,carousel.missing);
             if(old!=w.i32(0xb4)){
                 c.cursor_84b0e8=std::int8_t(w.i32(0xb4));
                 if(!preview(c,s)||!resource(c,s,0x1530,0x465250)||!caption(c,s))return false;
             }
+            }
         }
         if(s.input.device_held&0x2000){
             if(!frontend_carousel_release_51bc30(w,carousel))return fail(c,s,carousel.missing);
             c.variant_84b0e9=std::int8_t(1-c.variant_84b0e9);
+            if(c.cursor_84b0e8==15)c.cursor_84b0e8=11;
             if(!resource(c,s,0x1530,0x465250)||!carousel_init(c,s)||!preview(c,s)||!caption(c,s))return false;
         }
         if(!s.colour_held_4536c0)b.put8(0x15d1,0);
         else if(!b.u8(0x15d1)){
             b.put8(0x15d1,1);const auto index=selected(c);
-            if(vehicle_unlocked_4c8f90(s.profile,index)){
+            if(vehicle_unlocked_4c8f90(s.profile,index,c.extra_car_available)){
                 const auto old=c.colours_68eca8[index];
                 if(old<0||old>=8)return fail(c,s,0x4c9620);
                 unsigned next=unsigned(old);
-                do{next=(next+1)%8;}while(next!=unsigned(old)&&!vehicle_colour_unlocked_4c8fc0(s.profile,index,next));
+                do{next=(next+1)%8;}while(next!=unsigned(old)&&!vehicle_colour_unlocked_4c8fc0(s.profile,index,next,c.extra_car_available));
                 c.colours_68eca8[index]=std::int8_t(next);
                 if(next!=unsigned(old)&&!preview(c,s))return false;
             }
@@ -130,14 +155,15 @@ bool frontend_vehicle_menu_control_4c9290(FrontendVehicleMenu& c,FrontendVehicle
     }
     if(!frontend_carousel_tick_51be30(w,table(c),carousel))return fail(c,s,carousel.missing);
     if(!resource(c,s,0x15d4,0x4659f0))return false;
-    const auto index=unsigned(c.variant_84b0e9)*15+w.u32(0xb4);
-    if(index>=30)return fail(c,s,0x4c96c8);
-    if(vehicle_unlocked_4c8f90(s.profile,index))return resource(c,s,0x15d4,0x465250);
+    const auto index=selected(c);
+    if(index>ScudF40MenuIndex)return fail(c,s,0x4c96c8);
+    if(vehicle_unlocked_4c8f90(s.profile,index,c.extra_car_available))return resource(c,s,0x15d4,0x465250);
     const unsigned locked[]{0x440047,5,5,5,1,0xc3898000,0xc1c00000,0x3f800000,0x3f800000,0x3f800000,0};
     return resource(c,s,0x15d4,0x465860,locked,11)&&resource(c,s,0x15d4,0x465970);
 }
 bool frontend_vehicle_menu_display_4c8d70(FrontendVehicleMenu& c,FrontendVehicleMenuServices& s){
-    return valid(c,s)&&(!object(c).u8(0x15d0)||external(c,s,0x48c5f0,0x1e0));
+    return valid(c,s)&&(!object(c).u8(0x15d0)||external(c,s,0x48c5f0,0x1e0))&&
+        (!(c.extra_car_available&&c.variant_84b0e9==1)||(s.extra_card&&s.extra_card(s.user,c.cursor_84b0e8==15)));
 }
 bool frontend_vehicle_menu_suspend_4c8d90(FrontendVehicleMenu& c,FrontendVehicleMenuServices& s){
     c.initialized_84b0ea=false;

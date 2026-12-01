@@ -1,10 +1,17 @@
+#include "system/runtime_attribution.hpp"
+#include "system/cpu_input_liveness.hpp"
 #include "system/exe_image.hpp"
+#include "system/port_fault.hpp"
+#include "system/fault_log.hpp"
+#include "enhancements/tweaks.hpp"
+#include "enhancements/xbox_stages.hpp"
 #include <cstring>
 #include "platform/race_variant_owners.hpp"
 #include "platform/race_ghosts_runtime.hpp"
 #include "platform/race_manager_runtime.hpp"
 #include "platform/race_asset_pack.hpp"
 #include "platform/native_runtime.hpp"
+#include "platform/race_traffic_runtime.hpp"   // the request block 7F9460 (+14C / +150)
 #include "platform/race_area_runtime.hpp"
 #include "platform/race_end_runtime.hpp"
 #include "platform/race_traffic_runtime.hpp"
@@ -48,30 +55,38 @@ struct Binding final : RaceManagerServices {
     PcRaceMemory& area;                       // AREA owner memory (7D2D80.. block, course records, EXE data)
     driving::PcMatrixStack* matrices;         // 43E3B0 scratch (4A4440)
     Binding(NativeRuntimeContext& ctx,NativeRaceManager& mgr,PcRaceMemory& a,driving::PcMatrixStack* mx):c(ctx),m(mgr),area(a),matrices(mx){}
-    void routed(std::uint32_t pc){++m.routed[pc];}
+    void routed(std::uint32_t pc){runtime_attribution_count(m.routed,pc);}
     void count(std::uint32_t pc){if(m.missing[pc]++==0)m.missing_order.push_back({pc,m.frame});}
     [[noreturn]] void fault(std::uint32_t pc,const std::string& why){count(pc);throw ManagerMissing(pc,why);}
     // Void service whose effect lands in another unported system's own state
     // and is never read back by the manager: counted, skipped.
     void skip(std::uint32_t pc){count(pc);++m.skipped_void[pc];}
     Bytes commrace(){auto& a=c.race.car_world.commrace_7de418;return Bytes(a.data(),a.size());}
+    RaceEventWork work(std::uint32_t id){
+        const auto& slots=c.event_state.slots;
+        if(id==8u){
+            if(slots[8].work_token!=0x7804b0u)throw std::runtime_error("event 8 work token "+hex(slots[8].work_token)+" is not the car work 7804B0");
+            return c.event_function36.car_select.car_799d18.data();
+        }
+        if(id<NativeRaceManager::CarWorkFirst||id>=32u)throw std::out_of_range("race manager event work not provided");
+        if((slots[id].flags&3u)&&!native_ghost_car_slot(slots[id])&&!native_traffic_car_slot(slots[id]))fault(0x799b38u+id*0x3cu,"event "+std::to_string(id)+" is open: its work "+hex(slots[id].work_token)+" has no native owner (callbacks "+hex(slots[id].init_callback)+"/"+hex(slots[id].ctrl_callback)+"/"+hex(slots[id].dest_callback)+", flags "+hex(slots[id].flags)+")");
+        const auto offset=std::size_t(id-NativeRaceManager::CarWorkFirst)*NativeRaceManager::CarWorkStride;
+        if(offset>m.car_works_7815a0.size()||NativeRaceManager::CarWorkStride>m.car_works_7815a0.size()-offset)
+            throw std::out_of_range("race manager event work outside owner storage");
+        return m.car_works_7815a0.data()+offset;
+    }
     // ---- fill / write back ------------------------------------------------
     void fill(RaceManagerWorld& w){
-        auto& s=c.event_function36.car_select;
         const auto& slots=c.event_state.slots;
-        if(slots[8].work_token!=0x7804b0u)throw std::runtime_error("event 8 work token "+hex(slots[8].work_token)+" is not the car work 7804B0");
         w.event_work_799b38.fill(nullptr);
-        w.event_work_799b38[8]=s.car_799d18.data();
-        for(std::uint32_t id=NativeRaceManager::CarWorkFirst;id<32u;++id){
-            if((slots[id].flags&3u)&&!native_ghost_car_slot(slots[id])&&!native_traffic_car_slot(slots[id]))fault(0x799b38u+id*0x3cu,"event "+std::to_string(id)+" is open: its work "+hex(slots[id].work_token)+" has no native owner (callbacks "+hex(slots[id].init_callback)+"/"+hex(slots[id].ctrl_callback)+"/"+hex(slots[id].dest_callback)+", flags "+hex(slots[id].flags)+")");
-            w.event_work_799b38[id]=m.car_works_7815a0.data()+std::size_t(id-NativeRaceManager::CarWorkFirst)*NativeRaceManager::CarWorkStride;
-        }
+        for(std::uint32_t id=8u;id<32u;++id)w.event_work_799b38[id]=work(id);
         for(std::uint32_t id=0;id<32u;++id)w.event_open_79fb48[id]=std::uint8_t(slots[id].flags);
-        w.player_events_680ad4=4;                                         // .data 680AD4, no writer in .text
+        w.player_events_680ad4=std::int32_t(c.mission.racers.v680ad4);       // 47CF40 updates the shared participant count
         w.variant_780258=std::int32_t(c.game_mode.game_variant);
         w.mode_78026c=std::int32_t(c.mode_state.current);
         w.difficulty_7c24c0=std::int32_t(le32(c.event_function36.frontend_profiles.active.data()+0xe0)); // 7C23E0 license +E0
-        w.time_decrement_637911=1;                                        // .data 637911, no writer in .text
+        // .data 637911, no writer in .text. Port: disable_countdown_timer (tweaks.hpp) clears it.
+        w.time_decrement_637911=enhancements::tweak_on(enhancements::Tweak::NoCountdown)?0:1;
         w.ranking_80fb14=c.race.car_world.gate_80fb14;
         auto& rt=c.game_mode.course_runtime;
         w.network_7f95a8=rt.force_mode_7f95a8;
@@ -84,7 +99,6 @@ struct Binding final : RaceManagerServices {
         w.area_7d33b0=area.u32(0x7d33b0u);
         w.time_table_7d2e98=reinterpret_cast<const std::int16_t*>(area.at(0x7d2e98u,3u*15u*5u*2u));
         w.stage_count_7d33c4=area.i32(0x7d33c4u);
-        w.stage_records_7d33bc=w.stage_count_7d33c4>0?area.at(area.u32(0x7d33bcu),std::size_t(w.stage_count_7d33c4)*0x78u):nullptr;
         w.stage_cache_key_635f2c=std::uint32_t(rt.stage_key_635f2c);w.stage_cache_value_635f30=std::uint32_t(rt.stage_value_635f30);
         w.flag_84490c=m.flag_84490c;
     }
@@ -106,7 +120,7 @@ struct Binding final : RaceManagerServices {
     // rival racers / traffic (race_traffic_runtime.hpp); a latched module is skipped there
     void traffic(std::uint32_t pc){if(matrices&&native_race_traffic_hook(c,pc,*matrices))routed(pc);else hud(pc);}
     void pc_47dac0()override{traffic(0x47dac0u);}
-    void pc_47dc00()override{traffic(0x47dc00u);c.start_mode.scene_owner_special_driver_80fb28=0;}   // 47D970: [80FB28]=0
+    void pc_47dc00()override{traffic(0x47dc00u);} // 47D970 releases the racers and their ranking/configuration gates
     void pc_47ec00()override{traffic(0x47ec00u);}
     std::uint32_t pc_44c2c0()override{routed(0x44c2c0u);return area.u32(0x7d30acu);}             // mov eax,[7D30AC]
     std::uint8_t pc_43f860()override{routed(0x43f860u);return c.start_mode.frontend_prepare.game_flag_780260;}   // measured: byte [780260]
@@ -131,18 +145,21 @@ struct Binding final : RaceManagerServices {
     void pc_4f2df0()override{if(matrices&&native_race_score(c,*matrices,0x4f2df0u,0))routed(0x4f2df0u);else skip(0x4f2df0u);}
     void pc_4f2b20(std::int32_t t)override{if(matrices&&native_race_score(c,*matrices,0x4f2b20u,std::uint32_t(t)))routed(0x4f2b20u);else skip(0x4f2b20u);}
     std::uint8_t pc_45a2b0(std::uint8_t car)override{
-        if(c.game_mode.game_variant==4u)return std::uint8_t(commrace_save(0x45a2b0u,{car}));   // LAN rank: the translated original
+        if(c.game_mode.game_variant==3u||c.game_mode.game_variant==4u)return std::uint8_t(commrace_save(0x45a2b0u,{car}));   // LAN rank (45A2C9: variants 3 and 4): the network module
         routed(0x45a2b0u);
         try{return std::uint8_t(driving::pc_comm_race_get_rank_45a2b0(car,commrace().sub(0x7df118u-0x7de418u,0x100),
             c.mode_state.current,c.game_mode.game_variant));}
-        catch(const std::logic_error& e){fault(0x45a2b0u,e.what());}
+        catch(const std::logic_error& e){OR2_PORT_FAULT();fault(0x45a2b0u,e.what());}
     }
     std::uint32_t pc_55a930()override{routed(0x55a930u);return c.start_mode.manager_state_7f94c0;}   // [7F9460+60]
     std::uint8_t pc_48b350()override{routed(0x48b350u);
         return driving::platform_counter_lt_60_48b350(std::int32_t(c.start_mode.frontend_prepare.output_code_656234))?1u:0u;}
+    // 46C500: the C2C request manager 7F9460 runs (55A930: [+60]) and its stage is forced: [7F94C8]
+    // (cfg 1 of 7F94C4, 4EEB50's arg2 != 0) == 1.
     std::uint32_t pc_46c500()override{
-        if(c.start_mode.manager_state_7f94c0==0u){routed(0x46c500u);return 0u;}   // 55A930() == 0: no 7F94C8 read
-        fault(0x46c500u,"network session word 7F94C8 not owned");
+        routed(0x46c500u);
+        if(c.start_mode.manager_state_7f94c0==0u)return 0u;
+        return c.start_mode.frontend_prepare.event_config_7f94c4[1]==1u?1u:0u;
     }
     // The goal side test of 4513C0 (network races and Time Attack with 48B350): the area
     // matrix 7D3190 on the matrix stack, the car's position in its frame.
@@ -162,7 +179,11 @@ struct Binding final : RaceManagerServices {
         std::memcpy(area.bytes(0x7d3130u,0x40).data(),area.bytes(0x7d2da0u,0x40).data(),0x40);
         auto& s=goal_stack(0x44b900u);
         driving::pc_matrix_push_load(s,area.bytes(0x7d3190u,0x40));
-        if(side<=1u){
+        // Port: an OutRun 2 Xbox bonus junction (enhancements/xbox_stages.hpp): its own end on either side.
+        if(const float* e=side<=1u?enhancements::xbox_junction_end_of(area.u32(area.u32(0x7d3188u)+0x18u)):nullptr){
+            driving::pc_matrix_translate_vector(s,{e[0],e[1],e[2]});
+            driving::pc_matrix_rotate_y(s,e[4]);driving::pc_matrix_rotate_x(s,e[3]);driving::pc_matrix_rotate_z(s,e[5]);
+        }else if(side<=1u){
             const std::uint32_t t=side==0u?0x636048u:0x636060u;
             driving::pc_matrix_translate_vector(s,{area.f32(t),area.f32(t+4u),area.f32(t+8u)});
             driving::pc_matrix_rotate_y(s,area.f32(t+0x10u));
@@ -174,10 +195,13 @@ struct Binding final : RaceManagerServices {
         area.putf(0x7d3124u,a[0]);area.putf(0x7d3128u,a[1]);area.putf(0x7d312cu,a[2]);
         driving::pc_matrix_pop(s);
     }
-    // 46C410 / 46C400: the goal words 7F95B0 (never read) / 7F95AC (read by the goal camera 46C3F0).
-    void pc_46c410(std::uint32_t v)override{routed(0x46c410u);c.game_mode.course_runtime.goal_word_7f95b0=v;}
-    void pc_46c400(std::uint32_t v)override{routed(0x46c400u);c.game_mode.course_runtime.goal_word_7f95ac=v;}
-    // 44B7B0 (bridge 447F7A: al = byte [7D33D0]).
+    // 46C410 / 46C400: the words 7F95B0 / 7F95AC = +150 / +14C of the request block 7F9460 (4FC490 reads +150 at the
+    // stage change; the goal camera 46C3F0 reads 7F95AC): the owner and the block written together.
+    void pc_46c410(std::uint32_t v)override{routed(0x46c410u);c.game_mode.course_runtime.goal_word_7f95b0=v;
+        auto& b=native_race_traffic(c).requests_7f9460;std::memcpy(b.data()+0x150u,&v,4);}
+    void pc_46c400(std::uint32_t v)override{routed(0x46c400u);c.game_mode.course_runtime.goal_word_7f95ac=v;
+        auto& b=native_race_traffic(c).requests_7f9460;std::memcpy(b.data()+0x14cu,&v,4);}
+    // 44B7B0 (al = byte [7D33D0]).
     std::uint8_t pc_44b7b0(std::uint32_t arg)override{
         routed(0x44b7b0u);
         if(area.u8(0x7d33d0u)&&arg==0u)return 1u;
@@ -188,7 +212,7 @@ struct Binding final : RaceManagerServices {
     std::uint8_t pc_4957f0()override{routed(0x4957f0u);return c.start_mode.selection_active_836374?1u:0u;}
     std::uint8_t pc_48b310()override{routed(0x48b310u);return c.start_mode.flag_830394;}
     std::uint8_t pc_495490()override{routed(0x495490u);return c.race.car_world.gate_8361b4;}
-    // 44BDD0 (bridge 4CC25F: eax = [ror([10393C0],[997850])] = [7D3188], measured).
+    // 44BDD0 (eax = [7D3188]).
     std::uint32_t pc_44bdd0()override{
         routed(0x44bdd0u);
         const std::uint32_t sel=area.u32(0x7d3188u);
@@ -336,7 +360,9 @@ struct Binding final : RaceManagerServices {
 };
 void latch(NativeRaceManager& m,std::uint32_t pc,const std::string& why){
     m.last_error=why;
-    if(!m.latched){m.latched=true;m.fault_pc=pc;m.fault_frame=m.frame;m.fault=why;}
+    if(!m.latched){m.latched=true;m.fault_pc=pc;m.fault_frame=m.frame;m.fault=why;
+        std::fprintf(stderr,"race manager latched at frame %u: %s\n",m.frame,why.c_str());
+        fault_log("race manager: %s",why.c_str());}
 }
 // Runs body(binding, world) with the world filled and written back.
 template<class F>
@@ -344,6 +370,13 @@ void with_manager(NativeRuntimeContext& c,PcRaceMemory& area,driving::PcMatrixSt
     auto& m=c.race.manager;
     Binding b{c,m,area,matrices};
     RaceManagerWorld w{};
+    // 451350 and a 44C940 cache hit do not read the stage records. Keep the
+    // resolver explicit at construction and retain at()'s checked/lazy access.
+    w.stage_records_context=&area;
+    w.resolve_stage_records=[](void* context,std::size_t bytes)->const std::uint8_t*{
+        const auto& memory=*static_cast<PcRaceMemory*>(context);
+        return memory.at(memory.u32(0x7d33bcu),bytes);
+    };
     b.fill(w);
     try{body(b,w);}
     catch(...){b.write_back(w);throw;}
@@ -360,19 +393,32 @@ bool native_race_manager_invoke(NativeRuntimeContext& c,std::uint32_t callback,d
     auto& m=c.race.manager;
     m.frame=c.completed_frames;
     if(kind==1)++m.inits;else if(kind==2)++m.controls;else ++m.destroys;
+    if(kind==1){
+        // A newly created race event gets a new initialization attempt.
+        // Keep the failed race stopped until then, but do not carry its
+        // refusal across RETRY and silently skip every future countdown.
+        m.initialized=false;m.latched=false;m.fault_pc=0;m.fault_frame=0;
+        m.fault.clear();m.last_error.clear();
+    }
     if(m.latched&&kind!=3){++m.skipped_callbacks;return true;}
     if(kind==2&&!m.initialized){++m.skipped_callbacks;m.last_error="4515B0 without a completed 450790";return true;}
     const auto depth=matrices.depth;const auto offset=matrices.current_offset;
     try{
-        auto& area=native_race_area_memory(c,renderer,true);
-        with_manager(c,area,&matrices,[&](Binding& b,RaceManagerWorld& w){
-            if(kind==1){race_manager_init_450790(m.state,w,b);m.initialized=true;}
-            else if(kind==2)race_manager_control_4515b0(m.state,w,b);
-            else{race_manager_destroy_44fe10(m.state,b);m.initialized=false;}
-        });
-    }catch(const ManagerMissing& e){latch(m,e.pc,e.what());}
-    catch(const PcRaceUnmapped& e){latch(m,e.address,std::string("unmapped PC address: ")+e.what());}
-    catch(const std::exception& e){latch(m,0xffffffffu,e.what());}
+        if(kind==3){
+            // 44FE10 only needs 47DC00. The player's work/course may already
+            // be closed; constructing a control world here can skip cleanup.
+            PcRaceMemory unused;Binding b{c,m,unused,&matrices};
+            race_manager_destroy_44fe10(m.state,b);m.initialized=false;
+        }else{
+            auto& area=native_race_area_memory(c,renderer,true);
+            with_manager(c,area,&matrices,[&](Binding& b,RaceManagerWorld& w){
+                if(kind==1){race_manager_init_450790(m.state,w,b);m.initialized=true;}
+                else race_manager_control_4515b0(m.state,w,b);
+            });
+        }
+    }catch(const ManagerMissing& e){fault_log("%s: %s","race manager",e.what());latch(m,e.pc,e.what());}
+    catch(const PcRaceUnmapped& e){OR2_PORT_FAULT();latch(m,e.address,std::string("unmapped PC address: ")+e.what());}
+    catch(const std::exception& e){OR2_PORT_FAULT();latch(m,0xffffffffu,e.what());}
     matrices.depth=depth;matrices.current_offset=offset;
     return true;
 }
@@ -383,10 +429,37 @@ bool native_race_manager_display(NativeRuntimeContext& c,std::uint32_t callback)
     race_manager_display_44fe00(m.state);      // 7D38EC += 1 (then 49A650, an empty function)
     return true;
 }
-bool native_race_manager_call(NativeRuntimeContext& c,std::uint32_t pc,const std::uint32_t* a,std::size_t n,std::uint32_t& eax,bool area_built){
+bool native_race_manager_call(NativeRuntimeContext& c,std::uint32_t pc,const std::uint32_t* a,std::size_t n,std::uint32_t& eax,bool area_built,driving::PcMatrixStack* matrices){
     auto& m=c.race.manager;auto& st=m.state;
     auto arg=[&](std::size_t i)->std::uint32_t{if(i>=n)throw std::out_of_range("race manager accessor "+hex(pc)+": missing argument");return a[i];};
     auto i32=[&](std::size_t i){return std::int32_t(arg(i));};
+    if constexpr(CpuInputReferenceAvailable)if((c.mode_state.current==16u||c.mode_state.current==18u)&&!cpu_inputs_lazy()){
+        bool reference=false;
+        switch(pc){case 0x450320u:case 0x450380u:case 0x4503a0u:case 0x450750u:case 0x450780u:case 0x451350u:case 0x451140u:
+            case 0x45a2b0u:case 0x44dc50u:case 0x43f860u:case 0x49b2d0u:case 0x451180u:case 0x450250u:reference=true;break;default:break;}
+        if(reference){
+            auto& area=native_race_area_memory(c,nullptr,!area_built);
+            with_manager(c,area,matrices,[&](Binding& b,RaceManagerWorld& w){
+                g_cpu_input_reference_worlds.fetch_add(1,std::memory_order_relaxed);
+                switch(pc){
+                case 0x450320u:eax=race_route_number_450320(st,b);break;
+                case 0x450380u:eax=race_event_stage_key_450380(w,arg(0));break;
+                case 0x4503a0u:eax=race_event_position_4503a0(w,arg(0));break;
+                case 0x450750u:eax=race_is_last_level_450750(b,i32(0));break;
+                case 0x450780u:eax=race_last_level_450780(b);break;
+                case 0x451350u:eax=race_get_route_451350(st,w,b,i32(0));break;
+                case 0x451140u:race_set_route_451140(st,w,b,i32(0),arg(1));eax=0;break;
+                case 0x45a2b0u:eax=b.pc_45a2b0(std::uint8_t(arg(0)));break;
+                case 0x44dc50u:eax=std::uint32_t(b.pc_44dc50(arg(0)));break;
+                case 0x43f860u:eax=b.pc_43f860();break;
+                case 0x451180u:eax=race_time_451180(st,b,w.work(8),arg(0));break;
+                case 0x450250u:eax=std::uint32_t(race_next_stage_key_450250(w,std::uint16_t(c.start_mode.course_preset),i32(0),i32(1)));break;
+                default:eax=b.pc_49b2d0();break;
+                }
+            });
+            ++m.accessor_calls;return true;
+        }
+    }
     switch(pc){
     case 0x44fdf0u:eax=race_countdown_frames_44fdf0(st);break;
     case 0x44fe30u:race_set_time_44fe30(st,i32(0));eax=0;break;
@@ -422,27 +495,65 @@ bool native_race_manager_call(NativeRuntimeContext& c,std::uint32_t pc,const std
     case 0x450680u:eax=race_display_count_450680(st);break;
     case 0x450690u:eax=race_sector_goal_450690(st);break;
     case 0x4506a0u:eax=race_stage_flag_4506a0(st,i32(0));break;
-    // Accessors that need the world or services.
-    case 0x450320u:case 0x450380u:case 0x4503a0u:case 0x450750u:case 0x450780u:case 0x451350u:case 0x451140u:
-    case 0x45a2b0u:case 0x44dc50u:case 0x43f860u:case 0x49b2d0u:case 0x451180u:case 0x450250u:{
+    // These callees consume owner services only. A complete control world
+    // would prepare unrelated car, course, time-table and cache inputs.
+    case 0x450320u:case 0x450750u:case 0x450780u:case 0x45a2b0u:case 0x43f860u:case 0x49b2d0u:{
+        PcRaceMemory unused;Binding b{c,m,unused,matrices};
+        switch(pc){
+        case 0x450320u:eax=race_route_number_450320(st,b);break;
+        case 0x450750u:eax=race_is_last_level_450750(b,i32(0));break;
+        case 0x450780u:eax=race_last_level_450780(b);break;
+        case 0x45a2b0u:eax=b.pc_45a2b0(std::uint8_t(arg(0)));break;
+        case 0x43f860u:eax=b.pc_43f860();break;
+        default:eax=b.pc_49b2d0();break;
+        }
+        break;}
+    case 0x44dc50u:{
         auto& area=native_race_area_memory(c,nullptr,!area_built);
-        with_manager(c,area,nullptr,[&](Binding& b,RaceManagerWorld& w){
-            switch(pc){
-            case 0x450320u:eax=race_route_number_450320(st,b);break;
-            case 0x450380u:eax=race_event_stage_key_450380(w,arg(0));break;
-            case 0x4503a0u:eax=race_event_position_4503a0(w,arg(0));break;
-            case 0x450750u:eax=race_is_last_level_450750(b,i32(0));break;
-            case 0x450780u:eax=race_last_level_450780(b);break;
-            case 0x451350u:eax=race_get_route_451350(st,w,b,i32(0));break;
-            case 0x451140u:race_set_route_451140(st,w,b,i32(0),arg(1));eax=0;break;
-            case 0x45a2b0u:eax=b.pc_45a2b0(std::uint8_t(arg(0)));break;
-            case 0x44dc50u:eax=std::uint32_t(b.pc_44dc50(arg(0)));break;
-            case 0x43f860u:eax=b.pc_43f860();break;
-            case 0x451180u:eax=race_time_451180(st,b,w.work(8),arg(0));break;
-            case 0x450250u:eax=std::uint32_t(race_next_stage_key_450250(w,std::uint16_t(c.start_mode.course_preset),i32(0),i32(1)));break;
-            default:eax=b.pc_49b2d0();break;
-            }
-        });
+        Binding b{c,m,area,matrices};eax=std::uint32_t(b.pc_44dc50(arg(0)));break;}
+    case 0x451140u:case 0x451350u:{
+        PcRaceMemory unused;Binding b{c,m,unused,matrices};
+        RaceManagerWorld w{};w.variant_780258=std::int32_t(c.game_mode.game_variant);
+        if(pc==0x451140u){race_set_route_451140(st,w,b,i32(0),arg(1));eax=0;}
+        else{
+            struct RouteInputs {NativeRuntimeContext& c;bool area_built;};
+            RouteInputs inputs{c,area_built};w.route_branches_context=&inputs;
+            w.resolve_route_branches=[](void* context,RaceManagerWorld& world){
+                auto& in=*static_cast<RouteInputs*>(context);
+                auto& area=native_race_area_memory(in.c,nullptr,!in.area_built);
+                const auto selected=area.u32(0x7d3188u);
+                world.course_2c=selected?area.i32(selected+0x2cu):-1;
+                world.course_30=selected?area.i32(selected+0x30u):-1;
+            };
+            eax=race_get_route_451350(st,w,b,i32(0));
+        }
+        break;}
+    case 0x450380u:case 0x4503a0u:{
+        PcRaceMemory unused;Binding b{c,m,unused,matrices};const auto* target=b.work(arg(0));
+        if(pc==0x450380u)eax=le32(target+0x68u);
+        else{std::uint16_t position;std::memcpy(&position,target+0x64u,2);eax=position;}
+        break;}
+    case 0x451180u:{
+        const auto request=arg(0);
+        // The pure callee reads a player only on this branch. Evaluate its
+        // owner predicate before binding AREA; the callee still emits the
+        // original service call once, in its original order.
+        const bool road=request&&driving::platform_counter_lt_60_48b350(std::int32_t(c.start_mode.frontend_prepare.output_code_656234));
+        PcRaceMemory unused;auto& area=road?native_race_area_memory(c,nullptr,!area_built):unused;
+        Binding b{c,m,area,matrices};eax=race_time_451180(st,b,road?b.work(8):nullptr,request);break;}
+    case 0x450250u:{
+        const auto key=i32(0),branch=i32(1);const auto preset=std::uint16_t(c.start_mode.course_preset);
+        auto& rt=c.game_mode.course_runtime;RaceManagerWorld w{};
+        w.stage_cache_key_635f2c=std::uint32_t(rt.stage_key_635f2c);w.stage_cache_value_635f30=std::uint32_t(rt.stage_value_635f30);
+        // SP presets do not query a stage. A cached ordinary lookup needs
+        // neither AREA nor its record table; only a real miss binds them.
+        if(preset!=2u&&preset!=3u&&std::uint32_t(key)!=w.stage_cache_key_635f2c){
+            auto& area=native_race_area_memory(c,nullptr,!area_built);w.stage_count_7d33c4=area.i32(0x7d33c4u);w.stage_records_context=&area;
+            w.resolve_stage_records=[](void* context,std::size_t bytes)->const std::uint8_t*{const auto& memory=*static_cast<PcRaceMemory*>(context);return memory.at(memory.u32(0x7d33bcu),bytes);};
+        }
+        const auto write_back=[&]{rt.stage_key_635f2c=std::int32_t(w.stage_cache_key_635f2c);rt.stage_value_635f30=std::int32_t(w.stage_cache_value_635f30);};
+        try{eax=std::uint32_t(race_next_stage_key_450250(w,preset,key,branch));}catch(...){write_back();throw;}
+        write_back();
         break;}
     default:return false;
     }
@@ -472,7 +583,7 @@ std::string native_race_manager_status(const NativeRuntimeContext& c){
 std::string native_race_manager_report(const NativeRuntimeContext& c){
     const auto& m=c.race.manager;
     std::ostringstream o;
-    o<<native_race_manager_status(c)<<"\n  routed:";
+    o<<native_race_manager_status(c)<<"\n  call-attribution="<<(runtime_attribution_enabled()?"on":"off")<<" (enabled periods only)\n  routed:";
     for(const auto& [pc,n]:m.routed)o<<" "<<std::hex<<pc<<std::dec<<"x"<<n;
     o<<"\n  missing (first frame):";
     for(const auto& [pc,f]:m.missing_order)o<<" "<<std::hex<<pc<<std::dec<<"@"<<f<<"x"<<m.missing.at(pc)<<(m.skipped_void.count(pc)?"(skipped)":"(fault)");

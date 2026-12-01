@@ -6,14 +6,15 @@
 // glare passes and the layer callback 7D2620; 448DB0/448E40 around the
 // loop, then 42D710(0, 0x15) and the player car overlay 49F4D0.
 // Subsystems not ported yet are leaf services (pc, argument); everything
-// else runs natively on the PcD3D9Device.
+// else runs natively on the PcSceneServices.
+#include "platform/pc_scene_services.hpp"
 #include "platform/pc_render_flush.hpp"
 #include "platform/pc_scene_display.hpp"
 #include <functional>
 namespace outrun::platform {
 struct PcFrameLayer { std::uint32_t colour{},depth{},callback{}; }; // 7D2618 + layer*0xC
 struct PcFrameState {
-    std::uint32_t device_ready_7d2614{};
+    std::uint32_t device_ready_7d2614{}; // Original animation-clock freeze gate (despite the legacy name).
     std::uint32_t current_colour_7d25e8{},backbuffer_7d25ec{},layer_7d25f0{},depth_7d25f4{};
     std::array<std::uint32_t,6> viewport_7d25f8{};
     std::uint32_t current_depth_7d2610{};
@@ -31,6 +32,7 @@ struct PcFrameInputs {
     std::uint32_t course_work_79f5ec{};  // work token of event 387 (course)
     std::uint32_t course_flags{};        // its first dword ([[79F5EC]])
     std::array<float,16> matrix_7d2da0{};// 44BEA0 (environment 1 inverse)
+    std::uint8_t paused_780248{};
 };
 // Leaf pcs: 414340 (layer 0), 4C50A0, 40BF10/40C1B0/40C550/422820 (40BD80),
 // 40C150/40C8D0/40C4A0/40CBC0/422F20 (40BE70), 414E50/414F00, the layer
@@ -48,6 +50,13 @@ struct PcFrameServices {
     std::function<std::uint32_t()> mode_84a318{};
 };
 void frame_render_449050(PcFlushContext&,PcFrameState&,const PcFrameInputs&,PcFrameServices&);
+// 449220: the C2C photo request's scene pass into the current target (the photo texture): the
+// viewport saved (GetViewport) and restored (SetViewport) around 40ED60, the 40EC70(1) clear, layer
+// 3 (410670, 40D840(0), 40BD80, 43FB40(8, 0x187, 0x187), 40BE70) and layer 5 (410670, 40D840(1),
+// 40BD80, 43FB40(0x20, ...) over 0x183, 0x186, 0x20..0x119, 0x190, 0x18C, 40BE70).
+void frame_photo_449220(PcFlushContext&,PcFrameState&,const PcFrameInputs&,PcFrameServices&);
+// 410670: reset the per-pass animation/material cache words.
+void frame_pass_reset_410670(PcRenderGlobals&);
 // Pieces, exposed for the tests.
 void frame_begin_448db0(PcFlushContext&,PcFrameState&,const PcFrameInputs&);
 void frame_targets_448ed0(PcFlushContext&,PcFrameState&,std::uint8_t flags_79fccf,std::uint32_t layer);

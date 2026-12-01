@@ -23,7 +23,11 @@ const float One=1.0f,Sixtieth=bits(0x3c888889u),Epsilon=bits(0x34000000u),Three=
 constexpr std::uint32_t Flags85b2e8=0x85b2e8u,Factor85b2bc=0x85b2bcu,Bone85b2b8=0x85b2b8u,Bone85b2c0=0x85b2c0u,
     Angle85b2c4=0x85b2c4u,Offset85b2d4=0x85b2d4u,Bone85b2e0=0x85b2e0u,Bone85b2e4=0x85b2e4u;
 // ---- records (may_alias views over the robot heap) ------------------------------
+#if defined(__GNUC__)||defined(__clang__)
 #define OR2_PC_RECORD struct __attribute__((may_alias))
+#else
+#define OR2_PC_RECORD struct   // MSVC: no type-based alias optimisation
+#endif
 OR2_PC_RECORD MotionKey { float time,tangent_in,tangent_out,value; };
 // Key channel (0x48): the two keys around the current time and the stream.
 OR2_PC_RECORD MotionChannel {
@@ -561,7 +565,7 @@ struct Engine {
         return m.u32(list+(id&0xffffu)*4u);
     }
     std::uint32_t set_motion(std::uint32_t mot,std::uint32_t id){
-        // Bridge 1039A80: ECX = &84DD68[id >> 16] (group data; 0 = not loaded).
+        // 4F228D: ECX = &84DD68[id >> 16] (group data; 0 = not loaded).
         const std::uint32_t slot=0x84dd68u+std::uint32_t(std::int32_t(id)>>16)*4u;
         const std::uint32_t base=m.u32(slot);
         if(!base)return 0u;
@@ -659,7 +663,7 @@ struct Engine {
 }
 std::uint32_t rob_motion_set_motion_4f2280(PcRaceContext& c,std::uint32_t motion,std::uint32_t id){return Engine(c).set_motion(motion,id);}
 void rob_motion_set_frame_4f1d30(PcRaceContext& c,std::uint32_t motion,float frame){Engine(c).set_frame(motion,frame);}
-std::uint32_t rob_motion_set_loop_4f1e60(PcRaceMemory& m,std::uint32_t motion,std::uint32_t n){m.put32(motion+0x9c,n);return n;}   // bridge 1039C40 (measured)
+std::uint32_t rob_motion_set_loop_4f1e60(PcRaceMemory& m,std::uint32_t motion,std::uint32_t n){m.put32(motion+0x9c,n);return n;}   // 4F1E60: [motion+9C] = n
 std::uint32_t rob_motion_connect_4f2320(PcRaceContext& c,std::uint32_t motion,std::uint32_t id,float frame,float length){return Engine(c).connect(motion,id,frame,length);}
 void rob_motion_calc_4f2520(PcRaceContext& c,std::uint32_t motion){Engine(c).calc(motion,c.m.f32(0x842114u));}
 std::uint32_t rob_motion_degenerate_blends(){return rob_motion_degenerate_blends_counter();}

@@ -56,16 +56,19 @@ struct NativeRaceRobots {
     std::uint32_t chr_heap_next{ChrHeapBase};
     // AUTOSCENE (event 6 function 0x19, race_autoscene.hpp) runs on this memory: its event
     // work (440A60: 0x124 bytes + the {work, heap} trailer), the script files (44FD80 /
-    // 44F880 / 44FC60, read synchronously: payload + the {payload, mode} trailer, never
-    // reused), the robot event records 799B38 + id * 0x3C (ids 0x16A..0x17F) and 799CA0.
+    // 44F880 / 44FC60, read synchronously: payload + the {payload, mode} trailer; a file
+    // freed by 440CD0 stays mapped and the next 44FD80 of the same size reloads it in
+    // place), the robot event records 799B38 + id * 0x3C (ids 0x16A..0x17F) and 799CA0.
     static constexpr std::uint32_t AutosceneWorkBase=0x73800000u,AutosceneWorkSize=0x124u;
     static constexpr std::uint32_t AutosceneFileBase=0x73900000u,AutosceneFileEnd=0x74000000u;
     static constexpr std::uint32_t AutosceneFileHandle=0x75000001u;
     std::array<std::uint8_t,0x130> autoscene_work{};
     std::vector<NativeRobMotionTables::Heap> autoscene_files;
     std::uint32_t autoscene_file_next{AutosceneFileBase};
-    std::vector<std::uint32_t> autoscene_handles;            // 44FD80 handle - AutosceneFileHandle -> file base (0: refused)
+    std::vector<std::size_t> autoscene_free;                 // autoscene_files indexes freed by 440CD0
+    std::vector<std::uint32_t> autoscene_handles;            // 44FD80 handle - AutosceneFileHandle -> file base (0: refused or taken by 44FC60)
     std::array<std::array<std::uint8_t,4>,0x16> cell_records_799b38{};
+    std::array<std::array<std::uint8_t,4>,0x1a> cell_racers_79dd50{};   // event records 0x11A..0x133 (+8 work)
     std::array<std::uint8_t,4> cell_799ca0{};
     std::uint32_t autoscene_fault{};                         // first missing service PC / unmapped address
     std::string autoscene_error;
@@ -75,6 +78,10 @@ struct NativeRaceRobots {
     bool chr_ready{};
     std::string chr_error;
 };
+// Emit this calling thread's existing opt-in cumulative robot-memory census.
+// Does not construct counters, report other threads, reset totals or destroy TLS.
+// Consumers retain the greatest snapshot for each per-process thread_id.
+void native_race_robot_memory_report()noexcept;
 // Event callbacks (init/control/destroy): returns false when the callback is
 // not a robot callback. The work is the current event slot's work token.
 bool native_race_robots_invoke(NativeRuntimeContext&,std::uint32_t callback,driving::PcMatrixStack&);
@@ -88,7 +95,8 @@ void native_rob_motion_tables_init(NativeRuntimeContext&);
 // 4F2130/4F2060 (the async load of \Anims\<name> into 84DD68[group]), run
 // synchronously: false (with motion_tables.error) when the tables are not
 // ready or the file cannot be read.
-bool native_rob_motion_group_request_4f2020(NativeRuntimeContext&,std::uint32_t group,std::uint32_t mode);
+bool native_rob_motion_group_request_4f2020(NativeRuntimeContext&,std::uint32_t group,std::uint32_t mode,
+                                         const std::vector<std::uint8_t>* prepared=nullptr);
 // PC 4F21C0(group): the motion group released, its slot idle again.
 bool native_rob_motion_group_release_4f21c0(NativeRuntimeContext&,std::uint32_t group);
 // PC 488B80 (boot mode 0 loader 49E6A0 stage 0x0C, 49E73D): the character

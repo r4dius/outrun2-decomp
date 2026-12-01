@@ -1,0 +1,116 @@
+{
+  "scope": "Eleven native-certified final fragment variants; no arithmetic or texture binding changes",
+  "compiler_sha256": "15f29d489fce66f020b4b3189edc4e06ecb044baf86ca782746f48cee8ed0357",
+  "modules": [
+    {
+      "spec": 133,
+      "key": 32791,
+      "module": "pc_spec_ps14_133_k8017_fsh.dksh",
+      "bytes": 768,
+      "native_sha256": "157ab56464f54e3ad7f54c408b6c7edc9975fea440be840dff06c10e0f1055fb",
+      "source_sha256": "0b09125650e1ac8b59382ce9efcdc1cbd531937c3e6b654b8feb2794e57fdcbf",
+      "constants": 0,
+      "tail": false
+    },
+    {
+      "spec": 163,
+      "key": 32791,
+      "module": "pc_spec_ps14_163_k8017_fsh.dksh",
+      "bytes": 1024,
+      "native_sha256": "1bb5c5306099474c550d2e299df6fc818a12373b5a292ef0a4b8da923d1d3721",
+      "source_sha256": "f34d409cc26452db4f6becea553b1660ca5fc9fad496059279de762a4e6cfd6d",
+      "constants": 0,
+      "tail": false
+    },
+    {
+      "spec": 163,
+      "key": 32807,
+      "module": "pc_spec_ps14_163_k8027_fsh.dksh",
+      "bytes": 1024,
+      "native_sha256": "ed517767b99b327121964ad91280ad3ab4fc0035e969b8eb040b39bbc8a04e76",
+      "source_sha256": "9e80f19282ec15762617ea95c22968b784883968b8bbaafaae4b3aaad224816b",
+      "constants": 0,
+      "tail": false
+    },
+    {
+      "spec": 164,
+      "key": 32791,
+      "module": "pc_spec_ps14_164_k8017_fsh.dksh",
+      "bytes": 1024,
+      "native_sha256": "7633556cc6ab7afba85f5a4d565680e50594fb18a063882fd1930b30f5a6a9dc",
+      "source_sha256": "a91ca88f640053fa3ba320aa7a6c8183b2bb8efea5fef1942ad7d9d531663cba",
+      "constants": 128,
+      "tail": false
+    },
+    {
+      "spec": 164,
+      "key": 32807,
+      "module": "pc_spec_ps14_164_k8027_fsh.dksh",
+      "bytes": 1024,
+      "native_sha256": "e4445e4cf02f88e3fb5a93624be48f086dd057d2d3fb1cfbc87a7157e774cf0e",
+      "source_sha256": "2d2cb905187240971a65c42b675da5196d8c977ccb16a927274b87d846989677",
+      "constants": 128,
+      "tail": false
+    },
+    {
+      "spec": 169,
+      "key": 33559,
+      "module": "pc_spec_ps14_169_k8317_fsh.dksh",
+      "bytes": 1280,
+      "native_sha256": "c44d28d24bfe4b17ac120943974bbf00c215cb47547afe333ce9bb877a26e20d",
+      "source_sha256": "c8cce7307746fbba1390f3f312ce90d152272a95b9251cf7681b544b443e4f92",
+      "constants": 128,
+      "tail": false
+    },
+    {
+      "spec": 171,
+      "key": 32791,
+      "module": "pc_spec_ps14_171_k8017_fsh.dksh",
+      "bytes": 1024,
+      "native_sha256": "5ca0be3a460455e8d397d51dc3cacf541e2698d7eac360c520ddbd0ae4d236b0",
+      "source_sha256": "a0548b39c527aecabfa075c636bb87c72514bf1d54d3b196d56ebaaa266a9d5e",
+      "constants": 128,
+      "tail": false
+    },
+    {
+      "spec": 177,
+      "key": 33303,
+      "module": "pc_spec_ps14_177_k8217_fsh.dksh",
+      "bytes": 1024,
+      "native_sha256": "0497cd1724a4341873a63e68f348b9891e5fe21f07b4a835fac4e16ce6bd0a37",
+      "source_sha256": "a2922743ddafb14933d9ef898c1d757c2726b0c16bcbb160f546fb76195789c0",
+      "constants": 128,
+      "tail": false
+    },
+    {
+      "spec": 181,
+      "key": 32791,
+      "module": "pc_spec_ps14_181_k8017_fsh.dksh",
+      "bytes": 1024,
+      "native_sha256": "7633556cc6ab7afba85f5a4d565680e50594fb18a063882fd1930b30f5a6a9dc",
+      "source_sha256": "7fde26457eb5966c893db4913e20a50601af920c584aae4d50ca6a4ca4d3d9d9",
+      "constants": 128,
+      "tail": false
+    },
+    {
+      "spec": 181,
+      "key": 32807,
+      "module": "pc_spec_ps14_181_k8027_fsh.dksh",
+      "bytes": 1024,
+      "native_sha256": "e4445e4cf02f88e3fb5a93624be48f086dd057d2d3fb1cfbc87a7157e774cf0e",
+      "source_sha256": "127f9ea71d0280693ca99c37dccf063d91bf492f424fee34dbfd722ebbfa3070",
+      "constants": 128,
+      "tail": false
+    },
+    {
+      "spec": 207,
+      "key": 32807,
+      "module": "pc_spec_ps14_207_k8027_fsh.dksh",
+      "bytes": 768,
+      "native_sha256": "8a835a89edcb21edd567829fff394ad6561de1e1689bb9527649d79318bc7093",
+      "source_sha256": "ac08c4933b36fb1480d0179b8f54fcc0ae75fc08e5d479b089a107381b3b5ad8",
+      "constants": 128,
+      "tail": false
+    }
+  ]
+}

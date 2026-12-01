@@ -1,11 +1,17 @@
 #include "platform/rob_motion.hpp"
+#include <algorithm>
 #include <stdexcept>
 namespace outrun::platform {
 std::uint32_t RobotHeap::malloc(std::uint32_t n){
     const std::uint32_t size=(std::max(n,1u)+15u)&~15u;
-    if(n>0x1000000u||next+size>End)return 0;
+    fresh=false;
+    if(n>0x1000000u)return 0;
+    Block* best=nullptr;
+    for(auto& b:blocks)if(!b.live&&b.bytes.size()>=size&&(!best||b.bytes.size()<best->bytes.size()))best=&b;
+    if(best){std::fill(best->bytes.begin(),best->bytes.end(),std::uint8_t(0xcd));best->live=true;++mallocs;++reused;return best->base;}
+    if(next+size>End)return 0;
     Block b;b.base=next;b.bytes.assign(size,0xcd);b.live=true;       // uninitialised heap bytes
-    next+=size;++mallocs;blocks.push_back(std::move(b));return blocks.back().base;
+    next+=size;++mallocs;blocks.push_back(std::move(b));fresh=true;return blocks.back().base;
 }
 void RobotHeap::free(std::uint32_t a){
     for(auto& b:blocks)if(b.base==a&&b.live){b.live=false;++frees;return;}
@@ -64,7 +70,7 @@ void build_520620(PcRaceMemory& m,RobotHeap& heap,driving::PcAllocatorStateStack
     driving::push_alloc_state_a_440d10(st,0);driving::push_alloc_state_b_440d50(st,0);
     const std::int32_t n=i16(m,set+0x10);
     const std::uint32_t buf=heap.malloc((std::uint32_t(n)*0xd4u+extra)*4u);
-    if(buf){auto& b=heap.blocks.back();m.map(b.base,b.bytes.data(),b.bytes.size());}
+    if(buf&&heap.fresh){auto& b=heap.blocks.back();m.map(b.base,b.bytes.data(),b.bytes.size());}   // a reused block is already mapped
     m.put32(set+0x1c,buf);
     (void)driving::pop_alloc_state_a_440d30(st);(void)driving::pop_alloc_state_b_440d70(st);
     if(!buf)return;

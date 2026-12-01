@@ -1,4 +1,6 @@
 #include "driving/pc_camera.hpp"
+#include "enhancements/camera_znear.hpp"
+#include "enhancements/camera_views.hpp"
 #include "driving/pc_race_camera.hpp"
 #include "driving/pc_course_spline.hpp"
 #include "driving/pc_d3dx.hpp"
@@ -39,7 +41,8 @@ float camera_angle_lerp_449580(float from,float to,float t){
     return float(X(d)*t+a);
 }
 void camera_fov_483c10(Bytes c,const PcCameraScreen& s){
-    const X p=x87_tan(X(c.f32(0xac))*0.5f)*(X(s.width_740c8c)/s.height_740c90)*0.75f;
+    const X authored=x87_tan(X(c.f32(0xac))*0.5f);
+    const X p=authored*(X(s.width_740c8c)/s.height_740c90)*0.75f;
     const X q=(X(s.height_740c90)/s.width_740c8c)*p;
     const X a4=x87_atan(p),a0=x87_atan(q);
     c.putf(0xa4,float(a4+a4));
@@ -98,7 +101,9 @@ void camera_project_484bd0(Bytes c,PcMatrixStack& s,PcCameraDevice& d,
     c.check(0,0x3b4);
     pc_matrix_push(s);
     camera_fov_483c10(c,screen);
-    camera_perspective_404310(s,c.f32(0xa0),c.f32(0xb8),c.f32(0xbc),c.f32(0xc0),c.f32(0xc4),c.f32(0xc8),d);
+    // Port: z_precision_fix (enhancements/camera_znear.hpp) may raise the near plane (+BC kept).
+    const float znear=enhancements::camera_znear(c.f32(0xbc),c.i8(0x34a),c.f32(0x364));
+    camera_perspective_404310(s,c.f32(0xa0),c.f32(0xb8),znear,c.f32(0xc0),c.f32(0xc4),c.f32(0xc8),d);
     camera_device_store(s,d,1);
     pc_matrix_pop(s);
     camera_view_482f20(c,s,d,camera_blend_4493e0(blend));
@@ -119,7 +124,7 @@ void camera_init_484ee0(Bytes c,PcMatrixStack& s,PcCameraDevice& d,const PcCamer
     for(unsigned o:{0x0u,0x4u,0x8u,0x18u,0x1cu,0x20u})c.putf(o,0.f);
     c.putf(0x8c,0.f);c.putf(0x90,0.f);c.put32(0x94,0);
     for(unsigned k=0;k<16;++k)c.putf(0x40+k*4,(k%5u)==0u?1.f:0.f); // 40A060 identity
-    c.putf(0xb8,screen.width_740c8c/screen.height_740c90);
+    c.putf(0xb8,screen.aspect());
     c.putf(0xbc,0.1f);c.putf(0xc0,5000.f);
     c.put8(0x34b,0x1e);c.put8(0x34a,0x1e);
     auto row=[&]{return t.rom_5b4a30.sub(std::size_t(std::int32_t(c.i8(0x34a))*0x34),0x34);};
@@ -241,7 +246,7 @@ bool camera_control_485fe0(Bytes c,PcMatrixStack& s,PcCameraDevice& d,const PcCa
         camera_car_test_482e80(c,k);
         return true;
     }
-    if(race&&!paused){
+    if(race&&(!paused||enhancements::view_editing())){   // port: the CUSTOM VIEW editor moves the camera of the paused race
         copy_words(c,0x3a8,0xd4,3);
         camera_car_test_482e80(c,k);
         race_camera_mode16(c,s,d,screen,blend,*k.race);
@@ -277,7 +282,7 @@ bool camera_control_485fe0(Bytes c,PcMatrixStack& s,PcCameraDevice& d,const PcCa
     if(frontend&&!paused&&(k.preset_819634<0||k.preset_819634>1))
         throw std::out_of_range("camera preset 819634 outside the two authored entries");
     copy_words(c,0x3a8,0xd4,3);
-    // 407930 only loads a protected constant into EAX; nothing is stored.
+    // 407930 only returns 0x8999C0 in EAX; nothing is stored.
     if(paused){camera_project_484bd0(c,s,d,screen,blend);return true;}
     camera_car_test_482e80(c,k);
     static constexpr std::uint32_t eye[2][3]{{0xbfc66666u,0x40b80000u,0x40300000u},{0xc0400000u,0x40e4cccdu,0x40e00000u}};

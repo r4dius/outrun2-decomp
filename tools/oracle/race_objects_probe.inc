@@ -16,7 +16,7 @@ if(only=="race_objects_probe"){
     constexpr unsigned base=0x3a800000u,stubs=base,trace=base+0x8000u,values=base+0x18000u,values2=base+0x19000u,values3=base+0x1a000u,values4=base+0x1b000u;
     constexpr unsigned Objs=base+0x20000u,Recs=base+0x28000u,Handles=base+0x2b000u,Anim=base+0x2c000u,Cars=base+0x30000u,Camera=base+0x48000u,
         CornerVals=base+0x49000u,Light=base+0x49100u,LenTab=base+0x4a000u,MtxTrace=base+0x50000u;
-    map_at(base,0x60000,PROT_READ|PROT_WRITE|PROT_EXEC);map_original_arithmetic_bridge(file);
+    map_at(base,0x60000,PROT_READ|PROT_WRITE|PROT_EXEC);
     {   unsigned restored=0;const std::size_t text_file=pe_file_offset(file,0x401000u);
         for(std::uint32_t a=0x401000u;a<0x401000u+0x194881u;a+=0x100u){
             const std::size_t n=std::min<std::size_t>(0x100u,0x401000u+0x194881u-a);

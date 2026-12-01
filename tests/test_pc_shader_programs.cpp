@@ -107,9 +107,9 @@ struct Machine {
             case 0x44:{arithmetic=false;const auto dn=a[0]&0x7ffu,sn=a[1]&0x7ffu;const auto m=io->bump(int(dn));const auto l=io->luminance(int(dn));
                 V4 col=io->sample(int(dn),{tc[dn].x+m[0]*t[sn].x+m[2]*t[sn].y,tc[dn].y+m[1]*t[sn].x+m[3]*t[sn].y,0,1});
                 const float k=std::fmin(std::fmax(t[sn].z*l[0]+l[1],0.f),1.f);col.x*=k;col.y*=k;col.z*=k;t[dn]=col;break;}
-            case 0x49:{arithmetic=false;const auto dn=a[0]&0x7ffu,sn=a[1]&0x7ffu;m3[dn]=tc[dn].x*t[sn].x+tc[dn].y*t[sn].y+tc[dn].z*t[sn].z;break;}
-            case 0x4d:{arithmetic=false;const auto dn=a[0]&0x7ffu,sn=a[1]&0x7ffu;
-                const float nx=m3[dn-2],ny=m3[dn-1],nz=tc[dn].x*t[sn].x+tc[dn].y*t[sn].y+tc[dn].z*t[sn].z;
+            case 0x49:{arithmetic=false;const auto dn=a[0]&0x7ffu;const V4 sv=read(a[1]);m3[dn]=tc[dn].x*sv.x+tc[dn].y*sv.y+tc[dn].z*sv.z;break;}   // the source with its modifier (t0_bx2)
+            case 0x4d:{arithmetic=false;const auto dn=a[0]&0x7ffu;const V4 sv=read(a[1]);
+                const float nx=m3[dn-2],ny=m3[dn-1],nz=tc[dn].x*sv.x+tc[dn].y*sv.y+tc[dn].z*sv.z;
                 const float ex=tc[dn-2].w,ey=tc[dn-1].w,ez=tc[dn].w;const float k=2.f*(nx*ex+ny*ey+nz*ez)/(nx*nx+ny*ny+nz*nz);
                 t[dn]=io->sample(int(dn),{nx*k-ex,ny*k-ey,nz*k-ez,1});break;}
             default:std::fprintf(stderr,"opcode %u\n",op);std::exit(1);
@@ -176,7 +176,91 @@ int main(){
         }
         ++blobs_checked;
     }
+    // The arcade combiner tints the highlight before adding it after fog.
+    PsSampling arcade;
+    arcade.arcade_projector=true;
+    const V4 paint{.8f,.2f,.1f,.75f},base{.2f,.1f,.05f,.6f},shine{.5f,.5f,.5f,0.f};
+    const V4 expected{.4f,.1f,.05f,0.f};
+    for(const auto va:{0x7f000140u,0x7f000160u}){
+        const auto shader=pc_shader_tokens(va);
+        PcShaderProgram prog;
+        CHECK(pc_shader_split(shader.data(),prog)&&prog.blobs.size()==1u);
+        if(va==0x7f000140u){
+            Ps11State state;state.io=&arcade;state.T[0]=paint;state.R[0]=base;state.VC[1]=shine;
+            pc_shader_run_ps11(prog,state);
+            CHECK(same(state.R[0],base)&&same(state.secondary_after_fog,expected));
+        }else{
+            Ps14State state;state.io=&arcade;state.R[0]=paint;state.R[4]=base;state.VC[1]=shine;
+            pc_shader_run_ps14(prog,state);
+            CHECK(same(state.R[0],base)&&same(state.secondary_after_fog,expected));
+        }
+    }
     // Every vertex shader 40E140 can link from the configuration fields splits.
+    // Independent equations from the captured Lindbergh COL0/BFC0 program:
+    // front uses -N.L, back +N.L; each colour is clamped before interpolation.
+    for(const auto va:{0x7f000080u,0x7f0000a0u})for(const float sign:{-1.f,1.f}){
+        std::array<V4,256> c{};c[0]={0,0,0,1};c[16]=v4(1);c[17]={0,-2,0,0};
+        c[21]=v4(1);c[26]=v4(.1f);c[27]=v4(.2f);c[32]={.4f,.4f,.4f,8};c[37]={0,1,0,0};
+        VsState s;s.C=c.data();s.R[8]=v4(1);s.R[9]=v4(1);s.R[10]={0,sign,0,0};
+        bool found=false;
+        for(std::size_t b=0;b<PcShaderBlobCount;++b)if(PcShaderBlobs[b].va==va){PcShaderBlobFns_vs[PcShaderBlobs[b].index](s);found=true;break;}
+        CHECK(found);
+        const float front=std::fmin(1.f,std::fmax(0.f,-sign)+.2f-sign*.1f),back=std::fmin(1.f,std::fmax(0.f,sign)+.2f+sign*.1f);
+        CHECK(std::fabs(sat(s.oD[0]).x-front)<1e-6f&&std::fabs(s.oT[6].x-back)<1e-6f);
+        CHECK(same(s.oT[5],v4(-8)));
+        if(va==0x7f0000a0u){
+            CHECK(std::fabs(s.oD[1].x-(sign<0?.4f:0.f))<1e-6f);
+            CHECK(std::fabs(s.oT[7].x-(sign>0?.4f:0.f))<1e-6f);
+        }
+    }
+    // Original arcade program 11 uses -N for both diffuse and specular on
+    // single-sided materials. The retail PC keeps +N for its specular term.
+    for(const float sign:{-1.f,1.f}){
+        std::array<V4,256> c{};c[0]={0,0,0,1};c[16]=v4(1);c[17]={0,-2,0,0};
+        c[21]=v4(1);c[26]=v4(.1f);c[27]=v4(.2f);c[32]={.4f,.4f,.4f,8};c[37]={0,1,0,0};
+        VsState s;s.C=c.data();s.R[8]=v4(1);s.R[9]=v4(1);s.R[10]={0,sign,0,0};
+        const PcShaderBlob* fixed=nullptr;
+        for(std::size_t b=0;b<PcShaderBlobCount;++b)if(PcShaderBlobs[b].va==0x7f0000c0u)fixed=&PcShaderBlobs[b];
+        CHECK(fixed!=nullptr);
+        PcShaderBlobFns_vs[fixed->index](s);
+        const float diffuse=std::fmin(1.f,std::fmax(0.f,-sign)+.2f-sign*.1f);
+        CHECK(std::fabs(sat(s.oD[0]).x-diffuse)<1e-6f);
+        CHECK(std::fabs(s.oD[1].x-(sign<0?.4f:0.f))<1e-6f);
+        CHECK(same(s.oT[5],v4(0)));
+        PcShaderProgram pc,arcade;
+        const auto pc_tokens=link_vertex_shader_40e140(0x20u,false),arcade_tokens=link_vertex_shader_40e140(0x20u,true);
+        CHECK(pc_shader_split(pc_tokens.data(),pc)&&pc_shader_split(arcade_tokens.data(),arcade));
+        bool pc_fixed=false,arcade_fixed=false;
+        for(auto id:pc.blobs)pc_fixed|=id==fixed->index;
+        for(auto id:arcade.blobs)arcade_fixed|=id==fixed->index;
+        CHECK(!pc_fixed&&arcade_fixed);
+    }
+    // Original Lindbergh VP fog writes the exponential factor at each vertex.
+    // Interpolating depth and evaluating the curve in the fragment stage makes
+    // the middle of a long triangle visibly foggier than the original program.
+    {
+        const V4 fog{.0036f,100.f,800.f,1.f};
+        const V4 near_position{0,0,100,100},far_position{0,0,700,700};
+        const float a=arcade_vertex_fog(.75f,fog,near_position);
+        const float b=arcade_vertex_fog(.75f,fog,far_position);
+        CHECK(std::fabs(a-std::exp2(-.36f))<1e-6f);
+        CHECK(std::fabs(b-std::exp2(-2.52f))<1e-6f);
+        CHECK(arcade_vertex_fog(.75f,fog,{0,0,100,800})==a);
+        CHECK((a+b)*.5f>arcade_vertex_fog(.75f,fog,{0,0,400,400})+.05f);
+        CHECK(arcade_vertex_fog(.75f,{0,0,0,0},far_position)==.75f);
+        CHECK(std::fabs(arcade_vertex_fog(1,{.0036f,100,800,2},near_position)-std::exp2(-.36f*.36f))<1e-6f);
+        CHECK(arcade_vertex_fog(1,{0,100,800,3},near_position)==1.f);
+        CHECK(arcade_vertex_fog(1,{0,100,800,3},{0,0,800,800})==0.f);
+        std::array<V4,256> constants{};
+        VsState state;state.C=constants.data();state.oPos=far_position;state.oFog.x=.75f;
+        PcShaderProgram empty;
+        pc_shader_run_vs(empty,state);
+        CHECK(state.oFog.x==.75f);
+        constants[12]=fog;pc_shader_run_vs(empty,state);
+        CHECK(std::fabs(state.oFog.x-b)<1e-6f);
+        constants[12]={};state.oFog.x=.75f;pc_shader_run_vs(empty,state);
+        CHECK(state.oFog.x==.75f);
+    }
     unsigned linked=0;
     for(std::uint32_t low=0;low<(1u<<9);++low){
         if((low&7u)>4u||((low>>5)&0xfu)>7u)continue;
@@ -185,6 +269,8 @@ int main(){
             const auto tokens=link_vertex_shader_40e140(c);
             PcShaderProgram p;CHECK(pc_shader_split(tokens.data(),p));++linked;
             CHECK(!p.inputs.empty());
+            const auto arcade=link_vertex_shader_40e140(c,true);
+            CHECK(pc_shader_split(arcade.data(),p));
         }
     }
     std::printf("pc shader programs: %u blobs, %u linked vertex shaders, %u checks\n",blobs_checked,linked,checks);

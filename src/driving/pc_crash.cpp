@@ -4,21 +4,6 @@
 #include <limits>
 namespace outrun::driving {
 namespace {
-X87 original_acos_nonnegative(float x,std::uint32_t mode){
-    // The original CRT (582300) uses sqrt((1+x)*(1-x)), then FPATAN, not acosf.
-    // 5888D5 keeps the caller's precision control ((cw&0x300)|0x7F), so the
-    // FADD/FSUB/FMUL/FSQRT round to it while FPATAN does not.
-    // Domain-error/errno/TLS behavior is not a native game service here.
-    if(x>1.0f || !std::isfinite(x))return X87(std::numeric_limits<double>::quiet_NaN());
-    if(x==1.0f)return X87(0.0f);
-    const X87 a=X87(1.0f)+x,b=X87(1.0f)-x;          // fld1; fadd st,st(1) / fld1; fsub st,st(2)
-    X87 v=x87_atan2(x87_sqrt(a*b),X87(x));          // fmulp; fsqrt; fxch; fpatan
-    // CRT 58896B: when the saved control word is not 027F and the (sticky)
-    // precision exception is set, 588877 spills/reloads ST0 as QWORD. The
-    // 85FA64!=0 fast-return mode (58895E) keeps ST0.
-    if(mode==0 && x87_precision()!=X87Precision::Double53)v=X87(x87_double(v));
-    return v;
-}
 std::size_t crash_index(std::uint32_t s){
     const auto u=std::uint8_t(s);std::int8_t i;std::memcpy(&i,&u,1);
     if(i<0)throw std::out_of_range("negative signed-byte crash-table index");
@@ -49,7 +34,7 @@ X87 calc_wall_impact_angle_x87(CourseVec3 motion,CourseVec3 wall,const PcMatrixS
     const float dot=static_cast<float>((X87(v.z)*wall.z+
       X87(v.y)*wall.y)+X87(v.x)*wall.x);
     const float magnitude=std::fabs(dot);
-    return X87(0x1.921fb6p+0f)-original_acos_nonnegative(magnitude,crt_math_mode);
+    return X87(0x1.921fb6p+0f)-x87_crt_acos_582300(magnitude,crt_math_mode);
 }
 long double calc_wall_impact_angle(CourseVec3 motion,CourseVec3 wall,const PcMatrixStack& s,std::uint32_t crt_math_mode){
     return calc_wall_impact_angle_x87(motion,wall,s,crt_math_mode).v;

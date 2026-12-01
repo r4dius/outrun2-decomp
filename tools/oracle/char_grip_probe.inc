@@ -5,7 +5,6 @@ if(only=="char_grip_probe"){
     using namespace outrun::platform;
     if(argc<=7||std::string(argv[7])=="-")throw std::runtime_error("char grip oracle requires pinned d3dx9_29.dll");
     const bool inject=argc>6&&std::string(argv[6])=="inject-mismatch";
-    map_original_arithmetic_bridge(file);
     init_matrix_oracle_globals();wire_d3dx_imports(map_d3dx29(argv[7]));
     constexpr std::uint32_t Area=0x3a840000u;
     map_at(Area,0x10000,PROT_READ|PROT_WRITE);

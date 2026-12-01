@@ -13,11 +13,28 @@
 namespace outrun::mac_runtime {
 namespace {
 void require_sdl(bool ok){if(!ok)throw std::runtime_error(SDL_GetError());}
+// Host test runs (OR2_MAC_HIDDEN=1, with SDL_AUDIODRIVER=dummy for silence): no window on the user's screen.
+// OR2_MAC_SCREENSHOT_FRAME: one frame number or a comma-separated list.
+bool capture_listed(const char* list,unsigned frame){
+    for(const char* p=list;*p;){char* end=nullptr;const auto n=std::strtoul(p,&end,10);if(end==p)break;if(n==frame)return true;p=*end==','?end+1:end;}
+    return false;
+}
+bool hidden_window(){
+#ifdef OR2_MAC_HOST
+    return std::getenv("OR2_MAC_HIDDEN")!=nullptr;
+#else
+    return false;
+#endif
+}
 }
 SdlDisplay::~SdlDisplay(){
     for(auto& [_,image]:textures_)SDL_DestroyTexture(image.texture);
     if(renderer_)SDL_DestroyRenderer(renderer_);
     if(window_)SDL_DestroyWindow(window_);
+}
+float desktop_aspect(){
+    SDL_DisplayMode mode{};
+    return SDL_GetDesktopDisplayMode(0,&mode)==0&&mode.w>0&&mode.h>0?float(mode.w)/float(mode.h):16.f/9.f;
 }
 bool SdlDisplay::open(unsigned w,unsigned h,std::string& error){
     width_=w;height_=h;
@@ -27,7 +44,7 @@ bool SdlDisplay::open(unsigned w,unsigned h,std::string& error){
 #else
     const int window_width=int(w),window_height=int(h);
 #endif
-    window_=SDL_CreateWindow("OutRun 2006 macOS",SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,window_width,window_height,SDL_WINDOW_SHOWN|SDL_WINDOW_RESIZABLE|SDL_WINDOW_ALLOW_HIGHDPI);
+    window_=SDL_CreateWindow("OutRun 2006 macOS",SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,window_width,window_height,(hidden_window()?SDL_WINDOW_HIDDEN:SDL_WINDOW_SHOWN)|SDL_WINDOW_RESIZABLE|SDL_WINDOW_ALLOW_HIGHDPI);
     if(!window_){error=SDL_GetError();return false;}
     SDL_SetHint(SDL_HINT_RENDER_DRIVER,"metal");
     renderer_=SDL_CreateRenderer(window_,-1,SDL_RENDERER_ACCELERATED|SDL_RENDERER_PRESENTVSYNC);
@@ -40,6 +57,10 @@ bool SdlDisplay::open(unsigned w,unsigned h,std::string& error){
     SDL_SetRenderDrawBlendMode(renderer_,SDL_BLENDMODE_BLEND);
     std::fprintf(stdout,"macOS display: SDL driver=%s, Metal D3D9 rasterisation + Metal composition\n",SDL_GetCurrentVideoDriver());
     return true;
+}
+void SdlDisplay::set_frame(unsigned w,unsigned h){
+    if(w==width_&&h==height_)return;
+    width_=w;height_=h;require_sdl(SDL_RenderSetLogicalSize(renderer_,int(w),int(h))==0);
 }
 void SdlDisplay::clear(){require_sdl(SDL_SetRenderDrawColor(renderer_,0,0,0,255)==0);require_sdl(SDL_RenderClear(renderer_)==0);}
 SDL_Texture* SdlDisplay::upload(const void* key,const std::uint8_t* pixels,unsigned w,unsigned h,bool update){
@@ -82,6 +103,13 @@ void SdlDisplay::rgba(const void* key,const std::uint8_t* bytes,unsigned w,unsig
     require_sdl(SDL_SetTextureBlendMode(texture,opaque?SDL_BLENDMODE_NONE:SDL_BLENDMODE_BLEND)==0);
     require_sdl(SDL_RenderCopy(renderer_,texture,nullptr,&rect)==0);
 }
+void* SdlDisplay::metal_layer()const{return renderer_?SDL_RenderGetMetalLayer(renderer_):nullptr;}
+void* SdlDisplay::metal_encoder(void* display){return SDL_RenderGetMetalCommandEncoder(static_cast<SdlDisplay*>(display)->renderer_);}
+void SdlDisplay::logical_to_output(int x,int y,int width,int height,float& px,float& py,float& pw,float& ph)const{
+    // As SDL's own logical-size drawing: (viewport + rectangle) * scale.
+    SDL_Rect viewport{};float sx=1,sy=1;SDL_RenderGetViewport(renderer_,&viewport);SDL_RenderGetScale(renderer_,&sx,&sy);
+    px=float(viewport.x+x)*sx;py=float(viewport.y+y)*sy;pw=float(width)*sx;ph=float(height)*sy;
+}
 bool SdlDisplay::read_pixels(std::vector<std::uint8_t>& pixels,std::string& error){
     int w=0,h=0;
     if(SDL_GetRendererOutputSize(renderer_,&w,&h)<0){error=SDL_GetError();return false;}
@@ -95,7 +123,7 @@ bool SdlDisplay::present(std::string& error){
     ++frame;
     // Capture the composed image, including the native 3D and frontend layers.
     const char* capture_frame=std::getenv("OR2_MAC_SCREENSHOT_FRAME");
-    if(const char* dir=std::getenv("OR2_MAC_SCREENSHOT_DIR");dir&&(!capture_frame||frame==std::strtoul(capture_frame,nullptr,10))){
+    if(const char* dir=std::getenv("OR2_MAC_SCREENSHOT_DIR");dir&&(!capture_frame||capture_listed(capture_frame,frame))){
         std::filesystem::create_directories(dir);
         int w=0,h=0;
         if(SDL_GetRendererOutputSize(renderer_,&w,&h)<0){error=SDL_GetError();return false;}
@@ -111,6 +139,11 @@ bool SdlDisplay::present(std::string& error){
     if(*SDL_GetError()){error=SDL_GetError();return false;}
     // One recovered simulation tick per presentation: keep the PC's 60 Hz
     // on Retina screens and external monitors with different refresh rates.
+#ifdef OR2_MAC_HOST
+    // Throughput measurements: OR2_MAC_UNPACED=1 (with SDL_RENDER_VSYNC=0) presents as fast as possible.
+    static const bool unpaced=std::getenv("OR2_MAC_UNPACED")!=nullptr;
+    if(unpaced)return true;
+#endif
     constexpr auto frame_period=std::chrono::nanoseconds(1000000000/60);
     const auto now=std::chrono::steady_clock::now();
     if(next_frame_==std::chrono::steady_clock::time_point{})next_frame_=now;

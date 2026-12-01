@@ -8,7 +8,6 @@ if(only=="autoscene_vm_observe"){
             if(std::memcmp(reinterpret_cast<void*>(a),file.data()+text_file+(a-0x401000u),n))r060_raw_write(a,file.data()+text_file+(a-0x401000u),n);
         }
     }
-    map_original_arithmetic_bridge(file);
     constexpr unsigned base=0x3bc00000u,hits=base+0x100u,node=base+0x1000u,name=base+0x2000u;
     map_at(base,0x10000,PROT_READ|PROT_WRITE|PROT_EXEC);
     for(std::uint32_t page=0x62f000u;page<0x98d000u;page+=0x1000u)mprotect(reinterpret_cast<void*>(page),4096,PROT_READ|PROT_WRITE);

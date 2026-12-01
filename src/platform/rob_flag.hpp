@@ -17,9 +17,11 @@
 // rest lengths up / down / left / right; +CAC wind scale), mesh 85FF20..
 // 8605B8. 95AEB8 (wind), 95AEAC (length bias) are never written (0).
 #include "platform/race_area.hpp"
-#include "platform/pc_d3d9.hpp"
+#include "platform/pc_scene_services.hpp"
+#include "render/typed_renderer.hpp"
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <vector>
 namespace outrun::platform {
 struct PcRobFlagState {
@@ -44,9 +46,12 @@ void rob_flag_dest_4021a0(PcRaceMemory&);
 struct PcRobFlagDraw {
     PcRaceMemory& mesh;
     PcRaceMemory& save;
-    PcD3D9Device& d;
+    PcSceneServices& d;
     std::uint32_t texture{};
     std::function<void(std::uint32_t,std::uint32_t)> render_global;
+    // Typed flag (OR2_TYPED_FLAGS=1): the device texture's typed publication; the draw then goes to the typed particle
+    // recorder (pc_typed_particles.hpp), the caller submitting its pass; the state calls stay.
+    std::shared_ptr<const std::function<render::typed::TextureHandle(std::uint32_t)>> typed;
 };
 void rob_flag_draw_401b80(PcRobFlagDraw&,std::uint32_t vertices,std::uint32_t indices,std::uint32_t cols,std::uint32_t rows);
 // The texture resource of 401B80: C3 for preset [78024C] 1 or 3, else 12B.

@@ -1,0 +1,20 @@
+--- a/src/platform/retail_asset_store.hpp
++++ b/src/platform/retail_asset_store.hpp
+@@ -26,6 +26,8 @@
+     std::string root;
+     std::map<std::uint64_t,LoaderAssetRecord> loader_cache;
+     std::map<std::string,std::vector<std::uint8_t>> path_cache;
++    // Non-owning keys into loader_cache: no second persistent payload copy.
++    std::map<std::string,std::uint64_t> source_index;
+     std::uint32_t file_reads{};
+     std::uint64_t bytes_read{};
+     std::uint32_t cache_hits{};
+@@ -86,6 +88,8 @@
+ // thread; the worker only reads and inflates.
+ struct RetailBackgroundRead {
+     std::string guest_path,path;
++    std::vector<std::uint8_t> cached_raw;
++    bool has_cached_raw{};
+     std::vector<std::uint8_t> bytes;
+     std::string error;
+     bool inflate{true},ok{};

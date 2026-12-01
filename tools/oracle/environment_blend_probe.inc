@@ -1,7 +1,7 @@
 if(only=="environment_blend_probe"){
     if(argc<=7||std::string(argv[7])=="-")throw std::runtime_error("environment oracle requires pinned D3DX29");
     constexpr unsigned base=0x3a800000;
-    map_at(base,0x10000,PROT_READ|PROT_WRITE|PROT_EXEC);map_original_arithmetic_bridge(file);
+    map_at(base,0x10000,PROT_READ|PROT_WRITE|PROT_EXEC);
     init_matrix_oracle_globals();wire_d3dx_imports(map_d3dx29(argv[7]));init_spline_oracle();init_world_oracle();
     if(mprotect(reinterpret_cast<void*>(0x899000),8192,PROT_READ|PROT_WRITE))throw std::runtime_error("environment light pages");
     unsigned cases=0,mismatches=0;

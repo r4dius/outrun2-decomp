@@ -8,7 +8,7 @@ if(only=="frontend_transmission_probe"){
     // are recorded.
     using namespace outrun::platform;
     constexpr unsigned base=0x3a700000,root=base+0x2000,trace=base+0x4000,config=base+0x8000;
-    map_at(base,0x20000,PROT_READ|PROT_WRITE|PROT_EXEC);map_original_arithmetic_bridge(file);
+    map_at(base,0x20000,PROT_READ|PROT_WRITE|PROT_EXEC);
     for(unsigned page:{0x68a000u,0x84a000u,0x84b000u,0x842000u,0x830000u})
         if(mprotect(reinterpret_cast<void*>(page),4096,PROT_READ|PROT_WRITE))throw std::runtime_error("transmission globals");
     auto stub=[](unsigned pc,unsigned value,unsigned short pop=0){std::array<std::uint8_t,8> code{0xb8,0,0,0,0,0xc2,0,0};

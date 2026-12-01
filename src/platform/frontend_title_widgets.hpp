@@ -2,7 +2,7 @@
 #include "frontend_window.hpp"
 #include <memory>
 
-namespace outrun::enhancements { struct SettingsAccess; }   // port: Options > Settings enhancement rows
+namespace outrun::enhancements { struct SettingsAccess;struct MenuAccess;struct MenuState; }
 namespace outrun::platform {
 // 445FE0 option selector (0x18 bytes): +0 first text id, +4 last id, +8 current
 // id, +C last-first, +10 wrap byte, +14 arrow layer. 4249F0(1) on every change.
@@ -41,6 +41,8 @@ void title_audio_apply_4d7ab0(driving::Bytes owner,driving::Bytes license);
 // outlive this instance. No copy: row resources belong to one actual owner.
 class FrontendTitleWidgets {
     friend struct enhancements::SettingsAccess;
+    friend struct enhancements::MenuAccess;
+    std::unique_ptr<enhancements::MenuState> menu_;
     std::uint8_t* storage_;
     driving::Bytes object_,root_;
     FrontendUiResources ui_;
@@ -53,6 +55,10 @@ class FrontendTitleWidgets {
     std::vector<FrontendGlyph> glyphs_;
     std::vector<FrontendListImage> images_;
     std::vector<FrontendWindowIcon> icons_;
+    // Control submits the choice-list glyphs once per simulation tick.
+    // Display rebuilds the window on every image, including tickless images.
+    std::size_t control_glyphs_{},control_images_{},control_icons_{};
+    bool display_started_{};
     TitleMenuGlobals globals_;
     TitleOwnerGlobals layers_;
     float owner_delta_{},list_timer_{};
@@ -67,7 +73,9 @@ class FrontendTitleWidgets {
     bool call(unsigned pc,std::size_t offset,int arg,unsigned& result){return service(pc,storage_,offset,arg,result);}
     bool volume(std::uint32_t pc,std::uint32_t arg);
     bool list_ready();
-    bool options_window(float x,float y,float width,float height);
+    // flags as 48D0C0: 2 the back button (right); | 1 a left button with the Enter icon, | 4 with
+    // the F1 icon (pads: Cross / L1), its text `left` (port: the enhancement windows' SAVE / RESET).
+    bool options_window(float x,float y,float width,float height,std::uint8_t flags=2,std::string_view left={});
     bool slider_refresh_446440(std::size_t);
     bool slider_tick_4469c0(std::size_t);
     bool settings_init_4d7440();
@@ -118,6 +126,7 @@ public:
     const std::string* text(std::uint32_t id)const{return text_.get(id);}
     FrontendTitleWidgets(std::uint8_t*,std::size_t,driving::Bytes,FrontendSprites&,
         const FrontendFontPack&,const FrontendTextTable&,const FrontendInputSnapshot&,std::uint32_t&);
+    ~FrontendTitleWidgets();
     FrontendTitleWidgets(const FrontendTitleWidgets&)=delete;
     FrontendTitleWidgets& operator=(const FrontendTitleWidgets&)=delete;
     // Reset before resetting the owner bytes or the shared sprite pool.
@@ -133,7 +142,9 @@ public:
     void pause(void* user,bool(*callback)(void*,std::uint32_t pc,std::uint32_t a0,std::uint32_t a1,std::uint32_t& out)){pause_user_=user;pause_=callback;}
     bool invoke(std::uint32_t pc,std::size_t offset,std::uint32_t&);
     std::uint32_t missing_pc()const{return missing_;}
-    std::size_t rows()const{return list_?list_->size():0;}
+    std::size_t rows()const;
+    std::string_view current_menu()const;
+    std::string_view menu_entry_id(std::size_t row)const;
     bool visible()const{return object_.u8(0x9bc+0x34)!=0;}
     const auto& glyphs()const{return glyphs_;}
     const auto& images()const{return images_;}

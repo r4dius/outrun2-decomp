@@ -157,8 +157,7 @@ void pc_ghost_key_encode_466a20(Bytes p,Bytes f){
 
 void pc_ghost_key_decode_466af0(Bytes f,Bytes p){
     p.check(0,0x1c);f.check(0,0x30);
-    // Protected bridge 0x10398E8 between 466AF4 and 466AFA, measured as a black
-    // box (car_services_ghost_probe): DX = ([packet] >> 1) & 0x3FFF.
+    // 466AF0..466AF4: DX = ([packet] >> 1) & 0x3FFF.
     const std::uint32_t edx=(p.u32(0)>>1)&0x3fffu;
     f.put16(0x12,std::uint16_t(edx));
     f.put32(0,p.u32(4));f.put32(4,p.u32(8));f.put32(8,p.u32(0xc));

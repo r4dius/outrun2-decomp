@@ -1,4 +1,8 @@
 #include "enhancements/frame_rate.hpp"
+#include "system/port_fault.hpp"
+#include "platform/race_manager_runtime.hpp"
+#include "enhancements/tweaks.hpp"
+#include "enhancements/vibration_calc.hpp"
 #include "platform/race_player_car.hpp"
 #include "system/dev_hooks.hpp"
 #include "platform/race_ghosts_runtime.hpp"
@@ -27,11 +31,26 @@
 #include "driving/pc_ground_collision.hpp"
 #include "driving/pc_collision.hpp"
 #include "platform/race_traffic_runtime.hpp"
+#include "driving/pc_car_services_net.hpp"
 #include "platform/race_area_runtime.hpp"
 #include <cstring>
 #include <cstdio>
 #include <stdexcept>
 namespace outrun::platform {
+driving::SlipAngleInputs race_player_car_slip_inputs(const NativeRuntimeContext& c){
+    const auto gate=c.start_mode.manager_state_7f94c0;
+    if(!c.race_traffic){
+        if(gate)throw std::logic_error("46C470 without the live C2C request manager");
+        return {0u,0.0f}; // the original SlipAngleCtrl skips the value offline
+    }
+    // 46C470 reads 800AAC = 7F9460 + 764C. 481250 initializes it to
+    // 1.0; the sliding request 50B4F0 changes/restores it during play.
+    // Reading a separate zero-initialized car-world copy permanently enabled
+    // the low-grip branch in every C2C race, even with full throttle.
+    const auto& block=c.race_traffic->requests_7f9460;
+    const driving::Bytes manager(const_cast<std::uint8_t*>(block.data()),block.size());
+    return {gate,manager.f32(0x800aacu-NativeRaceTraffic::RequestsBase)};
+}
 bool native_mission_type4_4962a0(const NativeRuntimeContext&);   // native_runtime.cpp (4962A0)
 namespace {
 using driving::Bytes;
@@ -74,21 +93,25 @@ struct Frame {
             {std::uint8_t(c.start_mode.selection_active_836374?1u:0u),c.start_mode.flag_830394,w.gate_8361b4}};
     }
     std::uint32_t stage_property(std::uint32_t key){return driving::pc_stage_property(stages,key,stage_cache());} // 44C940
+    // 46FE70's lane-boundary reads: 44BDD0 (current stage key), 44BE00 ([7D33AC]) and 44BE50(0)
+    // ([7D2E80] > 9), from the area block the race manager binds (.bss: zero until the AREA runs).
+    driving::PcCourseAdvanceContext advance(driving::PcRouteContext& route){
+        PcRaceMemory* a=c.race_area?&native_race_area_memory(c,nullptr,false):nullptr;   // no AREA yet: the block is still zero
+        auto word=[&](std::uint32_t at)->std::uint32_t{if(!a)return 0u;if(a->mapped(at,4))return a->u32(at);if(at>=PcRaceAreaState::BlockBase&&at<PcRaceAreaState::BlockEnd)return 0u;miss(0x44bdd0u);return 0u;};
+        std::uint32_t key=word(0x7d30acu);
+        if(const std::uint32_t sel=word(0x7d3188u)){
+            if(std::int32_t(c.race.area_state_7d2e80)>8)key=word(sel+4u);
+            else if(const std::uint32_t alt=word(0x7d31dcu))key=word(alt+4u);
+        }
+        return {ends,stages,stage_cache(),route,key,std::uint8_t(word(0x7d33acu)),std::int32_t(c.race.area_state_7d2e80)>9};
+    }
     std::uint16_t course_end(unsigned type){return driving::pc_course_end_position(ends[type]);}           // 43D470
     // 780170[type] = COLI0200 header + [header+24] (one surface byte per polygon);
     // 780160[type] = header + [header+30] (lane rates, 4 bytes per selector).
-    Bytes coli_section(unsigned type,std::size_t field,std::size_t element){
+    Bytes surface_codes(unsigned type){
         auto& world=c.start_mode.scene_owner_course_world;
-        if(!world.lane_loaded(type))return Bytes(nullptr,0);
-        const auto& pack=world.lane(type);
-        if(pack.pc_coli0200.size()<0x40)return Bytes(nullptr,0);
-        const Bytes h(const_cast<std::uint8_t*>(pack.pc_coli0200.data()),pack.pc_coli0200.size());
-        const std::size_t off=h.u32(field);
-        const std::size_t n=std::size_t(pack.pc_layout.polygon_count)*element;
-        if(off>h.size()||n>h.size()-off)return Bytes(nullptr,0);
-        return h.sub(off,n);
+        return world.lane_loaded(type)?course_collision_surface_codes(world.lane(type)):Bytes(nullptr,0);
     }
-    Bytes surface_codes(unsigned type){return coli_section(type,0x24,1);}
 };
 // EXE data tables of the wall/crash paths (embedded ranges, read-only).
 struct ExeTables {
@@ -165,7 +188,7 @@ void bind_stages(Frame& f){
     const std::size_t size=rt.records_fallback?rt.fallback_record_7d33d8.size():(data?rt.records_bytes:0u);
     const Bytes records(data,size);
     f.descriptors.clear();
-    PcAddressView exe;exe.add_exe();
+    static const PcAddressView exe=[]{PcAddressView v;v.add_exe();return v;}();   // the EXE's ranges: built once
     for(std::int32_t k=0;k<count&&std::size_t(k+1)*0x78u<=size;++k){
         const auto token=records.u32(std::size_t(k)*0x78u+0x14u);
         const auto* p=exe.at(token,4);
@@ -188,23 +211,22 @@ void common_service(void* user,std::uint32_t pc){
     driving::CourseWorldQuery query{f.tables,m,c.event_function36.car_select.race_prediction};
     driving::PcRoadInfoContext road{f.tables,m,f.area_yaw()};
     auto route=f.route();
-    driving::PcCourseAdvanceContext advance{f.ends,f.stages,f.stage_cache(),route,0u,0u,false};
+    driving::PcCourseAdvanceContext advance=f.advance(route);
     try{
     switch(pc){
     case 0x0049b2d0u:return;                                                     // timer: parent input
     case 0x004a4010u:{                                                          // GetRoadOfs (race_traffic_runtime, shared with the traffic cars)
         std::string error;
         try{if(!native_get_road_ofs_4a4010(c,native_race_area_memory(c,nullptr,false),e,m,w.gate_80fb14!=0u,error))f.miss(0x479d90u);}
-        catch(const std::exception& x){f.miss(0x4a4010u);w.last_error_pc=0x4a4010u;w.last_error=x.what();}
+        catch(const std::exception& x){OR2_PORT_FAULT();f.miss(0x4a4010u);w.last_error_pc=0x4a4010u;w.last_error=x.what();}
         return;}
     case 0x004a61f0u:driving::make_force_work(e,W,P,f.wheels,m);return;
     case 0x004a0000u:driving::make_force_work_tire_4a0000(e,W,P,f.wheels,m);return;
     case 0x00517410u:driving::action_force2(W.sub(0xf0,0x1f0),e.f32(0xdbc),m);return;
     case 0x004a2fa0u:driving::rear_grip_ctrl(e,W,P,{f.volume(1),f.volume(2),f.old_volume(1),f.old_volume(2)});return;
-    case 0x004a3310u:driving::slip_angle_ctrl(e,W,P,{c.start_mode.manager_state_7f94c0,w.slip_assist_800aac});return;
+    case 0x004a3310u:driving::slip_angle_ctrl(e,W,P,race_player_car_slip_inputs(c));return;
     case 0x004a3950u:driving::cornering_ctrl(e,W,P,m);return;
     case 0x004a7ec0u:{
-        advance.transition_allowed=c.race.area_state_7d2e80>9u;                 // 44BE50(0)
         driving::PcAssCompulsiveMoveContext ass{advance,road,c.race.area_state_7d2e80>9u,c.race.area_state_7d2e88==20u};
         driving::PcDispMatrixContext display{m,1.f,c.race.camera_override.scene_82e7d4};
         driving::PcPlWreckerContext wrecker{advance,road,query,display};
@@ -225,7 +247,7 @@ void common_service(void* user,std::uint32_t pc){
                 w.commrace_7de418[0],w.rotation_5e302c,w.rotation_5e3030},f.stage_cache(),route,
                 driving::PcSoundQueue{Bytes(w.sound_entries_9563e8.data(),128),Bytes(w.sound_state.data(),8),std::uint8_t(c.event_state.slots[0x17fu].flags)}},
             driving::PcCrashEntryContext{x.crash,f.stages,x.view(0x5c2570u,0x5c2f80u-0x5c2570u),
-                driving::PcImpactFeedback{x.view(0x5b3a30u,12u),x.view(0x5b3a3cu,20u*4u),w.gate_80fb14!=0u},&crash_wrecker},
+                driving::PcImpactFeedback{x.view(0x5b3a30u,12u),x.view(0x5b3a3cu,20u*4u),w.gate_80fb14!=0u},&crash_wrecker,DevSwitches&&OR2_ENV_ON("OR2_HOST_NO_CRASHES")},
             driving::PcCrushSelection{-170.0f,-130.0f,216.720001220703125f,-20.0f,-33.0f,0x1.657186p-3f,x.view(0x5e0df0u,16u*4u)},
             driving::PcMaterialSounds{x.view(0x5e0f00u,32u),material_commands(x)},f.ends,std::uint32_t(f.game_mode()),std::uint32_t(f.variant())};
         driving::PcBodyWallContext body{query,bk,wall,P,W.sub(0x258,4*0xf4),wrecker};
@@ -318,7 +340,8 @@ void common_service(void* user,std::uint32_t pc){
         if(in.selector!=-1){
             const std::uint32_t type=e.u32(0x5c);
             if(type>=f.tables.courses.size()){f.miss(0x4a45f0u);return;}
-            const Bytes rates=f.coli_section(type,0x30,4);
+            const auto& world=c.start_mode.scene_owner_course_world;
+            const Bytes rates=world.lane_loaded(type)?course_collision_light_rates(world.lane(type)):Bytes(nullptr,0);
             in.rates=driving::pc_lane_rates_43d130(in.selector,rates.size()?&rates:nullptr);
             const auto& poly=f.tables.courses[type].polygons;
             const Bytes transform=f.tables.transforms[type?1u:0u];
@@ -341,7 +364,7 @@ void common_service(void* user,std::uint32_t pc){
         return;
     default:f.fail(pc,"unknown CommonPlCar child");return;
     }
-    }catch(const std::exception& ex){f.fail(pc,ex.what());}
+    }catch(const std::exception& ex){OR2_PORT_FAULT();f.fail(pc,ex.what());}
 }
 // ---- GamePlCar_Ctrl 0x4A8330 children ----------------------------------
 void game_service(void* user,std::uint32_t pc){
@@ -408,6 +431,8 @@ void game_service(void* user,std::uint32_t pc){
         in.analog_channel_1=f.volume(1);in.input_inhibited=c.event_function36.title_game_state_780270!=0u;
         in.shift_up=f.pressed(0x80u)!=0u;in.shift_down=f.pressed(0x40u)!=0u;
         in.road_mu.service_available=c.start_mode.manager_state_7f94c0!=0u;      // offline: constants 1.0 / 0.7
+        in.road_mu.context=&c;   // variant 5: 46C450 -> the C2C request manager's 4FC390
+        in.road_mu.lookup=[](void* u,std::uint32_t,std::uint32_t surface){return native_race_requests_road_mu_4fc390(*static_cast<NativeRuntimeContext*>(u),surface);};
         in.running_resistance=RaceRunningResistance;in.reaction_blend_parameter=P.f32(0x20a8);
         driving::driving_control(e,W,P,t,in);return;}
     case 0x004a8100u:{
@@ -419,8 +444,8 @@ void game_service(void* user,std::uint32_t pc){
     case 0x004a2130u:driving::car_calc_current_stage_progress_4a2130(e,{f.course_end(0),f.course_end(1),w.gate_80fb14!=0u,
         c.start_mode.selection_active_836374},w.progress_680bd0);return;
     case 0x0043d470u:f.parent.course_end=f.course_end(0);return;
-    case 0x0045a2b0u:                                                           // CommRace rank (protected VM: mode 16 -> AL 0 / network)
-        if(c.mode_state.current==16u&&(f.variant()==3u||f.variant()==4u)){      // LAN: 456870 / 459D10 / 459E10 (translated)
+    case 0x0045a2b0u:                                                           // CommRace rank (mode 16 -> AL 0 / network)
+        if(c.mode_state.current==16u&&(f.variant()==3u||f.variant()==4u)){      // LAN: 456870 / 459D10 / 459E10 (the network module)
             std::uint32_t eax{};
             if(!native_race_network_call(c,m,0x45a2b0u,{e.u8(0x10)},eax)){f.fail(pc,"45A2B0 LAN rank (race traffic latched)");return;}
             f.parent.rank=std::uint8_t(eax);return;}
@@ -429,7 +454,9 @@ void game_service(void* user,std::uint32_t pc){
     case 0x0045c440u:f.parent.heart_mode=w.heart_mode_7f2428;return;
     case 0x004a5650u:driving::ham_nos_set_speed_4a5650(e,W,P,w.nos_speed_7f8abc);return;
     case 0x0055a930u:f.parent.network_tail_active=c.start_mode.manager_state_7f94c0!=0u;return;
-    case 0x0046c390u:f.miss(0x4fb870u);return;
+    case 0x0046c390u:{   // 46C390(e, w) -> 4FB870 (ECX = 7F9460): the C2C request manager's forced cruise
+        auto& b=native_race_traffic(c).requests_7f9460;
+        driving::pc_manager_forced_cruise_4fb870(Bytes(b.data(),b.size()),e,W,P);return;}
     case 0x004a2ee0u:driving::set_old_param_buffer_4a2ee0(e);return;
     case 0x00457770u:{                                                          // LAN: (float)457480() to 7DE480 + slot * 0x6C
         std::uint32_t eax{};
@@ -437,7 +464,7 @@ void game_service(void* user,std::uint32_t pc){
         return;}
     default:f.fail(pc,"unknown GamePlCar child");return;
     }
-    }catch(const std::exception& ex){f.fail(pc,ex.what());}
+    }catch(const std::exception& ex){OR2_PORT_FAULT();f.fail(pc,ex.what());}
 }
 }
 const driving::PcCrashTables& race_crash_tables(){return exe_tables().crash;}
@@ -456,15 +483,15 @@ bool race_car_crash_entry(NativeRuntimeContext& c,driving::PcMatrixStack& m,Byte
         driving::CourseWorldQuery query{f.tables,m,c.event_function36.car_select.race_prediction};
         driving::PcRoadInfoContext road{f.tables,m,f.area_yaw()};
         auto route=f.route();
-        driving::PcCourseAdvanceContext advance{f.ends,f.stages,f.stage_cache(),route,0u,0u,false};
+        driving::PcCourseAdvanceContext advance=f.advance(route);
         driving::PcDispMatrixContext display{m,1.f,c.race.camera_override.scene_82e7d4};
         driving::PcPlWreckerContext wrecker{advance,road,query,display};
         driving::PcCrashWreckerContext crash_wrecker{W,P,W.sub(0x258,4*0xf4),&wrecker};
-        const driving::PcCrashEntryContext entry{x.crash,f.stages,x.view(0x5c2570u,0x5c2f80u-0x5c2570u),feedback,&crash_wrecker};
+        const driving::PcCrashEntryContext entry{x.crash,f.stages,x.view(0x5c2570u,0x5c2f80u-0x5c2570u),feedback,&crash_wrecker,DevSwitches&&OR2_ENV_ON("OR2_HOST_NO_CRASHES")};
         if(pc==0x4a6ea0u)driving::pc_start_crash(e,state,reverse,tow,entry);
         else driving::pc_enter_crash(e,state,reverse,tow,rate,entry);
         return true;
-    }catch(const std::exception& ex){error=ex.what();return false;}
+    }catch(const std::exception& ex){OR2_PORT_FAULT();error=ex.what();return false;}
 }
 // 5041B0 CbwColiWall for another car's event (the traffic cars' 504E70): the
 // wall controller context ColiCar (519830) builds for the player car, over the
@@ -478,7 +505,7 @@ bool race_car_cbw_coli_wall_5041b0(NativeRuntimeContext& c,driving::PcMatrixStac
         driving::CourseWorldQuery query{f.tables,m,c.event_function36.car_select.race_prediction};
         driving::PcRoadInfoContext road{f.tables,m,f.area_yaw()};
         auto route=f.route();
-        driving::PcCourseAdvanceContext advance{f.ends,f.stages,f.stage_cache(),route,0u,0u,false};
+        driving::PcCourseAdvanceContext advance=f.advance(route);
         driving::PcDispMatrixContext display{m,1.f,c.race.camera_override.scene_82e7d4};
         driving::PcPlWreckerContext wrecker{advance,road,query,display};
         driving::PcCrashWreckerContext crash_wrecker{W,P,W.sub(0x258,4*0xf4),&wrecker};
@@ -487,13 +514,13 @@ bool race_car_cbw_coli_wall_5041b0(NativeRuntimeContext& c,driving::PcMatrixStac
                 w.commrace_7de418[0],w.rotation_5e302c,w.rotation_5e3030},f.stage_cache(),route,
                 driving::PcSoundQueue{Bytes(w.sound_entries_9563e8.data(),128),Bytes(w.sound_state.data(),8),std::uint8_t(c.event_state.slots[0x17fu].flags)}},
             driving::PcCrashEntryContext{x.crash,f.stages,x.view(0x5c2570u,0x5c2f80u-0x5c2570u),
-                driving::PcImpactFeedback{x.view(0x5b3a30u,12u),x.view(0x5b3a3cu,20u*4u),w.gate_80fb14!=0u},&crash_wrecker},
+                driving::PcImpactFeedback{x.view(0x5b3a30u,12u),x.view(0x5b3a3cu,20u*4u),w.gate_80fb14!=0u},&crash_wrecker,DevSwitches&&OR2_ENV_ON("OR2_HOST_NO_CRASHES")},
             driving::PcCrushSelection{-170.0f,-130.0f,216.720001220703125f,-20.0f,-33.0f,0x1.657186p-3f,x.view(0x5e0df0u,16u*4u)},
             driving::PcMaterialSounds{x.view(0x5e0f00u,32u),material_commands(x)},f.ends,std::uint32_t(f.game_mode()),std::uint32_t(f.variant())};
         driving::cbw_coli_wall(e,W,contacts,m,wall);
         w.rotation_5e302c=wall.rebound.response.rotation_odd;w.rotation_5e3030=wall.rebound.response.rotation_even;
         return true;
-    }catch(const std::exception& ex){error=ex.what();return false;}
+    }catch(const std::exception& ex){OR2_PORT_FAULT();error=ex.what();return false;}
 }
 bool race_player_car_control_4a8330(NativeRuntimeContext& c,driving::PcMatrixStack& matrices){
     auto& s=c.event_function36.car_select;auto& w=c.race.car_world;
@@ -503,8 +530,24 @@ bool race_player_car_control_4a8330(NativeRuntimeContext& c,driving::PcMatrixSta
     bind_ends(f);bind_stages(f);
     f.parent.route_state=f.variant();f.parent.stage_denominator_base=w.stage_base_841fa4;
     f.parent.world_scale_divisor=0.0166112948f;                                  // 7162C4 = 1/60.2
+    if(enhancements::tweak_on(enhancements::Tweak::Vibration)){
+        // Port: vibration (enhancements/vibration_calc.hpp), the Xbox build's motors before 4A8330.
+        enhancements::VibrationGame g{s.car_799d18.data(),s.car_799d18.size(),
+            [&c]{std::uint32_t a=8u,v=0u;                                        // 44DC50(450380(8))
+                try{if(!native_race_manager_call(c,0x450380u,&a,1,v,false))return 0u;a=v;
+                    return native_race_manager_call(c,0x44dc50u,&a,1,v,false)?v:0u;}
+                catch(const std::exception&){OR2_PORT_FAULT();return 0u;}},
+            [&c,&s](std::uint32_t id,float& speed){                              // [799B38 + id*3C] +1C4
+                if(id>=c.event_state.slots.size()||(c.event_state.slots[id].flags&3u)!=2u)return false;
+                if(id==8u){speed=Bytes(s.car_799d18.data(),s.car_799d18.size()).f32(0x1c4);return true;}
+                auto& works=c.race.manager.car_works_7815a0;
+                if(id<NativeRaceManager::CarWorkFirst||std::size_t(id-NativeRaceManager::CarWorkFirst+1u)*NativeRaceManager::CarWorkStride>works.size())return false;
+                speed=Bytes(works.data()+std::size_t(id-NativeRaceManager::CarWorkFirst)*NativeRaceManager::CarWorkStride,NativeRaceManager::CarWorkStride).f32(0x1c4);
+                return true;}};
+        enhancements::vibration_game_frame(g);
+    }
     try{driving::game_pl_car_ctrl_4a8330(f.e,f.parent,f.parent_state,{&f,game_service});}
-    catch(const std::exception& ex){f.fail(0x4a8330u,ex.what());}
+    catch(const std::exception& ex){OR2_PORT_FAULT();f.fail(0x4a8330u,ex.what());}
     w.stage_base_841fa4=f.parent_state.stage_denominator_base;
     if(!f.failed&&(f.e.u32(4)&0x800000u)){
         // 4A86B2..4A8703: six wheel words from the snapshot taken after 43CC20.
@@ -553,7 +596,7 @@ bool race_player_car_pas_475720(NativeRuntimeContext& c,driving::PcMatrixStack& 
         default:throw std::logic_error("unknown PasPlCar child");
         }
     },nullptr};
-    try{pas_pl_car_475720(ctx,Car);}catch(const std::exception& ex){f.fail(0x475720u,ex.what());}
+    try{pas_pl_car_475720(ctx,Car);}catch(const std::exception& ex){OR2_PORT_FAULT();f.fail(0x475720u,ex.what());}
     ++w.frames;
     return !f.failed;
 }
@@ -565,7 +608,7 @@ bool arcade_475670_body(NativeRuntimeContext&,driving::PcMatrixStack&);
 bool race_player_car_arcade_475670(NativeRuntimeContext& c,driving::PcMatrixStack& matrices){
     auto& w=c.race.car_world;
     try{return arcade_475670_body(c,matrices);}
-    catch(const std::exception& x){w.last_error_pc=0x475670u;w.last_error=x.what();
+    catch(const std::exception& x){OR2_PORT_FAULT();w.last_error_pc=0x475670u;w.last_error=x.what();
         dev_log("475670: %s",x.what());
         return false;}
 }
@@ -585,7 +628,7 @@ bool arcade_475670_body(NativeRuntimeContext& c,driving::PcMatrixStack& matrices
     bool tilt=true;
     if(e.u32(0x5c)==0u){
         const auto k=e.u32(0x320);
-        if(!(e.f32(0x300)<-100.f)||k==0u||k==1u){                                  // comiss 628324: jae (NaN falls through)
+        if(e.f32(0x300)>=-100.f||k==0u||k==1u){                                    // comiss 628324: jae (NaN falls through to the +320 test)
             if(!native_race_traffic_car_call(c,0x46e4b0u,Car,matrices,r,error)){f.fail(0x46e4b0u,error.c_str());return false;}
             tilt=r==0u;
         }

@@ -11,7 +11,6 @@ if(only=="scene_display_probe"){
     constexpr unsigned base=0x3a800000,works=0x3a900000,LogCount=base+0x10,ShadowByte=base+0x20,
         Stubs=base+0x100,Log=base+0x10000,LogCap=0x1000;
     map_at(base,0x60000,PROT_READ|PROT_WRITE|PROT_EXEC);map_at(works,0x20000,PROT_READ|PROT_WRITE);
-    map_original_arithmetic_bridge(file);
     for(std::uint32_t page=0x62f000u;page<0x98d000u;page+=0x1000u)mprotect(reinterpret_cast<void*>(page),4096,PROT_READ|PROT_WRITE);
     auto g32=[](std::uint32_t a){return *reinterpret_cast<const std::uint32_t*>(a);};
     auto p32=[](std::uint32_t a,std::uint32_t v){*reinterpret_cast<std::uint32_t*>(a)=v;};

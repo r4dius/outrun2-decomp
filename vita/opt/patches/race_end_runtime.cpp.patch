@@ -1,0 +1,11 @@
+--- a/src/platform/race_end_runtime.cpp
++++ b/src/platform/race_end_runtime.cpp
+@@ -324,7 +324,7 @@
+     static const std::uint32_t owner_7b17e8=Event36;   // [7B17E8] = the input owner singleton (4035F0)
+     if(!m.mapped(0x7b17e8u,4))m.map_const(0x7b17e8u,reinterpret_cast<const std::uint8_t*>(&owner_7b17e8),4);
+     auto& pool=c.event_function36.frontend_sprites;
+-    auto routed=[&](std::uint32_t pc){++e.routed[pc];};
++    auto routed=[&](std::uint32_t){};   // Vita R18m: no per-call map count
+     // CommRace block 7DE418.. bytes (offline network session words).
+     auto& commrace_block=c.race.car_world.commrace_7de418;
+     auto commrace=[&](std::uint32_t a)->std::uint32_t{

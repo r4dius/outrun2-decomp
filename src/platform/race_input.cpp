@@ -1,4 +1,5 @@
 #include "platform/race_input.hpp"
+#include "enhancements/tweaks.hpp"
 #include <cmath>
 #include <cstring>
 #include <stdexcept>
@@ -16,9 +17,16 @@ constexpr SteerRow SteerRows[9]{
 constexpr std::uint32_t FeatureMap[7][4]{
     {0x1,0x1,0x200,0x2},{0x2,0x4,0x4,0x8},{0x8,0x10,0x10,0x20},{0x8000000,0x200,0x100000,0x100},
     {0x40,0x400,0x20,0x800},{0x100,0x1000,0x80,0x2000},{0x800,0x4000,0x400,0x8000}};
-const SteerRow& row(std::int8_t option){
+SteerRow row(std::int8_t option){
     if(option<0||option>=9)throw std::out_of_range("7C24CB steering option outside 5A7C30");
-    return SteerRows[option];
+    const int level=enhancements::tweak_steering_sensitivity();
+    if(level<0)return SteerRows[option];
+    const int position=level*4,first=position/5,remainder=position%5;
+    if(!remainder)return SteerRows[first];
+    const auto& a=SteerRows[first];const auto& b=SteerRows[first+1];const float weight=float(remainder)/5.f;
+    const auto integer=[&](int x,int y){return (x*(5-remainder)+y*remainder+2)/5;};
+    return {integer(a.step,b.step),integer(a.div,b.div),integer(a.step2,b.step2),integer(a.div2,b.div2),
+            a.in+(b.in-a.in)*weight,a.out+(b.out-a.out)*weight};
 }
 std::int32_t cvttss2si(float v){
     if(!(v>-2147483904.f&&v<2147483648.f))return std::int32_t(0x80000000u);
@@ -77,7 +85,8 @@ void pc_input_analog_453860(PcInputAnalog& a,float& filter,const PcInputDevice& 
     a.current[2]=std::int32_t(std::uint16_t(word_at(d,cfg.brake_axis)));
     a.accel_edge_1c=((a.previous[1]^a.current[1])&a.current[1]&0xffffff80)!=0?1:0;
     a.brake_edge_2c=((a.previous[2]^a.current[2])&a.current[2]&0xffffff80)!=0?1:0;
-    const float dz=(cfg.flags&1u)?0.0078125f:0.200000003f;                       // 62817C / 5B0068
+    // Port: steering_dead_zone (enhancements/tweaks.hpp) replaces both.
+    const float dz=enhancements::tweak_steering_dead_zone((cfg.flags&1u)?0.0078125f:0.200000003f);   // 62817C / 5B0068
     const float analog=axis(word_at(d,cfg.steer_axis),dz);
     const auto& t=game_mode==16?row(option):SteerRows[8];
     float x=filter;
@@ -93,6 +102,7 @@ void pc_input_analog_453860(PcInputAnalog& a,float& filter,const PcInputDevice& 
     a.current[4]=cvttss2si(axis(d.axes_94[(0xb2 - 0x94)/2],dz)*127.f);
     a.current[5]=cvttss2si(axis(d.axes_94[(0xbe - 0x94)/2],dz)*127.f);
     a.current[6]=cvttss2si(axis(d.axes_94[(0xc0 - 0x94)/2],dz)*127.f);
-    if(!(cfg.flags&1u))a.current[0]=pc_input_digital_steer_4537c0(a.current[0],a.previous[0],option);
+    if(!(cfg.flags&1u)&&!enhancements::tweak_on(enhancements::Tweak::SteeringCurveBypass))   // Port: steering_curve_bypass
+        a.current[0]=pc_input_digital_steer_4537c0(a.current[0],a.previous[0],option);
 }
 }

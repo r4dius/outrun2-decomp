@@ -1,0 +1,51 @@
+--- a/src/platform/pc_glare.cpp
++++ b/src/platform/pc_glare.cpp
+@@ -27,7 +27,7 @@
+ }
+ void rs_restore_406870(PcFlushContext& c,std::uint32_t state){
+     const std::uint32_t v=c.g.w(Shadow+state*4u);
+-    if(c.device.get_render_state(state)!=v)c.device.set_render_state(state,v);
++    c.device.set_render_state(state,v);
+     c.g.put_byte(Shadow+0x638u+state,0);
+ }
+ // 4068D0 / 406990: texture stage states (words 348 + (stage * 21 + type) * 4, dirty 70A + ...).
+@@ -39,7 +39,7 @@
+ }
+ void tss_restore_406990(PcFlushContext& c,std::uint32_t stage,std::uint32_t type){
+     const std::uint32_t k=stage*0x21u+type,v=c.g.w(Shadow+0x348u+k*4u);
+-    if(c.device.get_texture_stage_state(stage,type)!=v)c.device.set_texture_stage_state(stage,type,v);
++    c.device.set_texture_stage_state(stage,type,v);
+     c.g.put_byte(Shadow+0x70au+k,0);
+ }
+ // 406930 / 406A00: sampler states (words 558 + (stage * E + type) * 4, dirty 78E + ...).
+@@ -51,10 +51,10 @@
+ }
+ void ss_restore_406a00(PcFlushContext& c,std::uint32_t stage,std::uint32_t type){
+     const std::uint32_t k=stage*0xeu+type,v=c.g.w(Shadow+0x558u+k*4u);
+-    if(c.device.get_sampler_state(stage,type)!=v)c.device.set_sampler_state(stage,type,v);
++    c.device.set_sampler_state(stage,type,v);
+     c.g.put_byte(Shadow+0x78eu+k,0);
+ }
+-void rs_set(PcFlushContext& c,std::uint32_t state,std::uint32_t want){if(c.device.get_render_state(state)!=want)c.device.set_render_state(state,want);}
++void rs_set(PcFlushContext& c,std::uint32_t state,std::uint32_t want){c.device.set_render_state(state,want);}
+ // 406A70(surface, depth): with no target pushed (8999AC / 8999A8 = 0), the current
+ // target, depth and viewport (860EBC) saved, then depth and target set.
+ std::int32_t target_push_406a70(PcFlushContext& c,std::uint32_t surface,std::uint32_t depth){
+@@ -153,7 +153,7 @@
+     for(std::uint32_t s=0;s<4;++s){
+         if(d.get_sampler_state(s,1)!=3u)d.set_sampler_state(s,1,3);
+         if(d.get_sampler_state(s,2)!=3u)d.set_sampler_state(s,2,3);
+-        if(d.get_texture_stage_state(s,0xb)!=s)d.set_texture_stage_state(s,0xb,s);
++        d.set_texture_stage_state(s,0xb,s);
+         if(d.get_texture_stage_state(s,0x18))d.set_texture_stage_state(s,0x18,0);
+     }
+     d.set_fvf(0x444);
+@@ -194,7 +194,7 @@
+             d.set_pixel_shader_constant_f(7,c7,1);
+             if(!cached)advance(verts.data(),delta);
+             d.draw_primitive_up(5,2,cached?geometry.quads[unsigned(i-1)].data():verts.data(),0x34);
+-            if(d.get_render_state(0xc1)!=grey)d.set_render_state(0xc1,grey);
++            d.set_render_state(0xc1,grey);
+         }
+     }
+     d.set_pixel_shader(0);

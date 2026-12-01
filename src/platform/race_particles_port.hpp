@@ -7,7 +7,22 @@
 #include <cstring>
 #include <stdexcept>
 #include <string>
+#include <vector>
+#include <array>
+#include <utility>
 namespace outrun::platform::particles_detail {
+// Port (enhancements/frame_rate.hpp): the tire-mark quads (0x90-byte ring slots) the last
+// 41FB50 added; above 60 frames per second their new edge is drawn at the blended car.
+struct P;
+std::vector<std::uint32_t>& tire_mark_latest();
+std::uint64_t& tire_mark_serial_41fb50();   // display_tick_serial of the 41FB50 that filled it
+// Port (enhancements/frame_rate.hpp): every live particle's position before the last control
+// (41BC60) and, above 60 frames per second, the particles drawn at the blend between that and
+// their position after it, as the cars are. A particle born by that control keeps its own.
+void particles_history_take_41bc60(P&);
+struct ParticleBlend { std::vector<std::pair<std::uint32_t,std::array<float,3>>> moved; };
+void particles_history_blend_41bd10(P&,float blend,ParticleBlend&);
+void particles_history_restore_41bd10(P&,const ParticleBlend&);
 using X=driving::X87;
 inline float st(X v){return driving::x87_float(v);}
 inline float fb(std::uint32_t u){float f;std::memcpy(&f,&u,4);return f;}
@@ -69,7 +84,11 @@ struct P {
         return count?reinterpret_cast<T*>(m.at(a,std::size_t(count)*sizeof(T),true)):nullptr;}
 };
 // ---- nlParticle layouts (PC byte images kept in PcParticleState) ----
+#if defined(__GNUC__)||defined(__clang__)
 #define OR2_PC_RECORD struct __attribute__((may_alias))
+#else
+#define OR2_PC_RECORD struct   // MSVC: no type-based alias optimisation
+#endif
 // Source record (0x84): eleven at 8A8D18, their template at 74E8E0.
 OR2_PC_RECORD ParticleSource {
     std::int32_t state;          // +00 bit 31: active, low bits: draw kind

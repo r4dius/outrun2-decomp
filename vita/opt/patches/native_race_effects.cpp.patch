@@ -1,0 +1,15 @@
+--- a/src/platform/native_race_effects.cpp
++++ b/src/platform/native_race_effects.cpp
+@@ -1,3 +1,4 @@
++#include "platform/vita_particle_scope.hpp"
+ #include "platform/render_worker.hpp"
+ #include <cstring>
+ #include "runtime/frame_profile.hpp"
+@@ -311,6 +312,7 @@
+         };
+         PcRaceContext ctx{m,r.matrices(),service,nullptr};
+         DeviceAdapter device(r.device(),s.display_dropped);
++        VitaParticleScope saved_states(device,r.device());
+         PcParticleContext p{ctx,c.event_function36.pc_crt_random_state,&device,&r.device()};
+         particles_display_41bd10(p);++s.particle_displays;
+     }catch(const std::exception& e){OR2_PORT_FAULT();

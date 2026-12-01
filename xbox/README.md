@@ -41,17 +41,17 @@ a minimal LGPL FFmpeg for the title movie) are built at pinned versions by:
 The PC configuration (clang-cl) builds the engine, the Xbox platform code
 and the PC test program:
 
-    cmake -S . -B build-xbox-pc -G "Visual Studio 18 2026" -A x64 -T ClangCL -DOR2_XBOX=ON <deps-options>
-    cmake --build build-xbox-pc --config Release --target OutRunXboxPC
+    cmake -S . -B work/build-xbox-pc -G "Visual Studio 18 2026" -A x64 -T ClangCL -DOR2_XBOX=ON <deps-options>
+    cmake --build work/build-xbox-pc --config Release --target OutRunXboxPC
 
 The UWP configuration uses MSVC (Visual Studio has no clang-cl toolset for
 UWP projects): it compiles only `source/window_uwp.cpp` and links the PC
 configuration's libraries into the package:
 
-    cmake -S . -B build-xbox -G "Visual Studio 18 2026" -A x64 -DOR2_XBOX=ON         -DCMAKE_SYSTEM_NAME=WindowsStore -DCMAKE_SYSTEM_VERSION=10.0         -DOR2_XBOX_ENGINE_DIR=<path to build-xbox-pc> <deps-options>
-    cmake --build build-xbox --config Release --target OutRunXbox
+    cmake -S . -B work/build-xbox -G "Visual Studio 18 2026" -A x64 -DOR2_XBOX=ON         -DCMAKE_SYSTEM_NAME=WindowsStore -DCMAKE_SYSTEM_VERSION=10.0         -DOR2_XBOX_ENGINE_DIR=<path to work/build-xbox-pc> <deps-options>
+    cmake --build work/build-xbox --config Release --target OutRunXbox
 
-The package is written to `build-xbox/xbox/AppPackages/OutRunXbox/` (`.msix`,
+The package is written to `work/build-xbox/xbox/AppPackages/OutRunXbox/` (`.msix`,
 unsigned, with `Dependencies/x64/Microsoft.VCLibs.x64.14.00.appx`).
 
 ## Game folder
@@ -73,9 +73,10 @@ The game folder is also where the prepared EXE image (`OR2006C2C.cache`, as
 on the other platforms), saves, options and logs go.
 
 - PC test build: put `OutRunXboxPC.exe` in your Steam game folder.
-- Xbox: copy your Steam game folder to the root of a USB drive as
-  `OutRun2006`. The application's `LocalState\OutRun2006` folder (filled
-  through the Device Portal) is searched next.
+- Xbox: the package folder is read-only, so the game folder is the
+  application's own writable folder, `LocalState\OutRun2006` (filled
+  through the Device Portal). The game never reads or writes outside it
+  (logs, saves, options and caches included).
 
 ## Install on the console
 
@@ -85,7 +86,8 @@ on the other platforms), saves, options and logs go.
    add the `.msix` with its `Microsoft.VCLibs` dependency.
 4. In Dev Home, select the game, *View details*, and set its type to **Game**
    (a UWP *App* only gets part of the GPU and 1 GB of memory).
-5. Plug in the USB drive with `OutRun2006` and start the game.
+5. Copy your Steam game folder into the application's `LocalState\OutRun2006`
+   (Device Portal, File explorer, LocalAppData) and start the game.
 
 ## Credits
 
@@ -95,7 +97,9 @@ by emoose. See `THIRD_PARTY_NOTICES.md` at the repository root.
 OutRun is a trademark of Sega. This project is not affiliated with or
 endorsed by Sega or Sumo Digital.
 
-This source code is be freely available for use, modification, and redistribution, subject to the licenses of the original projects it is based on.
+This project is released under the MIT License (see `LICENSE`).
+
+It includes code adapted from [OutRun2006Tweaks](https://github.com/emoose/OutRun2006Tweaks) v0.6.1 (commit 08e5efb) by emoose, under the MIT License; other third-party components keep their own licenses (see `THIRD_PARTY_NOTICES.md`).
 
 Feel free to reuse any part of this project in your own work. Please give proper credit where due.
 

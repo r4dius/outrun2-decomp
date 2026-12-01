@@ -6,7 +6,7 @@ if(only=="car_services_measure"){
     // (other harness setup code patches some of these sites at startup).
     const char* which_env=std::getenv("OR2_MEASURE");const std::string which=which_env?which_env:"all";
     constexpr unsigned base=0x3ac00000,buf=base+0x100,stub=base+0x200,obj=base+0x4000;
-    map_at(base,0x20000,PROT_READ|PROT_WRITE|PROT_EXEC);map_original_arithmetic_bridge(file);
+    map_at(base,0x20000,PROT_READ|PROT_WRITE|PROT_EXEC);
     for(std::uint32_t page=0x62f000u;page<0x98d000u;page+=0x1000u)mprotect(reinterpret_cast<void*>(page),4096,PROT_READ|PROT_WRITE);
     auto restore=[&](std::uint32_t va,std::size_t n){std::vector<std::uint8_t> b(n);for(std::size_t i=0;i<n;++i)b[i]=file[pe_file_offset(file,va+std::uint32_t(i))];r060_raw_write(va,b.data(),n);};
     {   std::vector<std::uint8_t> c;auto imm=[&](std::uint32_t v){for(unsigned i=0;i<4;++i)c.push_back(std::uint8_t(v>>(i*8)));};

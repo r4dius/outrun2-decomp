@@ -38,6 +38,7 @@
 #include "platform/race_sound_runtime.hpp"      // events 383 SOUND / 360 COMM_TRANS
 #include "platform/pc_sound.hpp"               // PC sound driver (banks, 42F0D0, ICS)
 #include "platform/race_traffic_runtime.hpp"   // rival racers / traffic
+#include "platform/race_diagnostics.hpp"
 #include "platform/race_manager_runtime.hpp"   // race manager (event 359) owner
 #include "platform/racer_setup.hpp"
 #include "driving/pc_environment_blend.hpp"
@@ -211,12 +212,12 @@ struct NativeStartModeState {
     std::uint32_t last_missing_service{};
 
     std::uint32_t manager_state_7f94c0{};
-    std::uint32_t render_mode_754b0c{};
-    std::uint32_t course_choice_655b59{};
-    std::uint8_t vehicle_colour_655b5a{};
+    std::uint32_t course_choice_655b59{1u};     // .data boot byte 1 (48B140 before any 48B130)
+    std::uint8_t vehicle_colour_655b5a{3u};      // .data boot 3
     std::uint8_t vehicle_variant_83036d{};
     std::int32_t mode_countdown_780250{};
-    std::uint32_t first_race_flags_7d3a10{};
+    // Shared enables at the headers of the three 0x1C-byte fog records.
+    std::array<std::uint32_t,3> fog_enabled_7d3a10{};
     std::uint32_t original_route_requests{};
     std::uint32_t scene_owner_calls{};       // PC 0x49BA80
     std::uint32_t scene_owner_fault{};          // first callee without a native equivalent
@@ -227,11 +228,12 @@ struct NativeStartModeState {
     // course loader 830384 {+0, +4, +8 phase 83038C} of 48B550 and the stage result 830398.
     std::uint32_t ta_loader_830384{},ta_loader_830388{},ta_phase_83038c{},ta_result_830398{};
     std::vector<std::uint32_t> scene_owner_list_836958,scene_owner_list_8367f8,scene_owner_list_836850,scene_owner_list_836720;
+    std::vector<std::uint32_t> scene_owner_requests_448ad0;   // ids the owner arms itself (448AD0 at stage 48)
     std::uint32_t scene_owner_rearm_448ad0{},scene_owner_collision_releases{},scene_owner_target_reset_46fc30{};
     std::array<std::uint8_t,44> scene_owner_models_8367c0{};
     std::array<std::uint32_t,4> scene_owner_collision_lane_state{};
     std::vector<std::string> scene_owner_model_paths;   // 448AD0 requests resolved through 633558
-    std::uint32_t scene_owner_stage{5u};     // PC 0x836718
+    std::uint32_t scene_owner_stage{};       // PC 0x836718: BSS; 49BA50 starts stage 5
     std::uint32_t scene_owner_missing_service{};
     std::uint32_t scene_owner_sprite_requests{};
     std::uint32_t scene_owner_sprite_bytes{};
@@ -239,6 +241,7 @@ struct NativeStartModeState {
     // predicates are -1 and must not silently select a branch.
     std::array<std::uint32_t,64> scene_owner_resource_ids{};
     std::array<std::uint32_t,64> scene_owner_resource_modes{};
+    std::array<std::shared_ptr<RetailBackgroundRead>,64> scene_owner_resource_reads{};
     std::uint32_t scene_owner_resource_count{};
     std::uint32_t scene_owner_resource_bytes{};
     std::uint32_t scene_owner_release_count{};
@@ -257,6 +260,11 @@ struct NativeStartModeState {
     std::uint32_t scene_owner_stage23_dynamic_id{};
     std::uint32_t scene_owner_motion_requests{}; // 0x49B420 -> 0x4F2020 groups 6,32,35-39,34
     std::uint32_t scene_owner_motion_bytes{};
+    struct SceneMotionRead {
+        std::uint32_t group{},mode{};
+        std::shared_ptr<RetailBackgroundRead> read;
+    };
+    std::vector<SceneMotionRead> scene_owner_motion_reads;
     std::uint32_t scene_owner_stage48_reset_driver{}; // 0x488090(1) -> BF/0
     std::uint32_t scene_owner_stage48_character_id{}; // C3/9, CHR_AUT04_CVT
     std::uint32_t scene_owner_stage48_motion_group{}; // 0x17 / mot_ETC
@@ -373,7 +381,6 @@ struct NativeStartModeState {
     std::uint8_t network_player_count_7df10f{};
     bool network_manager_7df34c_present{};
     std::array<bool,2> route_aux_roots_84d6cc{};
-    std::uint8_t route_suppress_830394{};
     std::uint8_t route_gate_8361b4{};
     std::uint32_t start_ready_4557f0_checks{};
     std::uint32_t start_bootstrap_440380_calls{};
@@ -405,8 +412,7 @@ struct NativeStartModeState {
     // mission special driver, 47D970 (HUD destroy 47DC00) clears it. START
     // does not touch it.
     std::int32_t scene_owner_special_driver_80fb28{0};
-    // 0x4B00D0 is the original VM-backed test of global 0x8421C0 != 0
-    // (bridge_4b00d0_probe: 0 -> 0, any other value -> 1). 0x8421C0 is BSS
+    // 0x4B00D0 tests global 0x8421C0 != 0 (setne). 0x8421C0 is BSS
     // (zero at process start) and every write is inside the event-function
     // 0x21 owner (init 4B0400 -> 4B0040 sets 1, controls 4B0410..4B075C),
     // which START opens (event 0x192) only for variant 9. That owner is not
@@ -415,7 +421,6 @@ struct NativeStartModeState {
     bool scene_state_8421c0_known{true};
     std::int32_t scene_owner_course_marker{-1};   // PC 0x44C2D0
     std::uint32_t scene_owner_resolve_fail{};      // diagnostic: failing check in scene_owner_resolve_world_ids
-    bool session_manager_active_836374{};
     bool selection_active_836374{};
     std::uint8_t game_flag_780248{};
     bool use_versus_resource{};         // PC 0x43F860 / 0x8369C0 decision
@@ -426,11 +431,14 @@ struct NativeStartModeState {
 // singleton pointer is replaced by bounded storage; callback tokens remain
 // semantic dispatch identifiers and are never treated as host pointers.
 struct NativeEventFunction36State {
+    NativeEventFunction36State();
     std::uint32_t pause_resumes{};                                    // 445160 state-3 branch (pause menu closed)
     std::uint32_t owner_teardowns{};                                  // 443C30 at the SUMO_FE exit (49E433)
     std::map<std::uint32_t,std::uint32_t> teardown_globals_skipped;   // its 428600 / 4299C0 / 42DFB0 calls (pc | arg<<24)
     std::array<std::uint8_t,NativeEventFunction36ObjectSize> object{};
     std::array<std::uint8_t,driving::PcRuntimeLoaderState48bf20Size> loader_83039c{};
+    std::array<std::uint8_t,0x10> scene_blocks_8303d0{};   // 48C370: flags 8303D0..8303D2, block words 8303D4..8303DC
+    std::uint32_t scene_block_allocations{};               // its 411940 calls (opaque block tokens)
     std::array<driving::PcObjectEventCallbackEntry,driving::PcObjectEventCallbackCount> callback_table{};
     driving::PcObjectRuntimeSnapshot444350 snapshot{};
     driving::PcObjectSelectorGlobals selector_globals{};
@@ -439,7 +447,7 @@ struct NativeEventFunction36State {
     std::uint32_t display_calls{};
     std::uint32_t destroy_calls{};
     std::uint32_t control_true_returns{};
-    std::uint8_t global_mode_6319a1{};
+    std::uint8_t global_mode_6319a1{1};   // .data 1: the SPLASH of the first frontend entry (445555)
     std::uint8_t last_control_result{};
     std::uint32_t loader_begin_calls{};
     std::uint32_t loader_request_calls{};
@@ -473,6 +481,14 @@ struct NativeEventFunction36State {
     std::uint32_t select_table_read_calls{};
     std::uint32_t select_table_close_calls{};
     std::uint32_t select_table_bytes{};
+    // The shared loader's 4239C0/423CB0/423BD0 boundary owns each open
+    // independently of later asset-provider changes, as the PC file cache does.
+    struct SelectTableFile { std::vector<std::uint8_t> bytes;std::size_t position{}; };
+    std::map<std::uint32_t,SelectTableFile> select_table_files;
+    std::uint32_t select_table_next_handle{0x71000001u};
+    std::uint32_t open_select_table_4239c0(const std::vector<std::uint8_t>&);
+    std::uint32_t read_select_table_423cb0(std::uint32_t,std::vector<std::uint8_t>&);
+    std::uint32_t close_select_table_423bd0(std::uint32_t);
     std::uint32_t frontend_init_calls{};
     std::uint32_t frontend_async_polls{};
     std::uint32_t frontend_bulk_polls{};
@@ -539,8 +555,12 @@ struct NativeEventFunction36State {
     driving::PcFrontendGateList frontend_gate_list{};
     std::uint32_t frontend_profile_count{}; // valid original SaveGame/LicenseN.dat records
     FrontendProfiles frontend_profiles;
+    PcLicense profile_84aa08{};             // separate global profile constructed by5953C0
+    bool frontend_boot_profile_constructed{}; //448730 reconstructs7C23E0 once, before the bank
     std::string frontend_save_directory; // explicit native save bank; never implicit PC writes
     bool frontend_profiles_initialized{};
+    std::uint8_t flag_842198{};             // 4AFEA0 / 4AFEB0 (the welcome sets 1)
+    bool frontend_common_defaults_done{};   // 448730's common save defaults applied (needs the retail store)
     // PC main-thread CRT state, initially 1. Keep it across menu/event resets;
     // future native rand/srand consumers must share this state, not reseed it.
     std::uint32_t pc_crt_random_state{1u};
@@ -559,12 +579,16 @@ struct NativeEventFunction36State {
     TitleMenuGlobals title_menu_globals{};
     bool title_manager_resolved{}; // global 7D68AC, required only for variant 4
     TitleOwnerGlobals title_owner_globals{};
-    std::uint32_t title_base_global_6591e4{};
+    std::uint32_t title_base_global_6591e4{12};   // .data 12: 48F5F0's previous action, none
+    // The on-screen keyboard of the network screens (screen 30's +74): its selected cell (PC 7F9420)
+    // and focus (95AF38), kept between the calls of its methods (frontend_owner_call_impl).
+    std::uint32_t network_keyboard_selected{};
+    bool network_keyboard_focused{};
     FrontendInputSnapshot frontend_input{};
     std::uint8_t title_game_state_780270{};
     std::uint8_t title_flag_95b250{};
     std::uint32_t title_game_mode_78026c{};
-    std::uint32_t title_variant_780258{1u};
+    std::uint32_t title_variant_780258{1u};   // 43F880 (boot) sets [780258] = 1; copied from game_variant each frame
     std::uint32_t title_player0_feature_mask{}; // PC 0x453640/0x453BB0 device map not yet ported
     driving::PcEventControlState* title_event_state{}; // borrowed during event-405 control
     std::uint8_t* title_game_flag_780248{}; // borrowed during event-405 control
@@ -581,7 +605,7 @@ struct NativeEventFunction36State {
     std::uint32_t title_initial_ui_calls{};
     TitleOwnerInitialUiState4d5e40 title_initial_ui{};
     std::uint32_t title_last_missing_service{};
-    std::array<driving::PcNativeHandleBinding,48> frontend_handle_bindings{};
+    std::array<driving::PcNativeHandleBinding,64> frontend_handle_bindings{};
     // Parent key 16 (transmission choice after the car select).
     FrontendTransmission transmission{};
     std::uint32_t transmission_selection_84b210{};
@@ -641,7 +665,7 @@ struct NativeEventFunction36State {
     std::array<std::uint8_t,PcRankingSelectorBytes> ranking_selector{};
     std::uint32_t ranking_selector_fault{};
     std::int8_t ranking_selector_84b20c{};
-    std::uint32_t ranking_notice_63aa6c{};
+    std::uint32_t ranking_notice_63aa6c{2};   // .data 2
     std::int32_t camera_preset_819634{};
     struct NativeRuntimeContext* runtime{};
     std::size_t frontend_handle_count{};
@@ -750,6 +774,7 @@ struct NativeRaceHudRuntime;    // race HUD owner: events 389 / 388 / 401 (race_
 struct NativeRaceEnd;           // race end modes 20/25/27/28 (race_end_runtime.hpp)
 struct NativeGhostRuntime;      // Time Attack ghost module 465F30..4687C0 (race_ghosts_runtime.hpp)
 struct NativeRuntimeContext {
+    ~NativeRuntimeContext();
     driving::PcEventControlState event_state{};
     std::array<driving::PcEventInitDescriptor,driving::PcEventSlotCount> event_descriptors{};
     std::array<driving::PcEventFunctionDescriptor,driving::PcEventFunctionTableCount> event_functions{};
@@ -771,6 +796,8 @@ struct NativeRuntimeContext {
     NativeInputState input_state{};
     const Stage17AssetPack* stage17_assets{};
     std::uint32_t completed_frames{};
+    RaceDiagnostics race_diagnostics;
+    std::string loop_exit_race_report; // captured before loop cleanup destroys race owners
     std::uint32_t primary_system_token{};
     std::uint32_t secondary_system_token{};
     // Race AREA (event 390) / SKY (event 391) owner, created on first use
@@ -837,6 +864,9 @@ bool native_runtime_event_function36_invoke(
 // FrontendCalls): owner methods (ECX = the owner), 465160 resources and the screen
 // base / input (ECX = a guest object of the network module).
 bool native_frontend_owner_call(NativeRuntimeContext&,std::uint32_t pc,std::uint32_t ecx,const std::uint32_t* args,std::size_t n,std::uint32_t& eax);
+// The PC global 63AA6C shared by the frontend menus and the network layer (native_runtime.cpp).
+void native_notice_63aa6c_load(NativeEventFunction36State&);
+void native_notice_63aa6c_store(NativeEventFunction36State&,std::uint32_t before);
 bool native_runtime_event_function36_display(NativeRuntimeContext& context);
 
 // Attach the r113 private pack (layout unchanged from r111) that additionally owns front-end group 44/9,
@@ -888,6 +918,9 @@ bool native_runtime_request_mode(NativeRuntimeContext& context,std::uint32_t mod
 // return false; callers must never interpret an absent owner as ready.
 bool native_start_owned_resource_ready(const NativeRuntimeContext& context,
                                        std::uint32_t pc_entry);
+// 42DF90 (every resource slot 956D9C.. resident, state 3), its port over the slots as the
+// native loaders leave them: all resident, or one still loading (state 1) while `loading`.
+std::uint32_t native_resource_slots_42df90(bool loading);
 bool native_start_owned_call(NativeRuntimeContext& context,std::uint32_t pc_entry,
                              const std::uint32_t* args,std::size_t count,
                              std::uint32_t& result);
@@ -898,8 +931,13 @@ std::uint32_t native_car_select_virtual(NativeRuntimeContext& context,std::uint3
 // 448AD0 / 448960 over the 7C2800 resource table (shared with the car select preview).
 bool native_frontend_resource_request(NativeRuntimeContext&,unsigned id,unsigned mode);
 bool native_frontend_resource_ready(NativeRuntimeContext&,unsigned id,bool& ready);
+// The frontend owner's help bar (440EA0 / 446D90 / 446EA0 on +51C): the four keys (frontend
+// features, -1 = none) and text ids of the row shown; false while it is hidden.
+bool native_frontend_help_bar(const NativeRuntimeContext&,std::array<std::uint32_t,4>& keys,std::array<std::uint32_t,4>& texts);
 void native_runtime_load_course(NativeRuntimeContext&,std::uint32_t mode,std::uint8_t alternate);   // 44DA00
 void native_scene_owner_reset_49ba50(NativeRuntimeContext&);
+// 4EF800 then [84CE68] = 1: the default appear row of 84BD08 (START_Init and the AREA, 4EFB50(0)).
+void native_table68_defaults_4ef800(NativeStartModeState&);
 // Parent key 16 (owner 4DD410): slots 4 init, 8 control, 12 display (RET), 16/0 suspend.
 std::uint32_t native_transmission_virtual(NativeRuntimeContext& context,std::uint32_t slot);
 // Parent key 4 (owner 4C9A90): slots 4 init, 8 control, 12 display (RET), 16/0 suspend.
@@ -909,6 +947,19 @@ std::uint32_t native_music_virtual(NativeRuntimeContext& context,std::uint32_t s
 std::uint32_t native_showroom_virtual(NativeRuntimeContext& context,std::uint32_t slot);
 // Event function 0x20 callbacks 4964C0 (495B90), 4970E0 (496A30), 49A650, 4964D0.
 bool native_mission_event_invoke(NativeRuntimeContext& context,std::uint32_t callback);
+// A service dispatcher's default branch: the PC's translation (the network layer's game memory),
+// else a loud, counted hole (service_default + service_hole) answering 0.
+std::uint32_t native_default_call(NativeRuntimeContext* context,const char* dispatcher,std::uint32_t pc,
+                                  const std::uint32_t* args,std::size_t count,std::uint32_t ecx);
+// The main loop's exit (417E10: the loop runs while [8A8CAC] == 0): set by the frontend's quit
+// message (4C5210 back / Esc, then 492B90's yes). The platform closes the application on it.
+inline bool native_runtime_quit_requested(const NativeRuntimeContext& c){return c.platform_init_state.global_8a8cac!=0u;}
+// The START scene owner's service cases (452DB0 / 452E30 / 477210 / 49B390 ... 4EFAF0): EAX and
+// three stack arguments; the result. (Also reached by game_selftest --services.)
+std::uint32_t native_scene_owner_service(NativeRuntimeContext& context,std::uint32_t pc,std::uint32_t eax,
+                                         const std::array<std::uint32_t,3>& args);
+// The frontend welcome owner's service cases (4040F0, 4964B0, 4857C0 ...).
+std::uint32_t native_welcome_service(NativeRuntimeContext& context,std::uint32_t pc,const std::uint32_t* args,std::size_t count);
 // 48B550(&830384, code, flag): the Time Attack goal course (44D720 on the OR2/SP goal scripts,
 // or one stage of csc_data_cvt through 43D950). True once loaded (the native read is synchronous).
 bool native_goal_course_48b550(NativeRuntimeContext&,std::uint32_t code,std::uint8_t flag_830395);
@@ -918,6 +969,8 @@ bool native_goal_course_48b550(NativeRuntimeContext&,std::uint32_t code,std::uin
 bool native_course_load_named(NativeRuntimeContext&,const char* data,const char* category,std::int32_t resource,std::uint32_t phase);
 // 48BFE0 model preloader tick on 83039C (mode 32 control 49E3E0).
 bool native_car_loader_tick_48bfe0(NativeRuntimeContext& context);
+// 0x49E442 (SUMO_FE exit): [83039C] = 1, then 48BFE0 until 48BFC0 (every preview model released).
+void native_car_loader_drain_49e442(NativeRuntimeContext& context);
 // Preview event callbacks owned by the runtime: 4A7270 (event 8 init; its
 // 449F50 runs through the renderer environment) and 4A5B20 (control).
 // Returns false when the callback is not one of them.
@@ -936,4 +989,10 @@ std::uint32_t run_native_frame_loop(NativeRuntimeContext& context,const NativeRu
 std::uint32_t run_native_runtime(NativeRuntimeContext& context,const NativeRuntimeServices& services);
 
 std::uint32_t native_object_db_step_448b90(NativeRuntimeContext&);
+struct VehiclePreviewControl;
+VehiclePreviewControl native_preview_control_inputs(NativeRuntimeContext&,driving::PcMatrixStack&);
+// Caller holds the platform audio lock, as for every other PcSound mutation.
+void native_sound_tick_42f330(NativeRuntimeContext&);
+// Live inputs of the frontend event-owner gate (444470 / 4872E0).
+driving::PcRuntimeGate444470Inputs native_frontend_gate_inputs(const NativeEventFunction36State&);
 } // namespace outrun::platform

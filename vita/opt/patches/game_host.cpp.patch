@@ -1,0 +1,223 @@
+--- a/src/runtime/game_host.cpp
++++ b/src/runtime/game_host.cpp
+@@ -1,6 +1,10 @@
++#include "platform/vita_audio_lock.hpp"
++#include "platform/vita_audio_options.hpp"
++#include "platform/vita_audio_diagnostic.hpp"
++#include "platform/psp_stage_runtime.hpp"
++#include "platform/render_worker_device.hpp"
+ #include "enhancements/frame_rate.hpp"
+ #include "platform/game_folder.hpp"   // pc/, arcade/, cache/, savegame/
+-#include "platform/render_worker_device.hpp"
+ #include "system/port_fault.hpp"
+ #include "system/race_load_guard.hpp"
+ #include "system/fault_log.hpp"
+@@ -149,37 +153,41 @@
+ // ---------------------------------------------------------------- audio
+ namespace { bool g_audio_main_held=false;std::atomic<std::thread::id> g_audio_main_thread{}; }
+ std::recursive_mutex& audio_mutex(){static std::recursive_mutex m;return m;}
+-void audio_main_acquire(){if(!g_audio_main_held){
+-    ProfileScope prof(profile_key(ProfileRenderer,0,ProfAudioLock));
+-    audio_mutex().lock();g_audio_main_held=true;g_audio_main_thread=std::this_thread::get_id();
+-}}
+-void audio_main_release(){if(g_audio_main_held){g_audio_main_held=false;audio_mutex().unlock();}}
++// Vita R18 (vita/opt): the game thread no longer holds the audio mutex while the simulation runs.
++// Every entry point into the shared audio state (PcSound methods, MenuAudio calls, pump_audio) takes
++// it for its own duration (platform/vita_audio_lock.hpp), so the mixer thread mixes alongside the
++// ticks instead of only while the frame is recorded.
++void audio_main_acquire(){(void)g_audio_main_held;}
++void audio_main_release(){}
++AudioThread& audio_thread(){static AudioThread t;return t;}
+ namespace {
+-// pf::BlockingWork on the game thread (a synchronous asset read / inflate): its frame-long hold of the
+-// audio lock is let go meanwhile, so the mixer keeps the sound going through a long load frame.
+-thread_local unsigned g_blocking_depth=0;thread_local bool g_blocking_released=false;
+-void blocking_enter(){
+-    if(g_blocking_depth++!=0u)return;
+-    g_blocking_released=std::this_thread::get_id()==g_audio_main_thread.load()&&g_audio_main_held;   // the game thread only
+-#if defined(OR2_HOST_HOOKS)
+-    if(static const bool off=std::getenv("OR2_HOST_NO_BLOCKING_YIELD")!=nullptr;off)g_blocking_released=false;   // A/B check
+-#endif
+-    if(g_blocking_released)audio_main_release();
+-}
+-void blocking_leave(){
+-    if(--g_blocking_depth!=0u)return;
+-    if(g_blocking_released){g_blocking_released=false;audio_main_acquire();}
++bool menu_music_play(void* user,unsigned,unsigned track,unsigned loop);
++// Vita R18c: the last track the game asked for (401000), played again when the AUDIO / MUSIC rows
++// change (vita_audio_options.hpp); cleared by 401030 (the game stopped its music).
++struct VitaMusicRequest { bool valid{}; unsigned track{},loop{}; } g_vita_music;
++bool vita_music_muted(){return pf::vita_bgm_disabled()||pf::vita_audio_mode()!=pf::VitaAudioMode::Full;}
++void vita_audio_options_changed(GameHost& s){
++    pf::VitaAudioLock audio_lock;
++    if(!s.audio_open)return;
++    if(vita_music_muted()){s.menu_audio.stop_music();return;}
++    if(g_vita_music.valid)(void)menu_music_play(&s,0,g_vita_music.track,g_vita_music.loop);   // from its start, new source
+ }
+-const bool g_blocking_hooks=[]{pf::blocking_work_hooks()={blocking_enter,blocking_leave};return true;}();
+ }
+-AudioThread& audio_thread(){static AudioThread t;return t;}
+ void AudioThread::start(GameHost& s){
+     if(run)return;
+     run=true;failed=false;audio_main_acquire();
+     auto body=[this,&s]{
++        pf::t_vita_audio_mixer=true;               // its own lock waits are not the game thread's
+         outrun::driving::x87_platform_fp_mode();   // FZ / DN off on this thread (pc_x87.hpp)
+         if(s.audio_thread_setup)s.audio_thread_setup();
++        unsigned options_applied=pf::vita_audio_generation();
+         while(run){
++            if(const unsigned g=pf::vita_audio_generation();g!=options_applied){options_applied=g;vita_audio_options_changed(s);}
++            // Vita R18b: the BGM decoded ahead (about 0.25 s) outside the audio lock, so neither the
++            // game thread's sound calls nor this pump wait for Vorbis.
++            {std::shared_ptr<void> music;
++             {pf::VitaAudioLock lock;music=s.menu_audio.music_lease();}
++             std::string e;(void)pf::MusicStream::decode_ahead(music,12000,e);}   // an error shows again in mix_add
+             {std::lock_guard<std::recursive_mutex> lock(audio_mutex());
+              if(run&&s.audio_open&&!failed&&!pump_audio(s))failed=true;
+ #if defined(OR2_HOST_HOOKS)
+@@ -191,7 +199,8 @@
+ #endif
+             }
+             ++pumps;
+-            std::this_thread::sleep_for(std::chrono::milliseconds(s.audio_pump_ms));
++            // AUDIO Off (Vita): nothing to mix, the voices only advance; a slower pace is enough.
++            std::this_thread::sleep_for(std::chrono::milliseconds(pf::vita_audio_mode()==pf::VitaAudioMode::Off?16u:unsigned(s.audio_pump_ms)));
+         }
+     };
+     if(s.spawn_audio_thread)join=s.spawn_audio_thread(body);else thread=std::thread(body);
+@@ -203,7 +212,11 @@
+     if(held)audio_main_acquire();
+ }
+ bool pump_audio(GameHost& s){
+-    std::lock_guard<std::recursive_mutex> audio_lock(audio_mutex());
++    // Vita R18c: while the mixer thread runs it alone mixes. The game thread's sound calls used to
++    // pump first (mixing the time elapsed since the last pump on the game thread, so a voice starts
++    // at the exact sample); a voice now starts at the mixer's next pump, at most 4 ms later.
++    if(!pf::t_vita_audio_mixer&&audio_thread().run.load(std::memory_order_relaxed))return s.audio_open&&s.audio_output;
++    pf::VitaAudioLock audio_lock;
+     // The frame profile is main-thread only (its map is not shared): the mixer
+     // thread's own time is not part of the game frame.
+     std::optional<ProfileScope> prof;
+@@ -238,13 +251,17 @@
+         s.audio_dropped+=drop;need-=drop;++s.audio_drops;
+         s.menu_audio.skip_movie(std::size_t(drop));   // the movie's sound skips the same time (in step with its pictures)
+     }
++    if(pf::vita_audio_mode()==pf::VitaAudioMode::Off){   // Vita AUDIO Off: no mixing, no output (silence)
++        if(s.menu_audio.music().playing())s.menu_audio.stop_music();
++        s.menu_audio.skip(std::size_t(need));return true;
++    }
+     if(!s.menu_audio.mix(std::size_t(need),s.mixed_pcm,s.movie_error))return false;
+     return s.audio_output->submit(s.mixed_pcm,s.movie_error);
+ }
+ namespace {
+ bool menu_effect(void* user,unsigned id){
+     auto& s=*static_cast<GameHost*>(user);
+-    std::lock_guard<std::recursive_mutex> audio_lock(audio_mutex());
++    pf::VitaAudioLock audio_lock;
+     // Drain elapsed time before starting a voice: input events must not be
+     // retroactively mixed into samples belonging to the preceding frame.
+     if(!pump_audio(s)){s.render_failed=true;return false;}
+@@ -261,7 +278,15 @@
+ // the previous one. The volume 95B240 is .bss 0 (> -10000: always started).
+ bool menu_music_play(void* user,unsigned,unsigned track,unsigned loop){
+     auto& s=*static_cast<GameHost*>(user);
+-    std::lock_guard<std::recursive_mutex> audio_lock(audio_mutex());
++    pf::VitaAudioLock audio_lock;
++    if(pf::music_track_name_771ad8(track))g_vita_music={true,track,loop};
++    // Startup-only diagnostic: acknowledge valid music commands before IO,
++    // the loader thread, decoder priming or mixing. Do not mute the PCM driver.
++    // Vita R18c: also AUDIO No music / Off (vita_audio_options.hpp).
++    if(vita_music_muted()&&pf::music_track_name_771ad8(track)&&s.retail){
++        s.menu_audio.stop_music();
++        s.music_track=track;s.music_error.clear();return true;
++    }
+     if(s.audio_open&&!pump_audio(s)){s.render_failed=true;return false;}   // mix the elapsed time with the old stream
+     const char* name=pf::music_track_name_771ad8(track);
+     if(!name||!s.retail){
+@@ -280,6 +305,13 @@
+         ++s.music_failures;return false;
+     }
+ #endif
++    // Vita R18c: MUSIC PSP, the PSP version's ATRAC3 track from ALL.PSP (vita_audio_options.hpp).
++    if(pf::vita_music_source()==pf::VitaMusicSource::Psp&&pf::vita_psp_music_available(track)){
++        if(s.menu_audio.request_music(track,loop!=0u,[track](auto& bytes,auto& error){
++            return pf::vita_psp_music_read(track,bytes,error);
++        },s.music_error))return true;
++        ++s.music_failures;return false;
++    }
+     if(s.menu_audio.request_music(track,loop!=0u,[root,track_name,custom](auto& bytes,auto& error){
+         pf::RetailAssetStore store{};store.root=root;
+         return read_music_file(store,track_name.c_str(),custom,bytes,error);
+@@ -288,15 +320,16 @@
+ }
+ bool menu_music_stop(void* user,unsigned){
+     auto& s=*static_cast<GameHost*>(user);
+-    std::lock_guard<std::recursive_mutex> audio_lock(audio_mutex());
++    pf::VitaAudioLock audio_lock;
+     if(s.audio_open&&!pump_audio(s)){s.render_failed=true;return false;}
+     if(s.menu_audio.music().playing())++s.music_stops;
++    g_vita_music.valid=false;   // Vita R18c: not played again by an AUDIO / MUSIC change
+     s.menu_audio.stop_music();return true;
+ }
+ // Options > Audio: 42EFA0 (SE master, integer level) and 42FC90 (BGM, float bits).
+ bool menu_volume(void* user,unsigned pc,unsigned arg){
+     auto& s=*static_cast<GameHost*>(user);
+-    std::lock_guard<std::recursive_mutex> audio_lock(audio_mutex());
++    pf::VitaAudioLock audio_lock;
+     if(s.audio_open&&!pump_audio(s)){s.render_failed=true;return false;}   // mix the elapsed time at the old level
+     if(pc==0x42efa0u&&s.runtime){s.runtime->pc_sound.master_volume_42efa0(arg);s.menu_audio.master_changed_42ee10();return true;}
+     if(pc==0x42fc90u){float level;std::memcpy(&level,&arg,4);s.menu_audio.music_volume_42fc90(level);return true;}
+@@ -449,7 +482,7 @@
+     // The same lists go to the PC 2D renderer (queued at the 49E4B0 display).
+     if(s.frontend_visible)pf::native_sprite2d_set_frontend(*s.runtime,glyphs,images,icons);
+     else pf::native_sprite2d_set_frontend(*s.runtime,{},{},{});
+-    std::lock_guard<std::recursive_mutex> movie_audio_lock(audio_mutex());
++    pf::VitaAudioLock movie_audio_lock;
+     if(s.movie_generation!=frontend.frontend_movie_generation){
+         s.movie_generation=frontend.frontend_movie_generation;
+         if(frontend.frontend_movie_request==0||frontend.frontend_movie_request==1){
+@@ -494,7 +527,7 @@
+ }
+ 
+ void apply_pending_language(GameHost&);   // below open_frontend
+-std::uint32_t frame_call(void* user,std::uint32_t pc,const std::uint32_t*,std::size_t){
++std::uint32_t frame_call(void* user,std::uint32_t pc,const std::uint32_t* args,std::size_t argc){
+     auto& s=*static_cast<GameHost*>(user);
+     ++s.calls;
+     if(pc==0x449430u)input_replay().frame_begin();   // a replay's game clock: one tick per frame
+@@ -525,12 +558,14 @@
+         if(static const bool race_async=std::getenv("OR2_HOST_ASYNC_RACE")!=nullptr;race_async)
+             pf::retail_asset_set_background_synchronous(mode!=16u);
+     }
+-    // 455C20: MOVSX EAX,byte [7DF10A], the live LAN player count.
+-    if(pc==0x455c20u)return std::uint32_t(std::int32_t(std::int8_t(pf::native_network_u8(0x7df10au))));
++    // Vita: use 417890's elapsed 60 Hz ticks, including the second tick at 30 fps.
++    // Cooperative > 1 forces one update per image in 417C7B and slows the game down.
++    if(pc==0x455c20u)return 1u;
++    if(pc==0x43fa10u&&argc)pf::psp::note_ticks(args[0]);
+     // 417C7B calls 42F330 (the ICS sound tick) once per game tick, between 453BB0 and 455130:
+     // not once per displayed frame (a catch-up frame runs 2 ticks, a frame above 60 Hz may run 0).
+     if(pc==0x42f330u){
+-        std::lock_guard<std::recursive_mutex> audio_lock(audio_mutex());
++        pf::VitaAudioLock audio_lock;
+         if(s.runtime)pf::native_sound_tick_42f330(*s.runtime);
+         return 0u;
+     }
+@@ -1581,7 +1616,7 @@
+         // 7C24B8 = active license +D8 (the license block lives at 7C23E0): the camera
+         // view chosen in the options, 2 (chase) from the 4471A0 constructor.
+         in.byte_7c24b8=context.event_function36.frontend_profiles.active[0xd8];
+-        in.network_7f9460_60=context.start_mode.manager_state_7f94c0;   // 55A930(7F9460): the C2C request manager state (variant 5)
++        in.network_7f9460_60=0u;        // offline: no LAN session object (46C480 shake 800AD0 stays 0)
+         in.crt_random_580f40=&context.event_function36.pc_crt_random_state;
+         // 49EED0 = [83DAF4] (attract step).
+         if(context.race_end)std::memcpy(&in.demo_round_83daf4,context.race_end->state.boot_83dae0.data()+0x14,4);
+@@ -1678,7 +1713,7 @@
+     context.race.sound.effect=[&host,&context](std::uint32_t id){
+         if(!pump_audio(host)){host.render_failed=true;return false;}
+         context.pc_sound.effect_42f0d0(id);return context.pc_sound.mapped(id);};
+-    context.race.sound.stop_all=[&host]{host.menu_audio.stop_effects();};
++    context.race.sound.stop_all=[&host]{pf::VitaAudioLock audio_lock;host.menu_audio.stop_effects();};
+     context.race_effects.bank=[&scene,&retail](std::uint32_t id)->pf::PcPmtResources*{
+         if(!scene.bank_loaded(id)){                                    // the START loader requests 0x57 in mode 8
+             const auto* record=pf::retail_asset_lookup(retail,id,8u);std::vector<std::uint8_t> pmt;std::string e;

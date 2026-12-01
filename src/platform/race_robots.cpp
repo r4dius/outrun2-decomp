@@ -1,5 +1,8 @@
 #include "platform/race_robots.hpp"
+#include "platform/extra_vehicle.hpp"
+#include "enhancements/tweaks.hpp"
 #include "enhancements/frame_rate.hpp"
+#include "enhancements/flagman_animations.hpp"
 #include "platform/race_translated.hpp"
 #include "driving/pc_matrix_stack.hpp"
 #include "driving/pc_x87.hpp"
@@ -89,6 +92,18 @@ struct Port {
     std::uint32_t char_position_46bc10(std::uint32_t car,std::uint32_t n){
         return m.u32(0x5b2f68u+model_of(car)*4u)+(n<<4)+0x108u;
     }
+    bool scud_occupant(std::uint32_t car,std::uint32_t position){
+        return position<2u&&c.vehicle_visual_model&&c.vehicle_visual_model(car)==ScudF40Model;
+    }
+    CourseProbe character_position(std::uint32_t car,std::uint32_t position){
+        auto result=vec(char_position_46bc10(car,position));
+        // The visual override keeps the native F40 model byte and animation tables.
+        if(scud_occupant(car,position)){
+            const auto& anchor=position==0u?ScudF40DriverPosition:ScudF40PassengerPosition;
+            result={anchor[0],anchor[1],anchor[2]};
+        }
+        return result;
+    }
     // 45B380(model byte): 1 for the model classes without the jump-table
     // "0" entry (from the 45B3AC byte table), else 0.
     static std::uint32_t model_flag_45b380(std::uint32_t arg){
@@ -162,7 +177,7 @@ void pc_crt_qsort_580cb0(PcRaceMemory& m,std::uint32_t base,std::uint32_t num,st
 // ---- module ---------------------------------------------------------------------
 void race_robot_common_init_487810(PcRaceContext& c,std::uint32_t work){
     Port p(c);auto& m=p.m;
-    const std::uint32_t first=m.u32(0x79f010u);   // bridge 4480ED: EAX = [79F010] (event 362 work)
+    const std::uint32_t first=m.u32(0x79f010u);   // EAX = [79F010] (event 362 work)
     const std::uint32_t index=std::uint32_t((std::uint64_t(work-first)*0x38e38e39u)>>32)>>5;   // /0x90
     m.put32(work,index);
     const std::uint32_t mot=PcRaceRobotState::MotionBase+index*PcRaceRobotState::MotionSize;
@@ -175,7 +190,7 @@ void race_robot_common_init_487810(PcRaceContext& c,std::uint32_t work){
 }
 std::uint32_t race_robot_set_chara_487c30(PcRaceContext& c,std::uint32_t work,std::uint32_t chara){
     Port p(c);auto& m=p.m;
-    const std::uint32_t value=std::uint32_t(std::int32_t(std::int8_t(std::uint8_t(chara))));  // bridge 103C50C: movsx eax,[esp+8]
+    const std::uint32_t value=std::uint32_t(std::int32_t(std::int8_t(std::uint8_t(chara))));  // movsx eax,[esp+8]
     m.put32(work+8,value);
     const std::uint32_t index=m.u32(work);
     const std::uint32_t mot=PcRaceRobotState::MotionBase+index*PcRaceRobotState::MotionSize;
@@ -274,7 +289,8 @@ void race_robot_driver_init_4884d0(PcRaceContext& c,std::uint32_t work){
     Port p(c);auto& m=p.m;
     const std::uint32_t car=p.car();
     race_robot_common_init_487810(c,work);
-    race_robot_set_chara_487c30(c,work,race_robot_driver_chara_487ee0(c));
+    // Port: hi_def_characters (enhancements/tweaks.hpp) may pick the detailed set.
+    race_robot_set_chara_487c30(c,work,enhancements::tweak_chrset(race_robot_driver_chara_487ee0(c),true));
     const std::uint32_t mot=p.motion(work);
     p.call(0x4f2280u,{m.u32(p.model_of(car)*4u+0x5c0b80u)},mot);   // SetMotion
     p.call(0x4f1d30u,{F0},mot);                      // SetFrame(0)
@@ -360,11 +376,12 @@ void race_char_grip_46bc30(PcRaceContext& c,std::uint32_t car,float angle,std::u
 }
 void race_robot_driver_matrix_488af0(PcRaceContext& c,std::uint32_t work,std::uint32_t position,std::uint32_t car){
     Port p(c);auto& m=p.m;
-    // VM bridge at 488AF3 (measured): EAX = ESI + 0xB0, all else unchanged.
+    // 488AF3: EAX = ESI + 0xB0.
     p.push_load(car+0xb0);
     p.multiply(car+0xf0);
     const std::uint32_t at=p.char_position_46bc10(car,position);
-    std::uint32_t x=m.u32(at),y=m.u32(at+4);const std::uint32_t z=m.u32(at+8);
+    std::uint32_t x=m.u32(at),y=m.u32(at+4),z=m.u32(at+8);
+    if(p.scud_occupant(car,position)){const auto adjusted=p.character_position(car,position);x=bits(adjusted.x);y=bits(adjusted.y);z=bits(adjusted.z);}
     if(m.u32(0x7f9460u+0x60u)!=0u&&(m.u8(car+4)&1u)){   // 55A930 (ECX 7F9460): [7F94C0]
         float fy;std::memcpy(&fy,&y,4);
         fy=float(m.i32(car+0xd18))*m.f32(0x5a91bcu)+fy;
@@ -389,7 +406,23 @@ void race_robot_driver_matrix_488af0(PcRaceContext& c,std::uint32_t work,std::ui
         },[out,tick]{std::memcpy(out.data(),tick->data(),64);});
     }
 }
+namespace {
+// Port: hi_def_characters / restore_jp_clarissa changed (the pause menu): the robot's set swapped at
+// once, the race having loaded every set the options can pick (scene owner, tweak_chrset_variants).
+void swap_chara(PcRaceContext& c,std::uint32_t work,std::uint32_t base,bool driver){
+    if(static const bool trace=std::getenv("OR2_CHR_TRACE")!=nullptr;trace){static bool seen[2]{};if(!seen[driver?0:1]){seen[driver?0:1]=true;
+        std::fprintf(stdout,"[chr] %s robot base %u variants %d\n",driver?"driver":"passenger",base,int(enhancements::chr_variants_loaded(driver)));}}
+    if(!enhancements::chr_variants_loaded(driver))return;
+    const auto want=enhancements::tweak_chrset(base,driver);
+    Port p(c);
+    if(p.m.u32(work+8)!=std::uint32_t(std::int32_t(std::int8_t(std::uint8_t(want))))){
+        if(static const bool trace=std::getenv("OR2_CHR_TRACE")!=nullptr;trace)std::fprintf(stdout,"[chr] %s set %u -> %u\n",driver?"driver":"passenger",p.m.u32(work+8),want);
+        race_robot_set_chara_487c30(c,work,want);
+    }
+}
+}
 void race_robot_driver_control_488dd0(PcRaceContext& c,std::uint32_t work){
+    if(enhancements::chr_variants_loaded(true))swap_chara(c,work,race_robot_driver_chara_487ee0(c),true);
     Port p(c);auto& m=p.m;
     const std::uint32_t mot=p.motion(work);
     const std::uint32_t mode=m.u32(0x780258u);
@@ -410,7 +443,7 @@ void race_robot_driver_control_488dd0(PcRaceContext& c,std::uint32_t work){
         try{
             p.call(0x46bc30u,{car,bits(arg),PcRobotLocal488dd0A,PcRobotLocal488dd0B});
             const std::uint32_t at=p.char_position_46bc10(car,0);
-            CourseProbe base=p.vec(at);
+            CourseProbe base=p.character_position(car,0);
             base.y=m.f32(0x65474cu)+base.y;
             base.z=m.f32(0x654750u)+base.z;
             p.put_vec(PcRobotLocal488dd0B,Port::sub(p.vec(PcRobotLocal488dd0B),base));
@@ -538,7 +571,7 @@ void race_robot_driver_control_488dd0(PcRaceContext& c,std::uint32_t work){
         }
     };
     state_a();
-    // Bridge 40EADB: EAX = [82F588].
+    // EAX = [82F588].
     const std::uint32_t k=m.u32(0x82f588u)-1u;
     static constexpr std::uint8_t cases[0xd]={0,4,4,1,4,4,4,0,2,4,4,4,3};
     switch(k>0xcu?4u:cases[k]){
@@ -625,15 +658,22 @@ void race_robot_flagman_control_488820(PcRaceContext& c,std::uint32_t work){
     auto same_motion=[&]{return p.same_string(p.mot_name_4f1f00(mot),p.get_mot_name_4f1f10(m.u32(preset*4u+0x6547d8u)));};
     if(p.motion_end_4f1e70(mot)&&m.u32(0x82f5e4u)==0u){
         const std::uint32_t list=m.u32(0x82f11cu),i=m.u32(0x82f5e8u);
-        if(i==0u&&same_motion())p.call(0x4f2320u,{m.u32(list+i*4u),F0,F0},mot);
-        else p.call(0x4f2320u,{m.u32(list+i*4u),F0,F20},mot);
+        const bool extended=enhancements::flagman::Enabled&&c.flagman_extra_motions[0]!=0u;
+        std::uint32_t id;
+        if(extended){
+            std::array<std::uint32_t,6> retail{};
+            for(unsigned j=0;j<retail.size();++j)retail[j]=m.u32(list+j*4u);
+            id=enhancements::flagman::sequence(retail,c.flagman_extra_motions,i);
+        }else id=m.u32(list+i*4u);
+        if(i==0u&&same_motion())p.call(0x4f2320u,{id,F0,F0},mot);
+        else p.call(0x4f2320u,{id,F0,F20},mot);
         p.call(0x4f1e60u,{0},mot);
         const std::uint32_t at=preset*12u+0x5c15a0u;
         const std::uint32_t x=m.u32(at),y=m.u32(at+4),z=m.u32(at+8);
         m.put32(0x82f300u,y);
         std::uint32_t next=m.u32(0x82f5e8u)+1u;
         m.put32(0x82f2fcu,x);m.put32(0x82f304u,z);m.put32(0x82f5e8u,next);
-        if(!(next<6u))m.put32(0x82f5e8u,0);
+        if(!(next<(extended?enhancements::flagman::SequenceCount:6u)))m.put32(0x82f5e8u,0);
     }
     if(m.u32(0x82f5e4u)==0u&&race_robot_flagman_runaway_487a30(c)!=0u&&std::int16_t(p.call(0x49b2d0u,{}))<1){
         const std::uint32_t id=same_motion()?m.u32(preset*4u+0x6547ecu):m.u32(preset*4u+0x654800u);
@@ -653,6 +693,11 @@ void race_robot_flagman_control_488820(PcRaceContext& c,std::uint32_t work){
         p.push_load(work+0x10);
         p.multiply(bone);
         p.call(0x402140u,{});                        // flagman_cloth_ctrl
+        if(c.flagman_extra_motions[0]!=0u&&std::find(c.flagman_extra_motions.begin(),c.flagman_extra_motions.end(),m.u32(mot+4))!=c.flagman_extra_motions.end()){
+            std::array<float,16> world{};
+            for(unsigned i=0;i<16;++i)world[i]=m.f32(work+0x10+i*4u);
+            enhancements::flagman::collide_cloth(m,mot,world);
+        }
         p.pop();
     }
 }
@@ -853,7 +898,7 @@ struct Passenger : Port {
         const std::uint32_t car=this->car();
         const std::uint32_t convertible=model_flag_45b380(m.u8(car+0x11));
         call(0x487810u,{work});
-        call(0x487c30u,{work,character_487f50()});
+        call(0x487c30u,{work,enhancements::tweak_chrset(character_487f50(),false)});   // Port: hi_def_characters
         const std::uint32_t mot=motion(work);
         const std::uint32_t first=m.u32(0x780258u)==2u?(convertible?0x6004bu:0x260012u):0x25000cu;
         call(0x4f2280u,{first},mot);
@@ -880,6 +925,7 @@ struct Passenger : Port {
     };
     enum class Exit { Reset,Plain,Honk,Skip };
     void control_489a90(std::uint32_t work){
+        if(enhancements::chr_variants_loaded(false))swap_chara(c,work,character_487f50(),false);   // port: hi_def_characters / restore_jp_clarissa live
         const std::uint32_t car=this->car();
         const std::uint32_t variant=m.u32(0x780258u);
         const std::uint32_t mot=motion(work);
@@ -1224,6 +1270,7 @@ struct Passenger : Port {
     // computes the hand grip points, 46BC30 / 46BC10 into stack locals, and
     // never uses them.)
     void driver_control_489850(std::uint32_t work){
+        if(enhancements::chr_variants_loaded(true))swap_chara(c,work,race_robot_driver_chara_487ee0(c),true);   // port: hi_def_characters live
         const std::uint32_t car=this->car();
         const std::uint32_t row=0x5c0c70u+std::uint32_t(std::int32_t(m.i8(car+0x11)))*16u;
         const std::uint32_t mot=motion(work);
@@ -1263,6 +1310,7 @@ struct Passenger : Port {
     // ---- function 0x3A: the passenger of the other start contexts (48AD60) -------
     // The two 5C11A8 idle motions in turn.
     void passenger_control_48ad60(std::uint32_t work){
+        if(enhancements::chr_variants_loaded(false))swap_chara(c,work,character_487f50(),false);   // port: hi_def_characters / restore_jp_clarissa live
         const std::uint32_t mot=motion(work);
         race_robot_driver_matrix_488af0(c,work,1,this->car());
         if(m.u32(Reaction)==Start){blend(mot,0x6004bu,0,10.0f);play(mot,0);m.put32(Reaction,Idle);}

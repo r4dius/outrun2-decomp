@@ -1,0 +1,51 @@
+--- a/src/platform/race_manager.cpp
++++ b/src/platform/race_manager.cpp
+@@ -1,3 +1,4 @@
++#include "system/perf.hpp"   // Vita R18e: profiling zones
+ #include "platform/race_manager.hpp"
+ #include "driving/pc_x87.hpp"
+ #include <cmath>
+@@ -575,12 +576,12 @@
+ }
+ void race_manager_control_4515b0(RaceManagerState& st,RaceManagerWorld& w,RaceManagerServices& s){
+     st.flags_7d39f0&=0xfffffff5u;
+-    race_rank_table_44fe80(st,w,s);
++    {OR2_PERF_ZONE("race manager 4515B0: 44FE80 ranks");race_rank_table_44fe80(st,w,s);}
+     RaceEventWork e=w.work(8);
+-    race_check_goal_4513c0(st,w,s,e);
+-    const bool cleared=race_check_stage_clear_44ff20(st,w,s,e);
+-    race_check_branch_off_451220(st,w,s,e);
+-    if(w.ranking_80fb14!=0){
++    {OR2_PERF_ZONE("race manager 4515B0: 4513C0 goal");race_check_goal_4513c0(st,w,s,e);}
++    bool cleared;{OR2_PERF_ZONE("race manager 4515B0: 44FF20 stage clear");cleared=race_check_stage_clear_44ff20(st,w,s,e);}
++    {OR2_PERF_ZONE("race manager 4515B0: 451220 branch");race_check_branch_off_451220(st,w,s,e);}
++    if(w.ranking_80fb14!=0){OR2_PERF_ZONE("race manager 4515B0: cars 4512C0 + 476760");
+         for(std::int32_t id=8;id<w.player_events_680ad4+8;++id){
+             if((w.open(std::uint32_t(id))&3u)!=2u)continue;
+             RaceEventWork car=w.work(std::uint32_t(id));
+@@ -588,10 +589,11 @@
+             s.pc_476760(car);
+         }
+     }
++    {OR2_PERF_ZONE("race manager 4515B0: 450CC0 + 450AC0 + 49B2D0 + 450170 timers");
+     race_check_time_extend_450cc0(st,w,s,e);
+     race_check_game_timer_450ac0(st,w,s);
+     if(std::int16_t(s.pc_49b2d0())<1)++st.countdown_frames_7d3884;
+-    race_check_game_over_450170(st,w,s);
++    race_check_game_over_450170(st,w,s);}
+     std::uint32_t b=st.branch_state_7d38e8;
+     if((b&1u)&&!(b&2u)&&std::int8_t(e[0x25c])<0){
+         st.flags_7d39f0|=0x20u;b=(b&~1u)|2u;st.branch_state_7d38e8=b;
+@@ -602,8 +604,10 @@
+     if((b&0x10u)&&(b&1u)&&!(b&2u)){st.flags_7d39f0|=0x20u;b=(b&~1u)|2u;}
+     if((b&0x20u)&&(b&4u)&&!(b&8u)){st.flags_7d39f0|=0x40u;b=(b&~4u)|8u;}
+     st.branch_state_7d38e8=b&0xffffffcfu;
+-    s.pc_47ec00();s.pc_4f0e40();s.pc_4f2df0();   // then 49A650 (empty)
+-    race_check_sector_time_450e10(st,w,s,e);
++    {OR2_PERF_ZONE("race manager 4515B0: 47EC00");s.pc_47ec00();}
++    {OR2_PERF_ZONE("race manager 4515B0: 4F0E40");s.pc_4f0e40();}
++    {OR2_PERF_ZONE("race manager 4515B0: 4F2DF0");s.pc_4f2df0();}   // then 49A650 (empty)
++    {OR2_PERF_ZONE("race manager 4515B0: 450E10 sector time");race_check_sector_time_450e10(st,w,s,e);}
+     if(!cleared||!s.pc_48b310()||!s.pc_48b350())return;
+     s.pc_467e00();
+     wr16(e,0x260,std::uint16_t(rdi16(e,0x64)));wr16(e,0x25e,0);

@@ -1,6 +1,12 @@
 #include "frontend_title_widgets.hpp"
 #include "frontend_profiles.hpp"
 #include "enhancements/settings_rows.hpp"
+#include "enhancements/menu_runtime.hpp"
+#include "enhancements/view_editor.hpp"
+#include "enhancements/enhancements_menu.hpp"
+#include "enhancements/ui_text.hpp"
+#include "enhancements/tweaks.hpp"
+#include "enhancements/camera_views.hpp"
 #include <cstring>
 #include <tuple>
 
@@ -12,7 +18,7 @@ std::uint32_t bits(float f){std::uint32_t u;std::memcpy(&u,&f,4);return u;}
 std::int32_t cvttss2si(float f){return f>-2147483904.f&&f<2147483648.f?std::int32_t(f):std::int32_t(0x80000000u);}
 // Retail layout globals read by the options screens (EXE .data defaults).
 constexpr float list_x=-13,list_y=-72;            // 692BBC..692BD8 (x, y pairs)
-constexpr float field_x=321,field_y=161;           // 692BE4..692C00 (x, y pairs)
+constexpr float field_x=321+enhancements::OptionsWiden,field_y=enhancements::OptionTextLabels?160.5f:161.f;
 constexpr float row_step=16;                       // 5B018C
 constexpr std::uint32_t label_color=0xff3f474a;
 // 446340 sprite tables: {token, first, last} per slider value + low entry.
@@ -64,9 +70,13 @@ FrontendTitleWidgets::FrontendTitleWidgets(std::uint8_t* object,std::size_t size
     :storage_(object),object_(object,size),root_(root),ui_{sprites},fonts_(fonts),text_(text),input_(input),previous_(previous){
     object_.check(0,TitleOwnerPcSize);root_.check(0,0xda4);
 }
-void FrontendTitleWidgets::reset(){list_.reset();frontend_window_suspend_48ca30(object_.sub(0x9bc,PcFrontendWindowBytes));begin_frame();globals_={};}
+FrontendTitleWidgets::~FrontendTitleWidgets()=default;
+std::size_t FrontendTitleWidgets::rows()const{return menu_&&menu_->active?menu_->rows.size():list_?list_->size():0;}
+std::string_view FrontendTitleWidgets::current_menu()const{return menu_&&menu_->active?menu_->menu->id:menu_&&menu_->configuration_return?"configuration":"";}
+std::string_view FrontendTitleWidgets::menu_entry_id(std::size_t row)const{return menu_&&menu_->active&&row<menu_->rows.size()?menu_->rows[row].id:"";}
+void FrontendTitleWidgets::reset(){list_.reset();menu_.reset();frontend_window_suspend_48ca30(object_.sub(0x9bc,PcFrontendWindowBytes));begin_frame();globals_={};}
 bool FrontendTitleWidgets::clear(){return !list_||list_->clear_48e440();}
-void FrontendTitleWidgets::begin_frame(){glyphs_.clear();images_.clear();icons_.clear();missing_=0;ui_.missing_pc=0;}
+void FrontendTitleWidgets::begin_frame(){glyphs_.clear();images_.clear();icons_.clear();display_started_=false;missing_=0;ui_.missing_pc=0;}
 void FrontendTitleWidgets::effect(void* user,bool(*callback)(void*,unsigned)){ui_.effect_user=user;ui_.effect_4249f0=callback;}
 void FrontendTitleWidgets::frame(const TitleMenuGlobals& globals,const TitleOwnerGlobals& layers,
     float delta,float timer,unsigned pause,float motion){
@@ -110,11 +120,18 @@ bool FrontendTitleWidgets::list_ready(){
     return list_->size()==0;
 }
 // 48D0C0(window, "", "", 2 = back button only, ...) then 48CBE0(465EB0(0x296)).
-bool FrontendTitleWidgets::options_window(float x,float y,float width,float height){
+bool FrontendTitleWidgets::options_window(float x,float y,float width,float height,std::uint8_t flags,std::string_view left){
     auto window=object_.sub(0x9bc,PcFrontendWindowBytes);
-    if(!frontend_window_init_48d0c0(window,fonts_,text_,lines_,"","",2,x,y,width,height,layers_.scene_ids[0],0))return false;
+    // Port: the rows' labels sit OptionsWiden further left and their values OptionsWiden further
+    // right in every options window (Settings, Controls, Audio, Enhancements): the bars widen with them.
+    if(list_)list_->set_bar_widen(enhancements::OptionsWiden);
+    if(!frontend_window_init_48d0c0(window,fonts_,text_,lines_,"","",flags,x,y,width,height,layers_.scene_ids[0],0))return false;
     const auto* back=text_.get(0x296);auto widget=window.sub(0x960,PcTextWidgetBytes);
-    return back&&frontend_text_set_48f280(widget,*back,widget.u32(0x450),widget.u32(0x474));
+    if(!back||!frontend_text_set_48f280(widget,*back,widget.u32(0x450),widget.u32(0x474)))return false;
+    if(!(flags&5)||left.empty())return true;
+    if(flags&4)window.put32(0x127c,12);   // port: the RESET button (frontend_window.cpp: the pad's top button, F1 on the PC)
+    auto yes=window.sub(0xdec,PcTextWidgetBytes);
+    return frontend_text_set_48f280(yes,left,yes.u32(0x450),yes.u32(0x474));
 }
 // 446440: release, 465860 with the table entry of value + low, commit.
 bool FrontendTitleWidgets::slider_refresh_446440(std::size_t off){
@@ -166,13 +183,17 @@ bool FrontendTitleWidgets::settings_init_4d7440(){
     if(license_.size()<PcLicenseBytes||!list_ready()){missing_=0x4d7440;return false;}
     std::array<std::uint8_t,0x438> data{};Bytes format(data.data(),data.size());frontend_text_format_construct_48d570(format);
     format.put32(0x404,layers_.scene_ids[2]);format.put32(0x408,0x20);format.put8(0x41c,0);
-    format.putf(0x42c,-150);format.putf(0x430,-7);
+    format.putf(0x42c,-150-enhancements::OptionsWiden);format.putf(0x430,-7);
     if(!list_->initialize_48d970(0x5cbf10,frontend_title_sprite_table(),1,2,1,0,96,&format,1))return false;
     auto header=object_.sub(0x34,PcFrontendChoiceListBytes);
     header.putf(0x24,list_x);header.putf(0x28,list_y);header.put32(0x2c,layers_.scene_ids[1]);
     const bool race=globals_.root_state==3;unsigned index{};
-    for(unsigned row=0xf;row<=0x12;++row)
-        if(!(race&&(row==0xf||row==0x11))&&!list_->add_sprite_48e390(row,previous_,index))return false;
+    // Port (OptionTextLabels, user 2026-10-19): the four rows as text, OUTRUN2SP DIFFICULTY in full.
+    for(unsigned row=0xf;row<=0x12;++row){
+        if(race&&(row==0xf||row==0x11))continue;
+        if(enhancements::OptionTextLabels){if(!enhancements::SettingsAccess::label_row(*this,enhancements::settings_original_label(row-0xf)))return false;}
+        else if(!list_->add_sprite_48e390(row,previous_,index))return false;
+    }
     const auto layer=layers_.scene_ids[2];
     frontend_option_init_445fe0(object_.sub(0x6dc,0x18),3,5,0,layer);
     frontend_option_init_445fe0(object_.sub(0x6f4,0x18),6,7,0,layer);
@@ -182,7 +203,7 @@ bool FrontendTitleWidgets::settings_init_4d7440(){
     frontend_option_set_446100(object_.sub(0x6f4,0x18),license_.i32(0xdc));
     frontend_option_set_446100(object_.sub(0x70c,0x18),license_.i32(0xe0));
     frontend_option_set_446100(object_.sub(0x724,0x18),license_.i8(0xe9));
-    if(!options_window(120,110,380,200))return false;   // 692C20 / 692C10 / 692C24 / 692C28
+    if(!options_window(int(120-enhancements::OptionsWiden),110,int(380+2*enhancements::OptionsWiden),200+enhancements::SettingsAccess::window_extra(race),enhancements::ResetRows?6:2,enhancements::ui_text("RESET")))return false;   // 692C20 / 692C10 / 692C24 / 692C28 (port: taller for the added rows, RESET Triangle / Y / X, F1)
     object_.put32(0x9ac,object_.u32(0x9ac)+1);
     const auto* blank=text_.get(0);if(!blank)return false;
     for(unsigned i=0;i<4;++i){auto label=object_.sub(0x4ac+i*0x8c,0x8c);
@@ -196,20 +217,49 @@ bool title_settings_control_4d86f0(std::uint8_t* object,std::size_t size,Bytes l
                                    const TitleMenuGlobals& g,const TitleControllerServices& services){
     if(!object||size<TitleOwnerPcSize||!services.call||license.size()<PcLicenseBytes)return false;
     Bytes owner(object,size);const OptionCalls call{object,services};
-    std::int32_t selected=owner.i32(0x34);
+    std::int32_t selected=owner.i32(0x34);const std::int32_t list_row=selected;
     if(!call(0x48dda0,0x34))return false;
-    // Protected bridge after 4035F0: the race pause list lacks rows 0 and 2,
+    // After 4035F0: the race pause list lacks rows 0 and 2,
     // the same filter as 4D7440 / 4D60C0 (list index 0 -> option 1, 1 -> 3).
     if(g.root_state==3){if(selected>=0)++selected;if(selected>=2)++selected;}
     std::uint32_t action{};if(!call(0x48f5f0,0,1,action))return false;
+    if(enhancements::view_editor_menu()==enhancements::ViewEditorMenu::Open&&list_row>=0)   // port: the CUSTOM VIEW editor's rows
+        if(const auto took=enhancements::view_editor_action(std::size_t(list_row),action,[&]{return call(0x4249f0,0,1);}))return *took;
+    if(enhancements::enhancements_menu_state()==enhancements::EnhancementsMenuState::Open&&list_row>=0)   // port: the ENHANCEMENTS menu's rows
+        if(const auto took=enhancements::enhancements_menu_action(std::size_t(list_row),action,[&]{return call(0x4249f0,0,1);})){
+            if(enhancements::enhancements_menu_take_leave()){   // port: a direct menu's BACK: the Options / pause list (case 1)
+                title_settings_apply_4d76f0(owner,license,g.root_state);
+                owner.put32(0x9ac,owner.u32(0x9ac)+1);owner.put32(0x9b4,0);owner.put32(0x9b0,1);return true;
+            }
+            return *took;
+        }
+    // port: RESET is armed by one confirm only: back, up / down, left / right disarm it (48F5F0 also
+    // reports 12 the frame after a press, which must not).
+    if(action<=5u)enhancements::reset_disarm();
+    if(enhancements::reset_button_action(action))action=6;   // port: the RESET button
     switch(action){
-    case 0:if(g.feature_mask&1){owner.put32(0x9ac,owner.u32(0x9ac)+1);owner.put32(0x9b0,2);}return true;
+    case 6:   // port: RESET, the window's Triangle / Y / X, F1 button, twice
+        if(!enhancements::ResetRows||!enhancements::settings_reset_press())return true;
+        if(enhancements::settings_take_original_reset()){   // port: the original rows' defaults (4471A0), applied at Back as their own
+            frontend_option_set_446100(owner.sub(0x6dc,0x18),2);frontend_option_set_446100(owner.sub(0x6f4,0x18),0);
+            if(g.root_state==2&&enhancements::g_camera_views.start_custom)enhancements::set_custom_view_start(false);   // port: CAMERA Custom
+            frontend_option_set_446100(owner.sub(0x70c,0x18),0);frontend_option_set_446100(owner.sub(0x724,0x18),0);
+        }
+        return call(0x4249f0,0,1);
+    case 0:if(selected>3&&enhancements::settings_confirm(std::size_t(selected-4)))return call(0x4249f0,0,1);   // port: CUSTOM VIEW opens its editor
+        if(g.feature_mask&1){owner.put32(0x9ac,owner.u32(0x9ac)+1);owner.put32(0x9b0,2);}return true;
     case 1:title_settings_apply_4d76f0(owner,license,g.root_state);
         owner.put32(0x9ac,owner.u32(0x9ac)+1);owner.put32(0x9b4,0);owner.put32(0x9b0,1);return true;
     case 2:return call(0x48dc10,0x34,1);
     case 4:return call(0x48dc60,0x34,1);
     case 3:case 5:
         if(selected>3)return enhancements::settings_step(std::size_t(selected-4),action==5,[&]{return call(0x4249f0,0,1);});   // port: enhancement rows
+        if(selected==0&&g.root_state==2&&enhancements::custom_view_start_available()){   // port: CAMERA "Custom" after External
+            auto camera=owner.sub(0x6dc,0x18);const bool custom=enhancements::g_camera_views.start_custom;
+            if(action==5&&!custom&&frontend_option_index_446080(camera)==2){enhancements::set_custom_view_start(true);return call(0x4249f0,0x6dc,1);}
+            if(action==5&&custom)return true;
+            if(action==3&&custom){enhancements::set_custom_view_start(false);return call(0x4249f0,0x6dc,1);}
+        }
         return selected<0||option_step(owner,call,0x6dc+std::size_t(selected)*0x18,action==5);
     default:return true;
     }
@@ -222,6 +272,7 @@ void title_settings_apply_4d76f0(Bytes owner,Bytes license,std::uint32_t root_st
     license.put8(0xe9,std::uint8_t(frontend_option_index_446080(owner.sub(0x724,0x18))));flag();
 }
 bool FrontendTitleWidgets::settings_display_4d60c0(){
+    {bool ok{};if(enhancements::SettingsAccess::editor(*this,ok))return ok;}   // port: the CUSTOM VIEW editor's rows
     const auto& font=fonts_.fonts[9];int row=0;
     for(unsigned i=0;i<4;++i){
         if(globals_.root_state==3&&(i==0||i==2))continue;
@@ -230,12 +281,16 @@ bool FrontendTitleWidgets::settings_display_4d60c0(){
         auto label=object_.sub(0x4ac+i*0x8c,0x8c);auto option=object_.sub(0x6dc+i*0x18,0x18);
         const auto* text=text_.get(option.u32(8));   // 564C90 -> 465EB0
         if(!text){missing_=0x465eb0;return false;}
+        // Port: CAMERA "Custom" (custom_view_start) after External, the licence keeping External.
+        const bool custom_row=i==0&&enhancements::custom_view_start_available();
+        const bool custom=custom_row&&enhancements::g_camera_views.start_custom;
         if(i<3){
-            if(!frontend_scroll_text_set_4edcf0(label,font,*text))return false;
-            frontend_option_arrows_446090(option,x,y,0x97,images_);
+            if(custom?!frontend_scroll_text_set_4edcf0(label,font,enhancements::ui_text("Custom")):!frontend_scroll_text_set_4edcf0(label,font,*text))return false;
+            if(custom_row)arrows(images_,custom||option.i32(8)>option.i32(0),!custom,x,y,0x97,float(option.i32(0x14)));
+            else frontend_option_arrows_446090(option,x,y,0x97,images_);
             frontend_scroll_text_move_4edcc0(label,x,y);
         }else{
-            const int shift=language_==3?100:0;   // 4493C0() == 3
+            const int shift=language_==3&&!enhancements::OptionTextLabels?100:0;   // 4493C0() == 3 (its long sprite label; port: none for a text label)
             frontend_scroll_text_move_4edcc0(label,x+shift,y);
             if(!frontend_scroll_text_set_4edcf0(label,font,*text))return false;
             frontend_option_arrows_446090(option,x+shift,y,0x97-shift,images_);
@@ -251,16 +306,30 @@ bool FrontendTitleWidgets::settings_display_4d60c0(){
 // steering slider +73C (5CC118 values 1..9, license byte +EB).
 bool FrontendTitleWidgets::controls_init_4d7780(){
     if(license_.size()<PcLicenseBytes||!list_ready()){missing_=0x4d7780;return false;}
-    if(!list_->initialize_48d970(0x5cbf10,frontend_title_sprite_table(),1,2,1,0,96,nullptr,0))return false;
+    // Port (enhancements_menu.hpp page Controls): text rows after the two sprite rows, the text
+    // format of Settings' list (4D7440) for them.
+    std::array<std::uint8_t,0x438> data{};Bytes format(data.data(),data.size());
+    const bool extra=enhancements::OptionTextLabels;
+    if(extra){
+        frontend_text_format_construct_48d570(format);
+        format.put32(0x404,layers_.scene_ids[2]);format.put32(0x408,0x20);format.put8(0x41c,0);
+        format.putf(0x42c,-150-enhancements::OptionsWiden);format.putf(0x430,-7);
+    }
+    if(!list_->initialize_48d970(0x5cbf10,frontend_title_sprite_table(),1,2,1,0,96,extra?&format:nullptr,extra?1:0))return false;
     auto header=object_.sub(0x34,PcFrontendChoiceListBytes);
     header.putf(0x24,list_x);header.putf(0x28,list_y);header.put32(0x2c,layers_.scene_ids[1]);
     unsigned index{};
-    for(unsigned row=0x13;row<=0x14;++row)if(!list_->add_sprite_48e390(row,previous_,index))return false;
+    for(unsigned row=0x13;row<=0x14;++row){   // port (OptionTextLabels): as text, aligned with the added rows
+        if(extra){if(!enhancements::SettingsAccess::label_row(*this,row==0x13?"CONFIGURATION":"SENSITIVITY"))return false;}
+        else if(!list_->add_sprite_48e390(row,previous_,index))return false;
+    }
     auto slider=object_.sub(0x73c,PcFrontendSliderBytes);
-    frontend_slider_init_446340(slider,0x5cc118,1,9,list_x+68,list_y+row_step,layers_.scene_ids[2]);
+    frontend_slider_init_446340(slider,0x5cc118,1,9,list_x+68+enhancements::OptionsWiden,list_y+row_step,layers_.scene_ids[2]);
     slider.puti(0xac,license_.i8(0xeb));
     object_.put32(0x9ac,object_.u32(0x9ac)+1);
-    return options_window(70,110,500,100);   // 692C40 / 692C10 / 692C3C / 692C34
+    if(!enhancements::SettingsAccess::extra_init(*this,enhancements::EnhancementsPage::Controls,2))return false;
+    return options_window(70,110,500,100+int(enhancements::SettingsAccess::extra_height(enhancements::EnhancementsPage::Controls)),
+                          enhancements::ResetRows?6:2,enhancements::ui_text("RESET"));   // 692C40 / 692C10 / 692C3C / 692C34 (port: RESET Triangle / Y / X, F1; taller for the added rows)
 }
 bool title_controls_control_4d8890(std::uint8_t* object,std::size_t size,Bytes license,
                                    const TitleMenuGlobals&,const TitleControllerServices& services){
@@ -268,7 +337,14 @@ bool title_controls_control_4d8890(std::uint8_t* object,std::size_t size,Bytes l
     Bytes owner(object,size);const OptionCalls call{object,services};
     if(!call(0x48dda0,0x34)||!call(0x4469c0,0x73c))return false;
     std::uint32_t action{};if(!call(0x48f5f0,0,1,action))return false;
+    if(action<=5u)enhancements::reset_disarm();
+    if(enhancements::reset_button_action(action))action=6;   // port: the RESET button
     switch(action){
+    case 6:   // port: RESET (Triangle / Y / X, F1, twice), the steering slider's default (4471A0: +EB 4)
+        if(!enhancements::ResetRows)return true;
+        if(enhancements::reset_press(enhancements::ResetTarget::Controls)){owner.puti(0x73c+0xac,4);if(!call(0x446440,0x73c))return false;
+            enhancements::extra_reset(enhancements::EnhancementsPage::Controls);}   // port: the added rows too
+        return call(0x4249f0,0,1);
     case 0:
         if(owner.i32(0x34)!=0)return true;
         owner.put32(0x9b4,0x15);owner.put32(0x9b0,1);owner.put32(0x9ac,owner.u32(0x9ac)+1);
@@ -279,7 +355,10 @@ bool title_controls_control_4d8890(std::uint8_t* object,std::size_t size,Bytes l
         owner.put32(0x9ac,owner.u32(0x9ac)+1);owner.put32(0x9b4,0);owner.put32(0x9b0,1);return true;
     case 2:return call(0x48dc10,0x34,1);
     case 4:return call(0x48dc60,0x34,1);
-    case 3:case 5:return owner.i32(0x34)!=1||slider_step(owner,call,0x73c,action==5);
+    case 3:case 5:
+        if(owner.i32(0x34)>=2)   // port: an added row (enhancements_menu.hpp page Controls)
+            return enhancements::extra_step(std::size_t(owner.i32(0x34)-2),action==5,[&]{return call(0x4249f0,0,1);});
+        return owner.i32(0x34)!=1||slider_step(owner,call,0x73c,action==5);
     default:return true;
     }
 }
@@ -288,7 +367,8 @@ bool FrontendTitleWidgets::controls_display_4d62a0(){
     // printing; only the slider row draws its arrows.
     frontend_slider_arrows_4463a0(object_.sub(0x73c,PcFrontendSliderBytes),int(field_x),
         int(float(int(field_y))+row_step),0x97,images_);
-    return true;
+    if(!enhancements::SettingsAccess::extra_display(*this,2))return false;   // port: the added rows' values
+    return enhancements::SettingsAccess::reset_footer(*this,enhancements::ResetTarget::Controls);   // port: RESET's "CONFIRM?"
 }
 bool FrontendTitleWidgets::controls_close_4d6340(){
     unsigned r{};
@@ -300,26 +380,58 @@ bool FrontendTitleWidgets::controls_close_4d6340(){
 // 4D63F0 close. Sliders +7FC (SE, license +D4 -> 42EFA0) and +8BC (BGM,
 // +D0 -> 42FC90), 5CC048 values 0..10; option +97C (texts 23..24, byte +ED)
 // has no list row.
+// Port (VEHICLE VOLUME, enhancements::engine_volume): a row between the effects and the music (user
+// 2026-10-19), its slider at +73C (the Controls screen's slider, free here); the music row is then
+// the list's row 2 (the +97C option stays unreachable).
+namespace {
+constexpr std::size_t EngineSlider=0x73c;
+constexpr float MusicRow=enhancements::AudioEngineRow?2.f:1.f;
+// The list row the original control reads: 0 SE, 1 BGM, 2 the +97C option (VEHICLE VOLUME here).
+int audio_row_4d89b0(int row){return enhancements::AudioEngineRow?(row==1?2:row==2?1:row):row;}
+}
 bool FrontendTitleWidgets::audio_init_4d78c0(){
     if(license_.size()<PcLicenseBytes||!list_ready()){missing_=0x4d78c0;return false;}
-    if(!list_->initialize_48d970(0x5cbf10,frontend_title_sprite_table(),1,2,1,0,96,nullptr,0))return false;
+    // Port: with the EFFECTS / VEHICLE VOLUME text rows, the text format of Settings' list (4D7440) as well.
+    std::array<std::uint8_t,0x438> data{};Bytes format(data.data(),data.size());
+    if(enhancements::AudioEngineRow){
+        frontend_text_format_construct_48d570(format);
+        format.put32(0x404,layers_.scene_ids[2]);format.put32(0x408,0x20);format.put8(0x41c,0);
+        format.putf(0x42c,-150-enhancements::OptionsWiden);format.putf(0x430,-7);
+    }
+    if(!list_->initialize_48d970(0x5cbf10,frontend_title_sprite_table(),1,2,1,0,96,
+                                 enhancements::AudioEngineRow?&format:nullptr,enhancements::AudioEngineRow?1:0))return false;
     auto header=object_.sub(0x34,PcFrontendChoiceListBytes);
     header.putf(0x24,list_x);header.putf(0x28,list_y);header.put32(0x2c,layers_.scene_ids[1]);
     unsigned index{};
-    for(unsigned row=0x15;row<=0x16;++row)if(!list_->add_sprite_48e390(row,previous_,index))return false;
+    // With VEHICLE VOLUME the three rows use text labels: the SE
+    // row reads EFFECTS VOLUME in place of sprite 0x15 (SOUND VOLUME; it sets the effects' master,
+    // the engine included), then VEHICLE VOLUME, then MUSIC VOLUME in place of sprite 0x16.
+    if(enhancements::AudioEngineRow){
+        if(!enhancements::SettingsAccess::label_row(*this,"EFFECTS VOLUME")||
+           !enhancements::SettingsAccess::label_row(*this,"VEHICLE VOLUME")||
+           !enhancements::SettingsAccess::label_row(*this,"MUSIC VOLUME"))return false;
+    }else for(unsigned row=0x15;row<=0x16;++row)if(!list_->add_sprite_48e390(row,previous_,index))return false;
     const auto layer=layers_.scene_ids[2];
-    for(auto [off,field,y]:{std::tuple<std::size_t,std::size_t,float>{0x7fc,0xd4,list_y},{0x8bc,0xd0,list_y+row_step}}){
+    for(auto [off,field,y]:{std::tuple<std::size_t,std::size_t,float>{0x7fc,0xd4,list_y},{0x8bc,0xd0,list_y+MusicRow*row_step}}){
         auto slider=object_.sub(off,PcFrontendSliderBytes);
-        frontend_slider_init_446340(slider,0x5cc048,0,10,list_x,y,layer);
+        frontend_slider_init_446340(slider,0x5cc048,0,10,list_x+enhancements::OptionsWiden,y,layer);
         auto value=license_.i32(field);if(value>10||value<0){value=0;license_.puti(field,0);}
         slider.puti(0xac,value);
     }
     frontend_option_init_445fe0(object_.sub(0x97c,0x18),0x23,0x24,0,layer);
     frontend_option_set_446100(object_.sub(0x97c,0x18),license_.i8(0xed));
+    if(enhancements::AudioEngineRow){
+        auto slider=object_.sub(EngineSlider,PcFrontendSliderBytes);
+        frontend_slider_init_446340(slider,0x5cc048,0,enhancements::EngineVolumeMax,list_x+enhancements::OptionsWiden,list_y+row_step,layer);
+        slider.puti(0xac,enhancements::engine_volume());
+    }
+    // Port (enhancements_menu.hpp page Audio): CUSTOM MUSIC and the CD switcher rows after the volumes.
+    if(enhancements::AudioEngineRow&&!enhancements::SettingsAccess::extra_init(*this,enhancements::EnhancementsPage::Audio,3))return false;
     // 48E200 counts the rows whose +4 is set (all of them here).
     int visible{};for(std::size_t i=0;i<list_->size();++i)visible+=list_->row(i).u32(4)!=0;
     const float height=float(visible)*header.f32(0x20)+24.f;
-    if(!options_window(120,110,380,160))return false;   // 692C20 / 692C10 / 692C24 / 692C4C
+    if(!options_window(int(120-enhancements::OptionsWiden),110,int(380+2*enhancements::OptionsWiden),
+                       160+(enhancements::AudioEngineRow?int(row_step+enhancements::SettingsAccess::extra_height(enhancements::EnhancementsPage::Audio)):0),enhancements::ResetRows?6:2,enhancements::ui_text("RESET")))return false;   // 692C20 / 692C10 / 692C24 / 692C4C (port: RESET Triangle / Y / X, F1; a row taller with ENGINE VOLUME)
     object_.sub(0x9bc,PcFrontendWindowBytes).put16(0x38,std::uint16_t(unsigned(int(height))+80));   // 48CAC0
     object_.put32(0x9ac,object_.u32(0x9ac)+1);
     return true;
@@ -329,8 +441,24 @@ bool title_audio_control_4d89b0(std::uint8_t* object,std::size_t size,Bytes lice
     if(!object||size<TitleOwnerPcSize||!services.call||license.size()<PcLicenseBytes)return false;
     Bytes owner(object,size);const OptionCalls call{object,services};
     std::uint32_t action{};if(!call(0x48f5f0,0,0,action))return false;
+    if(action<=5u)enhancements::reset_disarm();
+    if(enhancements::reset_button_action(action))action=6;   // port: the RESET button
     switch(action){
-    case 0:if(g.feature_mask&1){owner.put32(0x9ac,owner.u32(0x9ac)+1);owner.put32(0x9b0,2);}return true;
+    case 6:   // port: RESET (Triangle / Y / X, F1, twice), SE / BGM 10 and +ED 0 (4471A0), heard at once
+        if(!enhancements::ResetRows)return true;
+        if(enhancements::reset_press(enhancements::ResetTarget::Audio)){
+            owner.puti(0x7fc+0xac,10);owner.puti(0x8bc+0xac,10);frontend_option_set_446100(owner.sub(0x97c,0x18),0);
+            if(!call(0x446440,0x7fc)||!call(0x446440,0x8bc)||!slider_volume(owner,call,0x8bc,0x42fc90)||
+               !slider_volume(owner,call,0x7fc,0x42efa0))return false;
+            if(enhancements::AudioEngineRow){
+                owner.puti(EngineSlider+0xac,enhancements::EngineVolumeDefault);enhancements::set_engine_volume(enhancements::EngineVolumeDefault);
+                if(!call(0x446440,EngineSlider))return false;
+                enhancements::extra_reset(enhancements::EnhancementsPage::Audio);   // port: the added rows too
+            }
+        }
+        return call(0x4249f0,0,1);
+    case 0:
+        if(g.feature_mask&1){owner.put32(0x9ac,owner.u32(0x9ac)+1);owner.put32(0x9b0,2);}return true;
     case 1:
         if(!slider_volume(owner,call,0x7fc,0x42efa0))return false;
         title_audio_apply_4d7ab0(owner,license);
@@ -339,12 +467,19 @@ bool title_audio_control_4d89b0(std::uint8_t* object,std::size_t size,Bytes lice
         return slider_volume(owner,call,0x7fc,0x42efa0)&&call(action==2?0x48dc10:0x48dc60,0x34,1);
     case 3:case 5:{
         const bool up=action==5;
-        switch(owner.i32(0x34)){
+        if(enhancements::AudioEngineRow&&owner.i32(0x34)>=3)   // port: an added row (enhancements_menu.hpp page Audio)
+            return enhancements::extra_step(std::size_t(owner.i32(0x34)-3),up,[&]{return call(0x4249f0,0,1);});
+        switch(audio_row_4d89b0(owner.i32(0x34))){
         case 0:return slider_step(owner,call,0x7fc,up)&&slider_volume(owner,call,0x7fc,0x42efa0);
         // The BGM row also sends its own level to 42EFA0 (PC behaviour).
         case 1:return slider_step(owner,call,0x8bc,up)&&slider_volume(owner,call,0x8bc,0x42fc90)&&
                       slider_volume(owner,call,0x8bc,0x42efa0);
-        case 2:return option_step(owner,call,0x97c,up);
+        case 2:
+            if(enhancements::AudioEngineRow){   // port: VEHICLE VOLUME, heard at once
+                if(!slider_step(owner,call,EngineSlider,up))return false;
+                enhancements::set_engine_volume(owner.i32(EngineSlider+0xac));return true;
+            }
+            return option_step(owner,call,0x97c,up);
         default:return true;
         }
     }
@@ -363,13 +498,19 @@ bool FrontendTitleWidgets::audio_display_4d6370(){
     if(!call(0x48dda0,0x34,0,r)||!slider_tick_4469c0(0x7fc)||!slider_tick_4469c0(0x8bc))return false;
     const int x=int(field_x),y=int(float(int(field_y)));
     frontend_slider_arrows_4463a0(object_.sub(0x7fc,PcFrontendSliderBytes),x,y,0x97,images_);
-    frontend_slider_arrows_4463a0(object_.sub(0x8bc,PcFrontendSliderBytes),x,int(float(int(field_y))+row_step),0x97,images_);
-    return true;
+    frontend_slider_arrows_4463a0(object_.sub(0x8bc,PcFrontendSliderBytes),x,int(float(int(field_y))+MusicRow*row_step),0x97,images_);
+    if(enhancements::AudioEngineRow){
+        if(!slider_tick_4469c0(EngineSlider))return false;
+        frontend_slider_arrows_4463a0(object_.sub(EngineSlider,PcFrontendSliderBytes),x,int(float(int(field_y))+row_step),0x97,images_);
+        if(!enhancements::SettingsAccess::extra_display(*this,3))return false;   // port: the added rows' values
+    }
+    return enhancements::SettingsAccess::reset_footer(*this,enhancements::ResetTarget::Audio);   // port: RESET's "CONFIRM?"
 }
 bool FrontendTitleWidgets::audio_close_4d63f0(){
     unsigned r{};
     if(!call(0x48e440,0x34,0,r)||!ui_.call(0x465250,object_.sub(0x7fc+4,0xa0),nullptr,0,r)||
        !ui_.call(0x465250,object_.sub(0x8bc+4,0xa0),nullptr,0,r)||!call(16,0x9bc,0,r))return false;
+    if(enhancements::AudioEngineRow&&!ui_.call(0x465250,object_.sub(EngineSlider+4,0xa0),nullptr,0,r))return false;
     object_.put8(0x9b8,1);return true;
 }
 
@@ -384,8 +525,12 @@ bool FrontendTitleWidgets::pause_call(unsigned pc,unsigned a0,unsigned a1,unsign
 }
 bool FrontendTitleWidgets::confirm_window(unsigned id){
     const auto* body=text_.get(id);if(!body){missing_=0x465eb0;return false;}
+#if OR2_ENHANCEMENTS
+    return enhancements::MenuAccess::style_dialog(*this,object_.u32(0x9ac)==13?"retry":"quit",*body);
+#else
     return frontend_window_init_48d0c0(object_.sub(0x9bc,PcFrontendWindowBytes),fonts_,text_,lines_,"",*body,
         3,120,110,380,150,layers_.scene_ids[0],0);
+#endif
 }
 // 7C24EC (license +10C) += 4505D0, then license +3F4 |= 2.
 bool FrontendTitleWidgets::add_play_time(){
@@ -508,6 +653,9 @@ bool FrontendTitleWidgets::config_call(std::uint32_t pc,std::size_t offset,const
     case 0x48f5f0:case 0x4249f0:{unsigned r{};const bool ok=service(pc,storage_,offset,int(arg(0)),r);result=r;return ok;}
     case 0x4536f0:result=globals_.feature_mask&arg(0);return true;
     case 0x48d0c0:   // (title, body, flags, x, y, width, height, layer, decoration) on the window +9BC
+#if OR2_ENHANCEMENTS
+        if(menu_&&menu_->configuration_return)return enhancements::MenuAccess::configuration_window(*this,str(0),str(1),arg(2),arg(7),arg(8),f(4)+f(6));
+#endif
         return frontend_window_init_48d0c0(object_.sub(offset,PcFrontendWindowBytes),fonts_,text_,lines_,str(0),str(1),
             std::uint8_t(arg(2)),f(3),f(4),f(5),f(6),arg(7),std::uint8_t(arg(8)));
     case 0x48ee80:{auto w=object_.sub(offset,PcTextWidgetBytes);return frontend_text_set_48f280(w,str(1),w.u32(0x450),w.u32(0x474));}
@@ -518,7 +666,8 @@ bool FrontendTitleWidgets::config_call(std::uint32_t pc,std::size_t offset,const
     case 0x465250:{unsigned r{};return ui_.call(0x465250,object_.sub(offset,0xa0),nullptr,0,r);}
     case 0x48ca30:frontend_window_suspend_48ca30(object_.sub(offset,PcFrontendWindowBytes));return true;   // window vtable +10
     case 0x42d280:   // (token, x, y, frame, layer, colour)
-        images_.push_back({0x42d280,0,arg(0),arg(5),std::int32_t(arg(1)),std::int32_t(arg(2)),std::int32_t(arg(3)),0,0,float(std::int32_t(arg(4)))});
+        {const auto bits=arg(4);float layer;std::memcpy(&layer,&bits,4);   // 42D280's 5th argument is a float (the layer)
+        images_.push_back({0x42d280,0,arg(0),arg(5),std::int32_t(arg(1)),std::int32_t(arg(2)),std::int32_t(arg(3)),0,0,layer});}
         return true;
     case 0x42ca60:print_.font=arg(0);return print_.font<fonts_.fonts.size();
     case 0x42ccb0:print_.layer=arg(0);return true;
@@ -531,12 +680,17 @@ bool FrontendTitleWidgets::config_call(std::uint32_t pc,std::size_t offset,const
         const auto text=str(1);std::int32_t width=0;
         for(std::size_t i=0;i<text.size()&&text[i];++i){
             const auto c=std::uint8_t(text[i]);
+            if(frontend_cjk_pair(text,i)){   // Port (Japanese): a CJK pair, one glyph
+                const unsigned code=frontend_cjk_code(c,std::uint8_t(text[i+1]));
+                width+=frontend_cjk_width(font,style,code);if(width>std::int32_t(arg(0)))break;
+                FrontendGlyph g;if(frontend_cjk_glyph(font,style,cursor,code,g))glyphs_.push_back(g);
+                frontend_cjk_advance(font,style,cursor,code);++i;continue;}
             const char one[2]{char(c),0};
             if(c!=0xa)width+=frontend_text_width_42c480(font,style,std::string_view(one,1));
             if(width>std::int32_t(arg(0)))break;
             FrontendGlyph g;
             if(frontend_text_glyph_42c860(font,style,cursor,c,g))glyphs_.push_back(g);
-            frontend_text_advance_42c610(font,style,cursor,c,i+1<text.size()?std::uint8_t(text[i+1]):0);
+            frontend_text_advance_42c610(font,style,cursor,c,i+1<text.size()&&!frontend_cjk_pair(text,i+1)?std::uint8_t(text[i+1]):0);
         }
         print_.x=cursor.x;print_.y=cursor.y;return true;}
     }
@@ -562,13 +716,15 @@ bool FrontendTitleWidgets::config_call(std::uint32_t pc,std::size_t offset,const
 }
 bool FrontendTitleWidgets::invoke(unsigned pc,std::size_t offset,unsigned& result){
     result=0;bool ok=false;
+#if OR2_ENHANCEMENTS
+    if(offset==0){if(const auto handled=enhancements::MenuAccess::control(*this,pc,result))return *handled;}
+#endif
     const TitleControllerServices services{this,[](void* p,unsigned entry,std::uint8_t* object,
         std::size_t off,int arg,unsigned& out){return static_cast<FrontendTitleWidgets*>(p)->service(entry,object,off,arg,out);},globals_.root_state};
     auto* object=storage_;
-    // Controls > Configuration (stage 21, 4D7E00 / 4D7FB0) remaps PC DirectInput
-    // devices and its control loop goes through the protected code: not ported.
-    // Port behaviour: the choice closes the Controls window (stage 8, 4D6340)
-    // and returns to the Options list instead of leaving the menu stuck.
+    // Controls > Configuration (stage 21, 4D7E00 / 4D7FB0 / 4D6E50): the input layer's port
+    // (pc_input_devices.cpp native_pc_input_config_runner). Without an input layer the choice
+    // closes the Controls window (stage 8, 4D6340) and returns to the Options list.
     if(offset==0&&(pc==0x4d7e00||pc==0x4d7fb0||pc==0x4d6e50)&&config_runner_){
         ok=config_runner_(config_user_,pc,*this,result);
         if(!ok&&!missing_)missing_=pc;
@@ -580,6 +736,9 @@ bool FrontendTitleWidgets::invoke(unsigned pc,std::size_t offset,unsigned& resul
             list_=std::make_unique<FrontendChoiceList>(object_.sub(0x34,PcFrontendChoiceListBytes),ui_,fonts_);
             ok=frontend_title_init_4d5e40(object_,*list_,fonts_,text_,lines_,globals_,layers_,{},previous_);
             if(!ok)list_.reset();
+#if OR2_ENHANCEMENTS
+            if(ok)ok=enhancements::MenuAccess::root(*this);
+#endif
         }
     }else if(pc==0x48d420&&offset==0x9bc){
         ok=title_controller_tick_48d420(object+offset,PcFrontendWindowBytes,services,result);
@@ -606,6 +765,17 @@ bool FrontendTitleWidgets::invoke(unsigned pc,std::size_t offset,unsigned& resul
     else if(offset==0&&pc==0x4d66d0)ok=close_init_4d66d0();
     else if(offset==0&&pc==0x4d7da0)ok=close_control_4d7da0();
     else if(pc==0x4d7260&&offset==0){
+#if OR2_ENHANCEMENTS
+        if(menu_&&menu_->active)return enhancements::MenuAccess::display(*this);
+#endif
+        // Keep the control-owned list, replace the last display's submissions.
+        // Otherwise each extra 120 Hz image appends a second alpha-blended
+        // window and text layer until the next 60 Hz control clears them.
+        if(display_started_){
+            glyphs_.resize(control_glyphs_);images_.resize(control_images_);icons_.resize(control_icons_);
+        }else{
+            control_glyphs_=glyphs_.size();control_images_=images_.size();control_icons_=icons_.size();display_started_=true;
+        }
         ok=frontend_window_display_48c5f0(object_.sub(0x9bc,PcFrontendWindowBytes),fonts_,lines_,glyphs_,images_,icons_);
         const auto target=title_owner_control_target_4d7260(object_.u32(0x9ac));
         if(ok&&target==0x4d60c0)ok=settings_display_4d60c0();

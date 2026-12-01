@@ -28,7 +28,7 @@ if(only=="autoscene_probe"){
     constexpr unsigned base=0x50000000u,stubs=base,values=base+0x7000u,trace=base+0x10000u,TraceMax=0x6000u;
     constexpr unsigned Work=base+0x400000u,Data=base+0x410000u,Heap=base+0x440000u,HeapSize=0x40000u,Bump=base+0x8000u;
     constexpr unsigned Car=base+0x480000u,RobotA=base+0x481000u,RobotB=base+0x482000u,RobotWorks=base+0x483000u,Block=base+0x484000u;
-    map_at(base,0x490000,PROT_READ|PROT_WRITE|PROT_EXEC);map_original_arithmetic_bridge(file);
+    map_at(base,0x490000,PROT_READ|PROT_WRITE|PROT_EXEC);
     {   const std::size_t text_file=pe_file_offset(file,0x401000u);
         for(std::uint32_t a=0x401000u;a<0x401000u+0x194881u;a+=0x100u){
             const std::size_t n=std::min<std::size_t>(0x100u,0x401000u+0x194881u-a);

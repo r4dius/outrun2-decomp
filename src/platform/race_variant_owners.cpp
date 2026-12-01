@@ -33,7 +33,7 @@ struct Variant8 {
     std::uint32_t by_stage_836178[15]{};    // points by stage (836178 also the last total, 495688)
     std::uint32_t total_8361b8{};           // points of the current stage
 };
-Variant8& variant8(NativeRuntimeContext& c){static std::map<const NativeRuntimeContext*,Variant8> s;return s[&c];}
+Variant8& variant8(NativeRuntimeContext& c);
 void set_gate_8361b4(NativeRuntimeContext& c,std::uint8_t v){c.start_mode.route_gate_8361b4=v;c.race.car_world.gate_8361b4=v;}
 float f32(const std::uint8_t* p){float v;std::memcpy(&v,p,4);return v;}
 // 495740 (function 0x23 init): gate 8361B4 = 1, loader phase 1, every count cleared.
@@ -161,7 +161,21 @@ struct Variant9 {
     std::uint32_t field(std::uint32_t rec,std::uint32_t o){std::uint32_t v;std::memcpy(&v,at(rec+o,4),4);return v;}
     void set_field(std::uint32_t rec,std::uint32_t o,std::uint32_t v){std::memcpy(at(rec+o,4),&v,4);}
 };
-Variant9& variant9(NativeRuntimeContext& c){static std::map<const NativeRuntimeContext*,Variant9> s;return s[&c];}
+// Platform lifetime: a context owns both sets of globals. Keep the registry
+// alive only while its function-local store exists, including static shutdown.
+struct VariantStates {Variant8 v8{};Variant9 v9{};};
+using VariantStateMap=std::map<const NativeRuntimeContext*,VariantStates>;
+VariantStateMap* live_variants{};
+VariantStates& variants(NativeRuntimeContext& c){
+    struct Store {
+        VariantStateMap values{};
+        Store(){live_variants=&values;}
+        ~Store(){live_variants=nullptr;}
+    };
+    static Store store;return store.values[&c];
+}
+Variant8& variant8(NativeRuntimeContext& c){return variants(c).v8;}
+Variant9& variant9(NativeRuntimeContext& c){return variants(c).v9;}
 const auto& player_car(NativeRuntimeContext& c){return c.event_function36.car_select.car_799d18;}
 std::int32_t player_segment(NativeRuntimeContext& c){std::int16_t v;std::memcpy(&v,player_car(c).data()+0x64,2);return v;}
 // 44B780: the segment count of the course section ([[7D3188]+14]+7C), 0 without one.
@@ -224,19 +238,7 @@ void racers_release_47da40(NativeRuntimeContext& c,driving::PcMatrixStack& st){
         std::uint32_t id;std::memcpy(&id,r.racers_80fb00.data()+std::size_t(i)*RacerRecordBytes+0x4cu,4);
         if(id!=0xffffffffu&&!native_race_score(c,st,0x4763d0u,id))throw std::runtime_error("47DA40: 4763D0 refused");
     }
-    r.special_80fb28=0;c.start_mode.scene_owner_special_driver_80fb28=0;
-    r.table_80fb20.clear();r.table_80fb1c.clear();r.table_80fb30.clear();
-    // 4957F0 -> 496320 belongs to the mission selection (variant 6), not set in variant 9
-    for(std::uint32_t i=0;i<r.count_80fb04&&!r.racers_80fb00.empty();++i){
-        const auto* p=r.racers_80fb00.data()+std::size_t(i)*RacerRecordBytes;
-        std::uint32_t used;std::memcpy(&used,p+0x60,4);
-        if(!used)continue;
-        const std::uint8_t k=p[0x76];
-        if(k>=r.rival_8514a4.size())throw std::out_of_range("505370: rival index outside 8514A4");
-        std::memcpy(&r.rival_8514a4[k],p+0x20,4);
-    }
-    r.racers_80fb00.clear();r.count_80fb04=0;
-    c.race.car_world.gate_80fb14=0;r.config_80fb0c=0;
+    native_race_racers_destroy_47d970(c);
 }
 // 4B02B0: 47D950(record) = 47CF40(record, 1) then 47D8B0 (the racers on the course).
 void racers_spawn_4b02b0(NativeRuntimeContext& c,driving::PcMatrixStack& st){
@@ -248,6 +250,9 @@ void racers_spawn_4b02b0(NativeRuntimeContext& c,driving::PcMatrixStack& st){
     rs.car_present=car.size()>0x260;if(rs.car_present){rs.car_byte11=std::int8_t(car[0x11]);std::memcpy(&rs.car_word25e,car.data()+0x25e,2);}
     rs.network_686258=v.get(0x686258u);
     rs.selection_836374=c.start_mode.selection_active_836374;
+    const auto& manager=c.mission.manager;
+    const auto n=std::min<std::size_t>(manager.v83639c,manager.racers_8361c0.size());
+    rs.preset_8361c0.assign(manager.racers_8361c0.begin(),manager.racers_8361c0.begin()+n);
     const auto* text=c.event_function36.frontend_text;{const auto* t=text?text->get(0x3d7):nullptr;rs.text_3d7=t?*t:std::string();}
     if(!racer_setup_47cf40(c.mission.racers,rs,v.record_8421d4,true))
         throw std::runtime_error("47CF40: racer setup stopped at "+std::to_string(rs.missing));
@@ -371,18 +376,23 @@ void road_place_4fb090(NativeRuntimeContext& c,std::int16_t segment,std::uint32_
 // 505CA0(segment, object, lift, sx, sy) (thiscall 7F9460): within 50 segments before the
 // segment (and 2 after), the marker object on the course run at the segment, lifted by
 // lift + 4, turned to the run and scaled (sx, sy, 1); a second one on the branch's run when
-// the stage has one there (44F0F0, hint 44DDC0).
+// the stage has one there (44F0F0, hint 44DDC0). With the C2C request manager active
+// (55A930) both are translated up by its +190 word.
 void road_marker_505ca0(NativeRuntimeContext& c,PcSceneRenderer& r,std::int32_t segment,std::uint32_t object,
                         float lift,float sx,float sy){
-    if(c.start_mode.manager_state_7f94c0)throw std::runtime_error("505CA0: the LAN offset [7F9460+190] is not ported");
+    float raise=0.0f;
+    if(c.start_mode.manager_state_7f94c0)std::memcpy(&raise,native_race_traffic(c).requests_7f9460.data()+0x190u,4);
     const std::int32_t player=player_segment(c);
     if(player>=segment+2||player<=segment-50)return;
+    // START made the marker resource resident; install its PMT bank before
+    // this immediate draw, just as the AREA draw-list executor does.
+    if(object!=0xffffffffu&&!native_race_bank_ensure(c,r,object>>16))return;
     auto& m=native_race_area_memory(c,&r,false);
     auto& q=r.queue_context();auto& st=q.matrices;
     CourseProbe pos{};std::array<float,3> angles{};
     auto draw=[&]{
         driving::pc_matrix_load(st,m.bytes(0x7d2da0u,64));                               // 44BEA0, 40A170
-        driving::pc_matrix_translate_vector(st,{pos.x,pos.y,pos.z});                     // 40A290
+        driving::pc_matrix_translate_vector(st,{pos.x,pos.y+raise,pos.z});               // 40A290
         driving::pc_matrix_rotate_y(st,angles[1]);driving::pc_matrix_rotate_x(st,angles[0]);
         driving::pc_matrix_rotate_z(st,angles[2]);                                       // 40A410 / 40A3E0 / 40A440
         std::array<float,16> k{sx,0,0,0, 0,sy,0,0, 0,0,1.0f,0, 0,0,0,1};                 // 40A360
@@ -407,6 +417,12 @@ void road_marker_505ca0(NativeRuntimeContext& c,PcSceneRenderer& r,std::int32_t 
     render_queue_flush_4052c0(r.flush_context(),q);
 }
 }
+// Platform lifetime: release only the state belonging to this runtime.
+void native_race_variants_release_context(NativeRuntimeContext& c){
+    if(live_variants)live_variants->erase(&c);
+}
+void native_race_road_marker_505ca0(NativeRuntimeContext& c,PcSceneRenderer& r,std::int32_t segment,std::uint32_t object,
+                                   float lift,float sx,float sy){road_marker_505ca0(c,r,segment,object,lift,sx,sy);}
 bool native_race_variant_invoke(NativeRuntimeContext& c,std::uint32_t callback,driving::PcMatrixStack& matrices){
     switch(callback){
     case 0x495740u:variant8_init_495740(c);return true;
@@ -442,6 +458,11 @@ std::uint32_t native_race_attack_value(NativeRuntimeContext& c,std::uint32_t pc,
         std::uint32_t bits;std::memcpy(&bits,&r,4);return bits;}
     default:throw std::invalid_argument("not a variant 9 accessor");
     }
+}
+void native_race_variant8_map(NativeRuntimeContext& c,PcRaceMemory& m){
+    auto& v=variant8(c);
+    m.map(0x836154u,reinterpret_cast<std::uint8_t*>(v.by_sector_836154),sizeof v.by_sector_836154);
+    m.map(0x836178u,reinterpret_cast<std::uint8_t*>(v.by_stage_836178),sizeof v.by_stage_836178);
 }
 void native_race_attack_map(NativeRuntimeContext& c,PcRaceMemory& m){
     auto& v=variant9(c);

@@ -1,14 +1,18 @@
-#include "d3d11_display.hpp"
-#include "d3d11_d3d9.hpp"
+#include "render/d3d11/d3d11_display.hpp"
+#include "render/d3d11/d3d11_d3d9.hpp"
 #include <memory>
+#include <mutex>
 #include <stdexcept>
 #include "renderer.hpp"
+#include "enhancements/hud_widescreen.hpp"
+#include "enhancements/video.hpp"
 #include "frame_profile.hpp"
 #include "platform/frontend_preview_pack.hpp"
 #include "platform/game_ui_pack.hpp"
 #include "platform/mesh_preview_pack.hpp"
 #include "platform/frontend_glyph_render.hpp"
 #include "platform/pc_soft_d3d9.hpp"
+#include "render/d3d9_relay.hpp"
 #include <cstdlib>
 #include "platform/pc_dds.hpp"
 #include "platform/frontend_images.hpp"
@@ -161,6 +165,10 @@ bool append_start_loading(platform::FrontendPreviewPack& frontend,
 // compositor (same vertices on both) ----
 constexpr std::uint32_t FramebufferWidth=1280u;
 constexpr std::uint32_t FramebufferHeight=720u;
+// The composed frame's width at FramebufferHeight: 1280 for 16:9 (the 4:3 PC
+// frame is centred in it), wider for the 21:9 / 32:9 screens (present_frame,
+// enhancements/video.hpp). The frontend quads keep their 4:3 shape in it.
+std::uint32_t g_frame_width=FramebufferWidth;
 constexpr std::uint32_t FrontendTransformIndex=8u;
 constexpr std::uint32_t FrontendVerticesPerDraw=4u;
 // The SPRANI instance pool is drawn by the ported PC 2D renderer (428170 ->
@@ -190,7 +198,7 @@ make_frontend_quad(const platform::FrontendPreviewPack& pack,
     constexpr float scene_width=float(platform::FrontendPreviewSceneWidth);
     constexpr float scene_height=float(platform::FrontendPreviewSceneHeight);
     const float scene_aspect=scene_width/scene_height;
-    constexpr float screen_aspect=float(FramebufferWidth)/float(FramebufferHeight);
+    const float screen_aspect=float(g_frame_width)/float(FramebufferHeight);
     float half_x=0.90f,half_y=0.90f;
     if(scene_aspect<screen_aspect)half_x=half_y*scene_aspect/screen_aspect;
     else half_y=half_x*screen_aspect/scene_aspect;
@@ -232,9 +240,9 @@ make_game_ui_quad(const platform::GameUiPack& pack,
                   const platform::GameUiDraw& draw){
     const auto& texture=pack.textures[draw.texture];
     constexpr float scene_width=640.0f,scene_height=480.0f;
-    constexpr float screen_aspect=float(FramebufferWidth)/float(FramebufferHeight);
+    const float screen_aspect=float(g_frame_width)/float(FramebufferHeight);
     constexpr float half_y=0.90f;
-    constexpr float half_x=half_y*(scene_width/scene_height)/screen_aspect;
+    const float half_x=half_y*(scene_width/scene_height)/screen_aspect;
     constexpr std::array<float,3> normal{{0.401422f,0.752666f,0.521849f}};
     std::array<platform::MeshPreviewVertex,FrontendVerticesPerDraw> vertices{};
     for(std::size_t i=0;i<vertices.size();++i){
@@ -258,11 +266,20 @@ make_game_ui_quad(const platform::GameUiPack& pack,
 namespace {
 struct RendererImpl {
     MenuGraphics menu;
-    using Display=D3D11Display;
-    using Device=D3D11D3D9Device;
+    using Display=render::D3D11Display;
+    using Device=render::D3D11D3D9Device;
     std::unique_ptr<Display> display;
     std::unique_ptr<Device> device;
-    std::function<void(platform::PcD3D9Device&)> scene;
+    // The render thread (render/d3d9_relay.hpp, as the Windows port): the game's scene is
+    // recorded into it and replayed on the device by a second core; OR2_RENDER_THREAD=0
+    // draws on the game thread.
+    std::unique_ptr<render::D3D9Relay> relay;bool in_scene{};
+    // Pipelined present: a race frame's end, composition and present run on the render
+    // thread behind the scene, while the game makes the next frame; renderer calls that
+    // touch the device or display first wait for it (settle). The stats it writes are
+    // under stats_mutex. OR2_PIPELINED_PRESENT=0 presents on the game thread.
+    bool pipelined{},pipeline_present{true};std::mutex stats_mutex;
+    std::function<void()> scene;
     std::string last_error;
     unsigned raster_frames{};
     std::uint64_t raster_us{},raster_peak_us{};
@@ -326,14 +343,27 @@ bool xbox_renderer_initialize(XboxRenderer& renderer,const char* frontend_path,s
     if(!impl->display->open(FramebufferWidth,FramebufferHeight,error)){delete impl;return false;}
     try{impl->device=std::make_unique<RendererImpl::Device>(impl->display->device(),impl->display->context(),640u,480u);}
     catch(const std::exception& e){error=e.what();delete impl;return false;}
+    if(const char* t=std::getenv("OR2_RENDER_THREAD");!t||std::strcmp(t,"0")!=0)impl->relay=std::make_unique<render::D3D9Relay>(*impl->device);
+    if(const char* p=std::getenv("OR2_PIPELINED_PRESENT");p&&std::strcmp(p,"0")==0)impl->pipeline_present=false;
     renderer.impl=impl;return true;
+}
+namespace {
+// Waits for a pipelined frame's present (renderer calls that touch the device or display).
+void settle(RendererImpl& r){
+    if(!r.relay||!r.pipelined)return;
+    r.pipelined=false;
+    try{r.relay->drain();}catch(const std::exception& e){r.last_error=e.what();std::fprintf(stderr,"Xbox renderer: %s\n",e.what());}
+}
 }
 void xbox_renderer_set_video(XboxRenderer& renderer,unsigned width,unsigned height,bool widescreen,unsigned msaa,bool fxaa){
     auto* r=static_cast<RendererImpl*>(renderer.impl);if(!r)return;
+    settle(*r);   // the pipelined present reads the frame shape
     g_widescreen=widescreen;r->video_width=width;r->video_height=height;r->video_msaa=msaa;r->video_fxaa=fxaa;r->video_pending=true;
 }
 void xbox_renderer_scene_to_frame(XboxRenderer& renderer){
-    auto* r=static_cast<RendererImpl*>(renderer.impl);if(r&&r->device)r->device->finish_scene();
+    auto* r=static_cast<RendererImpl*>(renderer.impl);if(!r||!r->device)return;
+    if(r->relay&&(r->in_scene||r->pipelined)){auto* d=r->device.get();r->relay->enqueue([d]{d->finish_scene();});}   // the 2D layer starts after the scene's packets
+    else r->device->finish_scene();
 }
 bool xbox_renderer_set_frontend_visible(XboxRenderer& renderer,bool visible){auto* impl=static_cast<RendererImpl*>(renderer.impl);if(!impl)return false;impl->frontend_visible=visible;return true;}
 bool xbox_renderer_set_movie_frame(XboxRenderer& renderer,const std::uint8_t* rgba,unsigned width,unsigned height){auto* r=static_cast<RendererImpl*>(renderer.impl);if(!r)return false;if(rgba&&(width==0u||height==0u||width>1920u||height>1080u))return false;r->movie_visible=rgba!=nullptr;
@@ -393,9 +423,13 @@ template<class Canvas> void paint_frontend(RendererImpl& r,Canvas& c,unsigned fr
 bool xbox_renderer_draw(XboxRenderer& renderer){auto* impl=static_cast<RendererImpl*>(renderer.impl);if(!impl)return false;++impl->stats.frames;
 
 if(impl->movie_visible)++impl->stats.movie_frames;if(impl->start_loading_visible)++impl->stats.loading_frames;else if(impl->frontend_visible&&impl->frontend_sprites){impl->stats.font_draws=static_cast<unsigned>(impl->menu.glyphs.size());if(impl->stats.font_draws)++impl->stats.font_frames;impl->stats.frontend_instances=0;impl->stats.frontend_instance_draws=0;const auto& instances=impl->frontend_sprites->instances();for(std::uint32_t h=0;h<instances.size()&&!g_pc_sprites;++h){const auto& instance=instances[h];if(!instance.allocated||!instance.visible)continue;const auto* scene=platform::find_frontend_preview_scene(impl->frontend,instance.token);const auto bank=instance.token>>16u;if(!scene||(bank!=0x44u&&bank!=0x2cu)){std::fprintf(stderr,"frontend unsupported instance token=%08x\n",instance.token);return false;}std::vector<platform::GameUiDraw> draws;std::string frame_error;if(!platform::game_ui_scene_frame_draws(bank==0x2cu?impl->menu.shared:impl->frontend_animation,instance.token&0xffffu,instance.frame,draws,&frame_error)){std::fprintf(stderr,"frontend token=%08x frame=%f: %s\n",instance.token,instance.frame,frame_error.c_str());return false;}for(auto& draw:draws)platform::frontend_sprite_transform(draw,instance,instance.canvas_width,instance.canvas_height);++impl->stats.frontend_instances;impl->stats.frontend_instance_draws+=static_cast<std::uint32_t>(draws.size());if(instance.token==impl->frontend.scenes[impl->frontend_scene_index].token){++impl->stats.frontend_animation_updates;impl->stats.frontend_animation_frame=instance.frame;impl->stats.frontend_animation_last_frame=instance.last;impl->stats.frontend_animation_complete=instance.status!=1u;}impl->frontend_sprites->drawn(h);}++impl->stats.frontend_instance_frames;++impl->stats.frontend_frames;}else if(impl->frontend_visible){if(!impl->frontend_animation.animation.empty()){const auto& scene=impl->frontend.scenes[impl->frontend_scene_index];const auto source_scene=scene.token&0xffffu;if(!platform::game_ui_scene_frame_draws(impl->frontend_animation,source_scene,0.0f,impl->frontend_frame_draws)||impl->frontend_frame_draws.size()!=scene.draw_count)return false;float last=0.0f;bool moving=false;for(const auto& draw:impl->frontend_frame_draws){last=std::max(last,float(std::max<int>(0,draw.last_frame)));moving|=draw.has_keyframes||draw.last_frame>1;}impl->stats.frontend_animation_last_frame=last;if(moving){const float frame=std::min(impl->frontend_frame,last);if(!platform::game_ui_scene_frame_draws(impl->frontend_animation,source_scene,frame,impl->frontend_frame_draws))return false;++impl->stats.frontend_animation_updates;impl->stats.frontend_animation_frame=frame;impl->stats.frontend_animation_complete=frame>=last?1u:0u;if(impl->frontend_frame<last)impl->frontend_frame+=1.0f;}else{impl->stats.frontend_animation_frame=0.0f;impl->stats.frontend_animation_complete=1u;}}else impl->stats.frontend_animation_complete=1u;if(impl->frontend_overlay_token!=0u){std::vector<platform::GameUiDraw> overlay;if(!platform::game_ui_scene_frame_draws(impl->frontend_animation,impl->frontend_overlay_token&0xffffu,impl->frontend_overlay_frame,overlay))return false;for(const auto& draw:overlay)if(draw.texture>=impl->frontend_animation.textures.size())return false;++impl->stats.frontend_overlay_frames;impl->stats.frontend_overlay_token=impl->frontend_overlay_token;impl->stats.frontend_overlay_draws=static_cast<std::uint32_t>(overlay.size());}++impl->stats.frontend_frames;}else{++impl->stats.unowned_frames;}return present_frame(*impl);}
-XboxRendererStats xbox_renderer_stats(const XboxRenderer& renderer){const auto* impl=static_cast<const RendererImpl*>(renderer.impl);return impl?impl->stats:XboxRendererStats{};}
+XboxRendererStats xbox_renderer_stats(const XboxRenderer& renderer){
+    auto* impl=static_cast<RendererImpl*>(renderer.impl);if(!impl)return XboxRendererStats{};
+    std::lock_guard<std::mutex> g(impl->stats_mutex);return impl->stats;}
 void xbox_renderer_shutdown(XboxRenderer& renderer){
     auto* r=static_cast<RendererImpl*>(renderer.impl);
+    if(r)settle(*r);
+    if(r)r->relay.reset();   // the render thread ends before the device
     if(r&&r->device)std::fprintf(stdout,"Xbox raster: presented=%u total_us=%llu peak_us=%llu pixels=%llu live_objects=%zu errors=%zu\n",
         r->raster_frames,(unsigned long long)r->raster_us,(unsigned long long)r->raster_peak_us,
         (unsigned long long)r->device->pixels_shaded,r->device->live_objects(),r->device->errors.size());
@@ -423,7 +457,7 @@ bool xbox_renderer_set_frontend_icons(XboxRenderer& renderer,const std::vector<p
            !platform::game_ui_scene_frame_draws(r->menu.shared,icon.token&0xffff,float(icon.frame),draws))return false;
         platform::FrontendSprite pose;pose.token=icon.token;pose.frame=float(icon.frame);
         pose.canvas_width=scene.width;pose.canvas_height=scene.height;
-        pose.matrix={1,0,0,0,0,1,0,0,0,0,1,0,icon.x,icon.y,0,1};
+        pose.matrix={icon.size/28.f,0,0,0,0,icon.size/28.f*icon.vertical_scale,0,0,0,0,1,0,icon.x,icon.y,0,1};
         for(auto& draw:draws)platform::frontend_sprite_transform(draw,pose,scene.width,scene.height);
         count+=unsigned(draws.size());poses.push_back(pose);layers.push_back(unsigned(icon.layer));
     }

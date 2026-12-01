@@ -1,3 +1,5 @@
+# Xbox bonus stages (xbox_stages.cpp / xbox_course_slot.cpp) are provided by
+# the root outrun_native_runtime target; do not compile a second copy here.
 enable_language(OBJCXX)
 # The shared pad / lifecycle adapters (DualSense layout, runtime platform),
 # also used by the PS5 port.
@@ -34,6 +36,7 @@ if(TARGET PkgConfig::FFMPEG)
 endif()
 find_library(OR2_METAL Metal REQUIRED)
 find_library(OR2_QUARTZCORE QuartzCore REQUIRED)
+find_library(OR2_METALFX MetalFX REQUIRED)   # UPSCALING MetalFX (port enhancement)
 find_library(OR2_COCOA Cocoa REQUIRED)
 find_package(Python3 COMPONENTS Interpreter REQUIRED)
 set(OR2_METAL_SHADERS "${CMAKE_CURRENT_BINARY_DIR}/generated/pc_metal_shaders.hpp")
@@ -45,7 +48,7 @@ target_compile_features(outrun_mac_metal PUBLIC cxx_std_17)
 target_include_directories(outrun_mac_metal PUBLIC source)
 target_include_directories(outrun_mac_metal PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_compile_options(outrun_mac_metal PRIVATE -fobjc-arc -Wall -Wextra -Wpedantic)
-target_link_libraries(outrun_mac_metal PUBLIC outrun_native_runtime ${OR2_METAL} ${OR2_QUARTZCORE} ${OR2_COCOA})
+target_link_libraries(outrun_mac_metal PUBLIC outrun_native_runtime ${OR2_METAL} ${OR2_METALFX} ${OR2_QUARTZCORE} ${OR2_COCOA})
 # Application icon (tools/make_icons.ps1), in Contents/Resources of each bundle.
 set_source_files_properties(OutRun.icns PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
 add_executable(OutRunMac MACOSX_BUNDLE source/main.mm OutRun.icns)
@@ -71,7 +74,8 @@ if(OR2_MAC_SDL)
     target_link_libraries(outrun_mac_media PUBLIC SDL2::SDL2 outrun_ps5_platform)
     target_link_libraries(OutRunMac PRIVATE outrun_mac_media)
     target_compile_definitions(OutRunMac PRIVATE OR2_MAC_SDL=1)
-    add_executable(OutRunMacGame MACOSX_BUNDLE OutRun.icns source/main.cpp source/setup_display.cpp ${PROJECT_SOURCE_DIR}/src/runtime/game_host.cpp source/platform_api.cpp source/renderer.cpp source/sdl_backend.cpp source/audio.cpp)
+    add_executable(OutRunMacGame MACOSX_BUNDLE OutRun.icns source/main.cpp source/setup_display.cpp ${PROJECT_SOURCE_DIR}/src/runtime/game_host.cpp ${PROJECT_SOURCE_DIR}/src/render/d3d9_relay.cpp source/platform_api.cpp source/renderer.cpp source/sdl_backend.cpp source/audio.cpp source/pack_http.mm)
+    set_source_files_properties(source/pack_http.mm PROPERTIES COMPILE_OPTIONS -fobjc-arc)
     target_compile_features(OutRunMacGame PRIVATE cxx_std_17)
     target_compile_definitions(OutRunMacGame PRIVATE OR2_MAC_HOST=1)
     target_include_directories(OutRunMacGame PRIVATE source)

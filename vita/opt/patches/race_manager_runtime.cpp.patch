@@ -1,0 +1,40 @@
+--- a/src/platform/race_manager_runtime.cpp
++++ b/src/platform/race_manager_runtime.cpp
+@@ -1,3 +1,4 @@
++#include "system/perf.hpp"   // Vita R18e: profiling zones
+ #include "system/exe_image.hpp"
+ #include "system/port_fault.hpp"
+ #include "system/fault_log.hpp"
+@@ -52,7 +53,7 @@
+     PcRaceMemory& area;                       // AREA owner memory (7D2D80.. block, course records, EXE data)
+     driving::PcMatrixStack* matrices;         // 43E3B0 scratch (4A4440)
+     Binding(NativeRuntimeContext& ctx,NativeRaceManager& mgr,PcRaceMemory& a,driving::PcMatrixStack* mx):c(ctx),m(mgr),area(a),matrices(mx){}
+-    void routed(std::uint32_t pc){++m.routed[pc];}
++    void routed(std::uint32_t){}   // Vita R18m: no per-call map count
+     void count(std::uint32_t pc){if(m.missing[pc]++==0)m.missing_order.push_back({pc,m.frame});}
+     [[noreturn]] void fault(std::uint32_t pc,const std::string& why){count(pc);throw ManagerMissing(pc,why);}
+     // Void service whose effect lands in another unported system's own state
+@@ -363,10 +364,10 @@
+         const auto& memory=*static_cast<PcRaceMemory*>(context);
+         return memory.at(memory.u32(0x7d33bcu),bytes);
+     };
+-    b.fill(w);
++    {OR2_PERF_ZONE("race manager: fill");b.fill(w);}
+     try{body(b,w);}
+     catch(...){b.write_back(w);throw;}
+-    b.write_back(w);
++    {OR2_PERF_ZONE("race manager: write back");b.write_back(w);}
+ }
+ }
+ void race_time_table_44c020(std::uint32_t preset,std::uint8_t* dst){
+@@ -396,7 +397,9 @@
+             PcRaceMemory unused;Binding b{c,m,unused,&matrices};
+             race_manager_destroy_44fe10(m.state,b);m.initialized=false;
+         }else{
+-            auto& area=native_race_area_memory(c,renderer,true);
++            PcRaceMemory* area_memory;
++            {OR2_PERF_ZONE("race manager: area memory");area_memory=&native_race_area_memory(c,renderer,true);}
++            auto& area=*area_memory;
+             with_manager(c,area,&matrices,[&](Binding& b,RaceManagerWorld& w){
+                 if(kind==1){race_manager_init_450790(m.state,w,b);m.initialized=true;}
+                 else race_manager_control_4515b0(m.state,w,b);

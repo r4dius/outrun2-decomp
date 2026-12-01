@@ -7,6 +7,7 @@
 // console GPU wrong (2026-09-30 diagnostic mode 7).
 layout(std140,binding=0) uniform VsConstants{vec4 C[256];vec4 P[4];};
 layout(std140,binding=2) uniform VsFix{vec4 clip_fix;};
+invariant gl_Position;
 layout(location=0) in vec4 in_v0;
 layout(location=1) in vec4 in_v1;
 layout(location=2) in vec4 in_v2;
@@ -41,6 +42,13 @@ vec4 d3d_rsq(float v){v=abs(v);float f=v==1.0?1.0:(v==0.0?uintBitsToFloat(0x7f80
 vec4 d3d_lit(vec4 s){vec4 d=vec4(1.0,0.0,0.0,1.0);float p=clamp(s.w,-127.9961,127.9961);
     if(s.x>0.0){d.y=s.x;if(s.y>0.0)d.z=pow(s.y,p);}return d;}
 vec4 d3d_dst(vec4 a,vec4 b){return vec4(1.0,a.y*b.y,a.z,b.w);}
+float arcade_vertex_fog(float authored,vec4 parameters,vec4 position){
+    float distance=parameters.x*position.z;
+    if(parameters.w==1.0)return clamp(exp2(-distance),0.0,1.0);
+    if(parameters.w==2.0)return clamp(exp2(-distance*distance),0.0,1.0);
+    if(parameters.w==3.0)return clamp((parameters.z-position.z)/(parameters.z-parameters.y),0.0,1.0);
+    return clamp(authored,0.0,1.0);
+}
 
 void f0(){ // 61F64C
     vec4 t0=V[0];
@@ -138,13 +146,12 @@ void main(){
     // glyph quads show upright), so y is not flipped. D3D9 pixel centres:
     // x + 1/w, y - 1/h (clip_fix.xy, times w), as Wine's position fixup.
     gl_Position=vec4(oPos.x+clip_fix.x*oPos.w,oPos.y-clip_fix.y*oPos.w,oPos.z,oPos.w);
-    // Console diagnostic 6 (clip_fix.w): position = v0 * c64..c67 without the blob program.
-    if(clip_fix.w==6.0)gl_Position=vec4(dot(in_v0,C[64]),dot(in_v0,C[65]),dot(in_v0,C[66]),dot(in_v0,C[67]));
     out_d0=clamp(oD[0],0.0,1.0);out_d1=clamp(oD[1],0.0,1.0);
-    if(clip_fix.w==7.0){gl_Position=vec4(dot(in_v0,C[64]),dot(in_v0,C[65]),dot(in_v0,C[66]),dot(in_v0,C[67]));
-        out_d0=vec4(P[0].x/80.0,P[0].y/80.0,P[0].z/80.0,1.0);}
-    if(clip_fix.w==8.0){gl_Position=vec4(dot(in_v0,C[64]),dot(in_v0,C[65]),dot(in_v0,C[66]),dot(in_v0,C[67]));
-        out_d0=vec4(clamp(oPos.w/200.0,0.0,1.0),clamp(abs(oPos.x/oPos.w),0.0,1.0),clamp(oPos.z/oPos.w,0.0,1.0),1.0);}
-    out_t0=oT[0];out_t1=oT[1];out_t2=oT[2];out_t3=oT[3];out_t4=oT[4];out_t5=oT[5];out_t6=oT[6];out_t7=oT[7];
-    out_fog=clamp(oFog.x,0.0,1.0);
+    out_t0=oT[0];out_t1=oT[1];out_t2=oT[2];out_t3=oT[3];out_t4=oT[4];out_t5=oT[5];
+    // Back colours are vertex colours on the arcade GPU: clamp before interpolation.
+    bool arcade_back=all(lessThan(oT[5],vec4(-7.0)));
+    out_t6=arcade_back?clamp(oT[6],0.0,1.0):oT[6];
+    out_t7=arcade_back?clamp(oT[7],0.0,1.0):oT[7];
+    // Lindbergh's NV programs use their D3D-style clip-space Z directly.
+    out_fog=arcade_vertex_fog(oFog.x,C[12],oPos);
 }

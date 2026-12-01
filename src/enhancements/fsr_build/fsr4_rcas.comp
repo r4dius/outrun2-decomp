@@ -1,0 +1,26 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#extension GL_EXT_samplerless_texture_functions : require
+#define FFX_GPU 1
+#define FFX_GLSL 1
+#include "ffx_core.h"
+layout(local_size_x=8,local_size_y=8) in;
+layout(binding=0) uniform texture2D r_rcas_input;
+layout(binding=32,rgba8) uniform writeonly image2D rw_final_output_color;
+layout(binding=64,std140) uniform MLSR_Optimized_Constants {
+    vec4 unused[4];uvec4 size_reset;uvec4 render_exposure;
+    vec4 sharpen;uvec4 rcas_config;
+};
+FfxFloat32x4 FsrRcasLoadF(FfxInt32x2 p){
+    return texelFetch(r_rcas_input,clamp(p,ivec2(0),ivec2(size_reset.xy)-1),0);
+}
+void FsrRcasInputF(inout FfxFloat32 r,inout FfxFloat32 g,inout FfxFloat32 b){}
+#define FSR_RCAS_F
+#define FSR_RCAS_DENOISE
+#include "fsr1/ffx_fsr1.h"
+void main(){
+    uvec2 p=gl_GlobalInvocationID.xy;if(any(greaterThanEqual(p,size_reset.xy)))return;
+    vec3 result=FsrRcasLoadF(ivec2(p)).rgb;
+    if(sharpen.y>0.5)FsrRcasF(result.r,result.g,result.b,p,rcas_config);
+    imageStore(rw_final_output_color,ivec2(p),vec4(result,1.0));
+}

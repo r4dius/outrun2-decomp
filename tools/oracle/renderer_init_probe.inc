@@ -14,7 +14,6 @@ if(only=="renderer_init_probe"){
     const bool inject=argc>6&&std::string(argv[6])=="inject-mismatch";
     constexpr unsigned base=0x3a800000,Stubs=base+0x1000,Buffer=base+0x10000;
     map_at(base,0x40000,PROT_READ|PROT_WRITE|PROT_EXEC);
-    map_original_arithmetic_bridge(file);
     init_matrix_oracle_globals();wire_d3dx_imports(map_d3dx29(argv[7]));
     for(std::uint32_t page=0x62f000u;page<0x98d000u;page+=0x1000u)mprotect(reinterpret_cast<void*>(page),4096,PROT_READ|PROT_WRITE);
     fake_d3d9::install();

@@ -1,0 +1,36 @@
+#include "support/record_reset_fixture.hpp"
+#include "platform/race_area_runtime.hpp"
+#include "platform/bulk_fallback.hpp"
+#include "system/exe_image.hpp"
+#include "enhancements/tweaks.hpp"
+#include <cstdlib>
+#include <iostream>
+#include <iterator>
+using namespace record_reset_fixture;
+namespace {
+unsigned checks;
+void require(bool b,const char*why){++checks;if(!b)throw std::runtime_error(why);}
+void direct(const char*retail,const fs::path&out,unsigned flag,unsigned overlap){
+ Fixture f(retail,out,"direct-"+std::to_string(flag)+"-"+std::to_string(overlap));auto&c=*f.context;auto&g=f.owner();const auto identity=c.race_ghosts.get();const NativeGhostRuntime before=g;const auto expected=overlap<2?expected_block(g,flag,c.start_mode.course_preset):before.records.block;unsigned result=~0u;bool restored=false;f.capture("before");
+ const bool ok=native_race_end_context_run(c,[&](PcRaceContext&real){
+  if(overlap==1)g.records.map(real.m);
+  if(overlap==2)g.records.map_const(real.m);
+  if(overlap>=3){real.m.map(0x80fb48,g.save_object.data(),g.save_object.size());if(overlap==4)g.records.map(real.m);}
+  const Views views(real.m);PcRaceCall k{};k.pc=0x47f1e0;k.argc=1;k.args[0]=flag;k.eax=0xffff0001;
+  try{result=real.service(k);}catch(...){restored=views.equal(real.m);throw;}
+  restored=views.equal(real.m);
+ });
+ require(restored,"all ordered views, pointers and permissions restored");require(c.race_ghosts.get()==identity,"existing record owner identity preserved");require(rest_equal(g,before),"all other owner/tail/heap/save/pointer metadata preserved");
+ if(overlap<2){require(ok&&result==0,"actual END reset returns full EAX0");require(g.records.block==expected,"entire2324byte owner matches independent reset model");}
+ else{require(!ok&&native_race_end(c).fault==0x47f1e0,"incompatible prior view rejected at reset entry");require(g.records.block==before.records.block,"rejection precedes owner writes");}
+ f.capture("after");write(f.output/"expected-block.bin",expected.data(),expected.size());
+}
+void absent(const char*retail,const fs::path&out){Fixture f(retail,out,"absent",false);auto&c=*f.context;require(!c.race_ghosts,"fixture has no record owner");bool restored=false;const bool ok=native_race_end_context_run(c,[&](PcRaceContext&real){const Views views(real.m);PcRaceCall k{};k.pc=0x47f1e0;k.argc=1;try{(void)real.service(k);}catch(...){restored=views.equal(real.m);throw;}});require(!ok&&native_race_end(c).fault==0x47f1e0,"absent owner is rejected precisely");require(!c.race_ghosts&&restored,"no opportunistic owner and no view change");}
+void fault(const char*retail,const fs::path&out){Fixture f(retail,out,"fault");auto&c=*f.context;auto&g=f.owner();std::array<unsigned char,64>bytes{};outrun::driving::PcMatrixStack matrices{outrun::driving::Bytes(bytes.data(),bytes.size())};const auto event=c.event_state.current_slot;require(native_ghost_car_invoke(c,0x4ad080,matrices)&&g.fault==0x4ad080,"actual car callback rejects its invalid current event slot");const NativeGhostRuntime before=g;bool restored=false;const bool ok=native_race_end_context_run(c,[&](PcRaceContext&real){const Views views(real.m);PcRaceCall k{};k.pc=0x47f1e0;k.argc=1;try{(void)real.service(k);}catch(...){restored=views.equal(real.m);throw;}});require(!ok&&native_race_end(c).fault==0x47f1e0,"fault owner is rejected before reset");require(restored&&g.records.block==before.records.block&&rest_equal(g,before),"fault guard preserves all actual owner state and views");std::cout<<"invalid_car_event="<<event<<" actual_fault="<<std::hex<<g.fault<<std::dec<<'\n';}
+void outside(const char*retail,const fs::path&out,bool otherpc){Fixture f(retail,out,otherpc?"other-pc":"outside");auto&c=*f.context;auto&g=f.owner();const NativeGhostRuntime before=g;bool restored=false;const bool ok=native_race_end_context_run(c,[&](PcRaceContext&real){const Views views(real.m);PcRaceCall k{};k.pc=otherpc?0x47f1e1:0x47f1e0;k.argc=1;k.args[0]=0;try{if(otherpc)(void)real.service(k);else(void)bulk_call(real.m,real.service,k,&real.matrices,nullptr,&bulk_pure_callees());}catch(...){restored=views.equal(real.m);throw;}});require(!ok&&native_race_end(c).fault==(otherpc?0x47f1e1u:0x80fb48u),"outside caller or other PC remains outside the alias");require(restored&&g.records.block==before.records.block&&rest_equal(g,before),"outside path preserves all views and owner");}
+void parent(const char*retail,const fs::path&out){Fixture f(retail,out,"parent");auto&c=*f.context;auto&g=f.owner();native_race_area_memory(c,nullptr,true);const NativeGhostRuntime before=g;const auto expected=expected_block(g,0,c.start_mode.course_preset);std::vector<unsigned>calls;bool stopped=false,restored=false;unsigned result=~0u;struct Boundary:std::exception{const char*what()const noexcept override{return "observer after actual Records reset";}};
+ const bool ok=native_race_end_context_run(c,[&](PcRaceContext&real){PcRaceService observer=[&](const PcRaceCall&k){calls.push_back(k.pc);if(k.pc==0x47f1e0){const Views views(real.m);result=real.service(k);restored=views.equal(real.m);stopped=true;throw Boundary();}return real.service(k);};PcRaceCall k{};k.pc=0x4b7d20;(void)bulk_call(real.m,observer,k,&real.matrices,nullptr,&bulk_pure_callees());});
+ require(!ok&&stopped&&result==0&&restored,"real parent completes actual reset and restores every caller view before observer stops");const std::vector<unsigned>expected_calls{0x44c2c0,0x49eed0,0x453300,0x455b20,0x401000,0x427aa0,0x44fcc0,0x43db00,0x47f1e0};require(calls==expected_calls,"only three justified owner callees routed");require(g.records.block==expected&&rest_equal(g,before),"parent changes only the original reset bytes");f.capture("after");
+}
+}
+int main(int argc,char**argv){try{if(argc>4)throw std::runtime_error("EXE retail output");const char*executable=argc>1?argv[1]:std::getenv("OR2_EXE");const char*retail=argc>2?argv[2]:std::getenv("OR2_GAME_DIR");const char*host_output=argc>3?argv[3]:std::getenv("OR2_HOST_TEST_OUTPUT");if(!executable||!*executable||!retail||!*retail||!host_output||!*host_output)throw std::runtime_error("provide EXE/game/output arguments or OR2_EXE/OR2_GAME_DIR/OR2_HOST_TEST_OUTPUT");const fs::path output=fs::absolute(host_output)/"record-reset-owner";std::ifstream file(executable,std::ios::binary);std::vector<unsigned char>pe(std::istreambuf_iterator<char>(file),{}),image;std::string error;require(exe_image_map_pe(pe,image,&error)&&exe_image_verify(image,&error),"owned executable");exe_image_install(std::move(image));for(unsigned t=0;t<unsigned(outrun::enhancements::Tweak::Count);++t)outrun::enhancements::set_tweak(outrun::enhancements::Tweak(t),false);outrun::enhancements::set_tweak_anisotropy(0);unsigned failures=0;for(unsigned i=0;i<12;++i)try{if(i<3)direct(retail,output,i==2?0xffffffffu:i,0);else if(i<7)direct(retail,output,0,i-2);else if(i==7)absent(retail,output);else if(i==8)fault(retail,output);else if(i<11)outside(retail,output,i==10);else parent(retail,output);}catch(const std::exception&e){++failures;std::cerr<<"case "<<i<<": "<<e.what()<<'\n';}std::cout<<"record reset owner: "<<checks<<" checks; 12 cases; "<<failures<<" failures\n";return failures?1:0;}catch(const std::exception&e){std::cerr<<e.what()<<'\n';return 1;}}

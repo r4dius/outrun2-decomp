@@ -1,0 +1,12 @@
+# Model texture slots that keep the PC's picture although the arcade file has one (arcade_model_table.py).
+# <PC file, lower case> <slot> ...   checked by eye
+# (empty: 2026-10-22 the owner went back to the arcade cherry trees of bk/cs_bk_prin 25 28)
+
+# Forest arrow boards: PC artwork avoids the arcade source block artifacts; Desert is unchanged.
+stage/fore/obj_course_obj_cs_fore_pmt.sz 12 13 14
+
+# Las Vegas single/double red arrows: avoid the reviewed arcade block artifacts.
+stage/lasv/cs_cs_lasv_pmt.sz 117 119
+
+# Metropolis: the PC-only fireworks need their star sprite. Arcade scenery keeps index 125 in slot 133.
+stage/metr/cs_cs_metr_pmt.sz 144

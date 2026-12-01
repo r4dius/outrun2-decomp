@@ -2,7 +2,7 @@
 // ported here as free functions so the oracle probe
 // tools/oracle/race_area_services_probe.inc can compare them with the
 // original code: 44F980 (mode-7 transfer into a handle allocation),
-// 44FC60 (+ protected bridge 44FCA4, measured), 407C30, 407E40, 4103A0,
+// 44FC60, 407C30, 407E40, 4103A0,
 // 406780, 43F960.
 #include "platform/race_area_runtime.hpp"
 #include <cstdio>
@@ -34,7 +34,7 @@ std::uint32_t race_async_take_44fc60(PcRaceAsyncSlot& s,std::uint32_t* size_24,s
     if(s.word0!=0u&&s.state==4u){
         if(size_24)*size_24=s.dest_24;
         if(size_28)*size_28=s.size_28;
-        if(handle){*handle=s.handle_14;s.handle_14=0u;}       // 440CC0, bridge 44FCA4: mov [esi],0
+        if(handle){*handle=s.handle_14;s.handle_14=0u;}       // 440CC0, 44FCA4: mov [esi],0
         freed=s.handle_14;                                      // 44FBE0 state 4: 440CD0(&+14) when still set
     }else if(s.word0!=0u&&s.state!=0u)
         throw std::logic_error("44FC60 on a slot in flight (44FBE0 would free it)");
@@ -104,9 +104,7 @@ void race_objects_dynamic_open_4f0cb0(const PcRaceMemory& m,std::uint32_t id,std
 }
 std::uint32_t race_objects_open_4f0d10(const PcRaceMemory& m,std::uint32_t lane,std::uint32_t root,
     void(*open)(void*,std::uint32_t,std::uint32_t),void* user){
-    // Protected prologue: EAX = [84D6CC + lane*4]; the VM's flags are those
-    // of the whole register (a root whose low 16 bits are 0 still opens,
-    // checked by course_objects_probe), then EAX = [EAX].
+    // 4F0D14: EAX = [84D6CC + lane*4], TEST EAX,EAX, then EAX = [EAX].
     if(root==0u)return 0u;
     std::uint32_t r=m.u32(root);
     if(r==0u)return 0u;

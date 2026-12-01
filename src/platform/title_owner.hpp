@@ -48,6 +48,10 @@ struct FrontendInputSnapshot {
     std::array<std::int16_t,4> axes{};
     std::uint32_t feature_mask{};
     std::uint32_t device_held{};
+    // Port: the directions held (D-pad, arrow keys), as the feature bits 0x400 up, 0x800 down,
+    // 0x1000 left, 0x2000 right: feature_mask has them on the press frame only, so a held D-pad
+    // never repeated in the menus (r4dius 2026-11-23). Read by the port's menus, not by 48F5F0.
+    std::uint32_t direction_held{};
 };
 using FrontendInputFeedback=bool(*)(void*,std::uint32_t key,std::int32_t argument);
 bool frontend_input_axes_48f4f0(std::uint8_t*,std::size_t,const FrontendInputSnapshot&);
@@ -103,6 +107,7 @@ struct TitleMenuGlobals {
     std::uint32_t feature_mask{};
     float delay_692c9c{};
 };
+inline constexpr unsigned TitleMenuAudioEntry=13;
 TitleOwnerInitialUiState4d5e40 title_menu_records(const TitleMenuGlobals&);
 bool title_menu_control_4d7300(std::uint8_t*,std::size_t,TitleMenuGlobals&,
                               const TitleControllerServices&,std::uint32_t& result);

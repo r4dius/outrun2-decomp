@@ -7,7 +7,6 @@ if(only=="render_queue_probe"){
     if(!cars)throw std::runtime_error("set OR2_CARS_DIR to the retail Cars directory");
     constexpr unsigned base=0x3a800000,guest_pmt=0x5c000000;
     map_at(base,0x10000,PROT_READ|PROT_WRITE|PROT_EXEC);map_at(guest_pmt,0x800000,PROT_READ|PROT_WRITE);
-    map_original_arithmetic_bridge(file);
     init_matrix_oracle_globals();wire_d3dx_imports(map_d3dx29(argv[7]));
     for(std::uint32_t page=0x7c2000u;page<0x7cd000u;page+=0x1000u)
         if(mprotect(reinterpret_cast<void*>(page),4096,PROT_READ|PROT_WRITE))throw std::runtime_error("bank pages");

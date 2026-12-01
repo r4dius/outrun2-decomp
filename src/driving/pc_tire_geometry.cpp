@@ -33,16 +33,11 @@ Vec3 cross(const Vec3& a,const Vec3& b){
 }
 
 Vec3 transform_coord(const Vec3& v,const Mat4& m){
-    const X87 x=(X87(v.x)*m.m[0]+X87(v.y)*m.m[4])+
-                        (X87(v.z)*m.m[8]+m.m[12]);
-    const X87 y=(X87(v.x)*m.m[1]+X87(v.y)*m.m[5])+
-                        (X87(v.z)*m.m[9]+m.m[13]);
-    const X87 z=(X87(v.x)*m.m[2]+X87(v.y)*m.m[6])+
-                        (X87(v.z)*m.m[10]+m.m[14]);
-    const float w=static_cast<float>((X87(v.x)*m.m[3]+X87(v.y)*m.m[7])+
-                                     (X87(v.z)*m.m[11]+m.m[15]));
-    if(w==0.0f||!std::isfinite(w))throw std::domain_error("invalid tire velocity homogeneous w");
-    return {static_cast<float>(x/w),static_cast<float>(y/w),static_cast<float>(z/w)};
+    // 517730 calls D3DXVec3TransformCoord through 40A7D0. Use the
+    // shared, original-order implementation: (((x*m0+y*m4)+z*m8)+m12).
+    // Grouping z*m8 with the translation changed live wheel velocities.
+    const auto q=pc_d3dx_vec3_transform_coord({v.x,v.y,v.z},m.m);
+    return {q[0],q[1],q[2]};
 }
 
 Vec3 calc_pos_velocity(Bytes work,const Vec3& point){
@@ -77,6 +72,9 @@ float unit_with_length(Vec3& v){
 }
 
 void d3dx_normalize(Vec3& v){
+    if(pc_d3dx_cpu_profile()==PcD3dxCpuProfile::ReferenceSse){
+        const auto n=pc_d3dx_vec3_normalize({v.x,v.y,v.z});v.x=n[0];v.y=n[1];v.z=n[2];return;
+    }
     // Generic d3dx9_29 D3DXVec3Normalize selected by its dispatch table.
     X87 sq=X87(v.x)*v.x;
     sq+=X87(v.y)*v.y;
@@ -136,6 +134,9 @@ Mat4 rotation_axis(Vec3 axis,float angle){
 }
 
 Vec3 transform_normal(const Vec3& v,const Mat4& m){
+    if(pc_d3dx_cpu_profile()==PcD3dxCpuProfile::ReferenceSse){
+        const auto n=pc_d3dx_vec3_transform_normal({v.x,v.y,v.z},m.m);return {n[0],n[1],n[2]};
+    }
     return {
       static_cast<float>((X87(v.z)*m.m[8]+X87(v.y)*m.m[4])+X87(v.x)*m.m[0]),
       static_cast<float>((X87(v.z)*m.m[9]+X87(v.y)*m.m[5])+X87(v.x)*m.m[1]),

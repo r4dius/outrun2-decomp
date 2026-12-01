@@ -16,8 +16,11 @@ struct NativeRuntimePlatform {
     // Mutable timing state owned by the platform adapter, not by guest data.
     std::uint64_t frame_start_tick{};
     std::uint64_t cached_frequency{};
+    std::uint64_t last_counter{},skipped_ticks{};   // port enhancement: hitches left out of the game clock
     std::uint32_t wait_calls{};
     std::uint32_t poll_calls{};
+    // The presenter is synchronized to a 60 Hz display.
+    bool account_early_60hz_tick{};
 };
 
 // The original PC loop compares its millisecond timer against 1/60.  Since the

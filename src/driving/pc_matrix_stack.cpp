@@ -1,6 +1,7 @@
 #include "driving/pc_matrix_stack.hpp"
 #include "driving/pc_x87.hpp"
 #include "driving/pc_x87_f24.hpp"
+#include "driving/pc_d3dx.hpp"
 #include <array>
 #include <cmath>
 #include <cstring>
@@ -27,6 +28,9 @@ Bytes slot(const PcMatrixStack& s,std::ptrdiff_t offset){
 }
 Bytes PcMatrixStack::current() const {return slot(*this,current_offset);}
 CourseProbe pc_normalize_vector_40ef00(CourseProbe v){
+    if(pc_d3dx_cpu_profile()==PcD3dxCpuProfile::ReferenceSse){
+        const auto n=pc_d3dx_vec3_normalize({v.x,v.y,v.z});return {n[0],n[1],n[2]};
+    }
     X87 sum=X87(v.x)*v.x;
     sum+=X87(v.y)*v.y;
     sum+=X87(v.z)*v.z;
@@ -134,6 +138,10 @@ CourseProbe pc_inverse_point(Bytes m,const CourseProbe& p){
 }
 CourseProbe pc_transform_point(Bytes m,const CourseProbe& p){
     m.check(0,64);
+    if(pc_d3dx_cpu_profile()==PcD3dxCpuProfile::ReferenceSse){
+        PcMatrix16 matrix{};std::memcpy(matrix.data(),m.data(),64);
+        const auto v=pc_d3dx_vec3_transform_coord({p.x,p.y,p.z},matrix);return {v[0],v[1],v[2]};
+    }
 #if OR2_X87_FAST && !defined(OR2_F24_OFF)
     {   // binary32 path (pc_x87_f24.hpp); the x87 model below when it leaves the normal range
         float f[16];std::memcpy(f,m.data(),64);
@@ -174,6 +182,10 @@ CourseProbe pc_matrix_inverse_point(const PcMatrixStack& s,const CourseProbe& p)
 CourseProbe pc_matrix_point(const PcMatrixStack& s,const CourseProbe& p){return pc_transform_point(s.current(),p);}
 CourseProbe pc_matrix_vector(const PcMatrixStack& s,const CourseProbe& p){
     auto m=s.current();m.check(0,44);
+    if(pc_d3dx_cpu_profile()==PcD3dxCpuProfile::ReferenceSse){
+        PcMatrix16 matrix{};std::memcpy(matrix.data(),m.data(),64);
+        const auto v=pc_d3dx_vec3_transform_normal({p.x,p.y,p.z},matrix);return {v[0],v[1],v[2]};
+    }
     float f[11];std::memcpy(f,m.data(),44);
 #if OR2_X87_FAST && !defined(OR2_F24_OFF)
     {const float v[3]{p.x,p.y,p.z};
@@ -212,35 +224,12 @@ constexpr std::uint8_t D3dxMultiplyOrder[16][4][2]{
     {{15,15},{13,7},{12,3},{14,11}}};
 void multiply_into(Bytes out,Bytes a,Bytes b){
     a.check(0,64);b.check(0,64);out.check(0,64);
-    std::array<float,16> temp{}; // D3DX computes into temporary storage for aliasing.
-    float fa[16],fb[16];         // every input is read before any output is written
-    std::memcpy(fa,a.data(),64);std::memcpy(fb,b.data(),64);
-#if OR2_X87_FAST && !defined(OR2_F24_OFF)
-    if(f24_dot_range(fa,16)&&f24_dot_range(fb,16)){   // binary32, no range checks needed (pc_x87_f24.hpp)
-        for(unsigned e=0;e<16;++e){
-            const auto& o=D3dxMultiplyOrder[e];
-            temp[e]=((fa[o[0][0]]*fb[o[0][1]]+fa[o[1][0]]*fb[o[1][1]])+fa[o[2][0]]*fb[o[2][1]])+fa[o[3][0]]*fb[o[3][1]];
-        }
-        std::memcpy(out.data(),temp.data(),64);return;
-    }
-    {   // binary32 path (pc_x87_f24.hpp)
-        f24_bad=0;
-        for(unsigned e=0;e<16;++e){
-            const auto& o=D3dxMultiplyOrder[e];
-            const F24 p0=F24(fa[o[0][0]])*F24(fb[o[0][1]]),p1=F24(fa[o[1][0]])*F24(fb[o[1][1]]);
-            const F24 p2=F24(fa[o[2][0]])*F24(fb[o[2][1]]),p3=F24(fa[o[3][0]])*F24(fb[o[3][1]]);
-            temp[e]=x87_float(((p0+p1)+p2)+p3);
-        }
-        if(!f24_bad){std::memcpy(out.data(),temp.data(),64);return;}
-    }
-#endif
-    for(unsigned e=0;e<16;++e){
-        const auto& o=D3dxMultiplyOrder[e];
-        const X87 p0=X87(fa[o[0][0]])*fb[o[0][1]],p1=X87(fa[o[1][0]])*fb[o[1][1]];
-        const X87 p2=X87(fa[o[2][0]])*fb[o[2][1]],p3=X87(fa[o[3][0]])*fb[o[3][1]];
-        temp[e]=x87_float(((p0+p1)+p2)+p3);
-    }
-    std::memcpy(out.data(),temp.data(),64);
+    // D3DXMatrixMultiply (d3dx9_29 import 439394): the one port the translated code's import uses
+    // too, so both give the same bits (NaN signs included). Every input is read before any output
+    // is written (D3DX computes into temporary storage for aliasing).
+    PcMatrix16 fa{},fb{};std::memcpy(fa.data(),a.data(),64);std::memcpy(fb.data(),b.data(),64);
+    const PcMatrix16 r=pc_d3dx_matrix_multiply(fa,fb);
+    std::memcpy(out.data(),r.data(),64);
 }
 }
 void pc_matrix_identity(PcMatrixStack& s){
@@ -267,10 +256,11 @@ void pc_matrix_multiply_current(PcMatrixStack& s,Bytes left){multiply_into(s.cur
 namespace {
 void pc_sincos_matrix(float angle,float& sn,float& cs,const char* axis){
     // A NaN angle (e.g. the osage chain of a fresh bone set: 514F60 places it on the zeroed
-    // bone matrices, whose inverse is not finite) propagates through FSINCOS as on the PC;
-    // infinities and |x| >= 2^63 (FSINCOS leaves ST0 unchanged) are refused.
-    if(std::isinf(angle)||(!std::isnan(angle)&&std::fabs(angle)>=0x1p63f))
-        throw std::domain_error(std::string(axis)+" rotation outside finite original FSINCOS domain");
+    // bone matrices, whose inverse is not finite) propagates as on the PC. Outside the x87
+    // trig domain the hardware rules apply, as in the D3DX rotations of the translated code
+    // (race_translated.cpp 4393B8 / 4393BE / 4393DC): an infinity gives the QNaN indefinite,
+    // |x| >= 2^63 leaves the operand (FSIN / FCOS set C2 and keep ST0).
+    (void)axis;
     // FSINCOS: not affected by the precision control; two binary32 stores.
     sn=x87_float(x87_sin(X87(angle)));
     cs=x87_float(x87_cos(X87(angle)));
@@ -294,19 +284,29 @@ void pc_matrix_rotate_z(PcMatrixStack& s,float angle){
 void pc_matrix_rotate_axis(PcMatrixStack& s,const CourseProbe& input,float angle){
     // PC mxRotateAxe (0x40A550) delegates to the generic d3dx9_29
     // D3DXMatrixRotationAxis and then left-multiplies the current matrix.
-    X87 sq=X87(input.x)*input.x;
-    sq+=X87(input.y)*input.y;
-    sq+=X87(input.z)*input.z;
-    const float squared=x87_float(sq);
+    std::array<float,16> r{};
+    pc_d3dx_matrix_rotation_axis(Bytes(r.data(),64),input,angle);
+    pc_matrix_multiply_current(s,Bytes(r.data(),64));
+}
+// D3DXMatrixRotationAxis (d3dx9_29 import 5962AC, EXE thunk 4393D6).
+void pc_d3dx_matrix_rotation_axis(Bytes out,const CourseProbe& input,float angle){
+    out.check(0,64);
     CourseProbe axis=input;
-    constexpr float eps=1.1920928955078125e-7f;
-    if(!(std::isfinite(squared)&&std::fabs(squared-1.0f)<=eps)){
-        if(!(squared>std::numeric_limits<float>::min()))axis={0.0f,0.0f,0.0f};
-        else {
-            const X87 inv=X87(1.0f)/x87_sqrt(X87(squared));
-            axis.x=x87_float(inv*axis.x);
-            axis.y=x87_float(inv*axis.y);
-            axis.z=x87_float(inv*axis.z);
+    if(pc_d3dx_cpu_profile()==PcD3dxCpuProfile::ReferenceSse)axis=pc_normalize_vector_40ef00(input);
+    else {
+        X87 sq=X87(input.x)*input.x;
+        sq+=X87(input.y)*input.y;
+        sq+=X87(input.z)*input.z;
+        const float squared=x87_float(sq);
+        constexpr float eps=1.1920928955078125e-7f;
+        if(!(std::isfinite(squared)&&std::fabs(squared-1.0f)<=eps)){
+            if(!(squared>std::numeric_limits<float>::min()))axis={0.0f,0.0f,0.0f};
+            else {
+                const X87 inv=X87(1.0f)/x87_sqrt(X87(squared));
+                axis.x=x87_float(inv*axis.x);
+                axis.y=x87_float(inv*axis.y);
+                axis.z=x87_float(inv*axis.z);
+            }
         }
     }
     float sn,cs;pc_sincos_matrix(angle,sn,cs,"axis");
@@ -320,7 +320,7 @@ void pc_matrix_rotate_axis(PcMatrixStack& s,const CourseProbe& input,float angle
     r[4]=x87_float(X87(txy)-zs);r[5]=x87_float((Y*Y)*T+C);r[6]=x87_float(yzT+xs);
     r[8]=x87_float(X87(ys_spill)+zxT);r[9]=x87_float(yzT-xs);r[10]=x87_float((Z*Z)*T+C);
     r[15]=1.0f;
-    pc_matrix_multiply_current(s,Bytes(r.data(),64));
+    for(unsigned k=0;k<16;++k)out.putf(k*4,r[k]);
 }
 void pc_matrix_translate_vector(PcMatrixStack& s,const CourseProbe& v){
     std::array<float,16> translation{1.0f,0.0f,0.0f,0.0f,0.0f,1.0f,0.0f,0.0f,0.0f,0.0f,1.0f,0.0f,v.x,v.y,v.z,1.0f};

@@ -11,6 +11,12 @@ struct FrontendFont {
     float spacing_x{},spacing_y{};
     std::vector<std::array<std::int8_t,2>> metrics;
     std::vector<std::int8_t> kerning;
+    // Authored port font: independent atlas cells and precise TTF positioning.
+    // Empty layout_metrics retains every original font path and integer advance.
+    std::int16_t atlas_cell_width{},atlas_cell_height{};
+    std::vector<std::array<float,2>> layout_metrics; // drawing offset X, advance
+    std::vector<std::array<float,2>> layout_ink;     // visible left/right inside a cell
+    std::vector<float> layout_pairs;              // signed advance adjustment
 };
 struct FrontendFontPack {
     std::array<FrontendFont,10> fonts;
@@ -34,7 +40,7 @@ struct FrontendTextStyle {
     std::uint32_t color{~0u},mode{4},flags{1};
     std::int32_t clip_left{},clip_right{640};
 };
-struct FrontendTextCursor {std::int16_t origin_x{},x{},y{};};
+struct FrontendTextCursor {std::int16_t origin_x{},x{},y{};float fractional_x{};};
 // Native 42CFE0 submission, before the platform-specific GPU adapter.
 struct FrontendGlyph {
     std::uint32_t token{};
@@ -55,8 +61,30 @@ bool frontend_text_glyph_42c720(const FrontendFont&,const FrontendTextStyle&,
                               const FrontendTextCursor&,std::uint8_t,FrontendGlyph&);
 void frontend_text_advance_42c5a0(const FrontendFont&,const FrontendTextStyle&,
                                 FrontendTextCursor&,std::uint8_t);
+// 42CDD0 publishes cursor advances as each glyph is processed.
+bool frontend_text_draw_advance(const FrontendFont&,FrontendTextStyle,FrontendTextCursor&,
+                                std::string_view,std::vector<FrontendGlyph>&);
 bool frontend_text_draw(const FrontendFont&,FrontendTextStyle,FrontendTextCursor,
                         std::string_view,std::vector<FrontendGlyph>&);
+// Port enhancement (Japanese, work/enhancements/lang/cjk-plan.md): a CJK character is a byte
+// pair inside the one-byte strings, lead 0xF0..0xFE (no retail table uses these low bytes) and
+// trail 0x01..0xFF, drawn from a separate atlas scaled to the Latin font's height. Without an
+// atlas (the five retail languages) the bytes go through the PC paths unchanged.
+struct FrontendCjkFont {
+    std::uint32_t token{};      // the texture slot of page 0 (page n: token + n)
+    std::int16_t cell{};        // square cell size in the atlas, pixels
+    unsigned columns{16},rows{16};
+    std::vector<std::array<std::int8_t,2>> metrics;   // per code: bearing, advance (atlas pixels)
+};
+constexpr bool frontend_cjk_lead(std::uint8_t c){return c>=0xf0u&&c<=0xfeu;}
+constexpr unsigned frontend_cjk_code(std::uint8_t lead,std::uint8_t trail){return (lead-0xf0u)*255u+(trail-1u);}
+void set_frontend_cjk_font(const FrontendCjkFont*);   // null: no CJK
+const FrontendCjkFont* frontend_cjk_font();
+// text[i] starts a pair the atlas can draw.
+bool frontend_cjk_pair(std::string_view text,std::size_t i);
+int frontend_cjk_width(const FrontendFont&,const FrontendTextStyle&,unsigned code);
+bool frontend_cjk_glyph(const FrontendFont&,const FrontendTextStyle&,const FrontendTextCursor&,unsigned code,FrontendGlyph&);
+void frontend_cjk_advance(const FrontendFont&,const FrontendTextStyle&,FrontendTextCursor&,unsigned code);
 
 constexpr std::size_t PcTextWidgetBytes=0x48c;
 void frontend_text_init_48e640(driving::Bytes);

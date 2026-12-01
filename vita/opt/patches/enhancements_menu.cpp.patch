@@ -1,0 +1,50 @@
+--- a/src/enhancements/enhancements_menu.cpp
++++ b/src/enhancements/enhancements_menu.cpp
+@@ -16,6 +16,9 @@
+ #include <cmath>
+ #include <array>
+ #include <cstdio>
++#if defined(OR2_VITA_OPT)
++#include "platform/vita_audio_options.hpp"   // AUDIO / MUSIC rows
++#endif
+ 
+ namespace outrun::enhancements {
+ using Row=EnhancementsRow;
+@@ -102,6 +105,7 @@
+     case Row::SkyGlow:return "SKY GLOW";case Row::CarShadow:return "CAR SHADOW";case Row::HdCharacters:return "HD CHARACTERS";
+     case Row::JpClarissa:return "JP CLARISSA";case Row::DrawDistance:return "DRAW DISTANCE";
+     case Row::ReflectionFaces:return "REFLECTION FACES";case Row::ReflectionSize:return "REFLECTION SIZE";case Row::XboxLighting:return "XBOX LIGHTING";case Row::PspStages:return "PSP STAGES";case Row::RenderWorker:return "RENDER CORE";case Row::Textures:return "TEXTURES";case Row::HdPack:return "HD PACK";case Row::Models:return "MODELS";case Row::CarLighting:return "CAR LIGHTING";case Row::ForkAnimations:return "FORK ANIMATIONS";
++    case Row::AudioMode:return "AUDIO";case Row::MusicSource:return "MUSIC";   // Vita
+     case Row::WideCulling:return "WIDE CULLING";case Row::LensFlare:return "LENS FLARE";case Row::SunFlare:return "SUN FLARE";case Row::Particles:return "PARTICLES";
+     case Row::TwoSidedLight:return "2-SIDED LIGHT";case Row::Fireworks:return "FIREWORKS";case Row::NearPlane:return "NEAR PLANE";
+     case Row::DrawOrder:return "DRAW ORDER";case Row::RightForkFix:return "RIGHT FORK FIX";case Row::PegasusSound:return "PEGASUS SOUND";
+@@ -128,6 +132,7 @@
+ #endif
+ #if defined(OR2_VITA_OPT)
+         r.push_back(Row::RenderWorker);   // the Vita's render worker (vita/opt): live on / off
++        r.push_back(Row::AudioMode);r.push_back(Row::MusicSource);   // vita_audio_options.hpp: live
+ #endif
+         break;
+     case Page::Camera:
+@@ -252,6 +257,10 @@
+         std::vector<std::string> v{"Off"};for(int i=0;i<DebugCourseCount;++i)v.push_back(debug_course_name(i));
+         return v;
+     }
++#if defined(OR2_VITA_OPT)
++    case Row::AudioMode:index=int(platform::vita_audio_mode());return {"Full","No music","Off"};
++    case Row::MusicSource:index=int(platform::vita_music_source());return {"PC","PSP"};
++#endif
+     default:
+         if(pack_slot(r)>=0){   // the HD PACK window: the pack's state
+             const auto key=pack_key(r);
+@@ -303,6 +312,10 @@
+     case Row::Textures:set_tweak(Tweak::ArcadeTextures,to!=0);save("arcade_textures",to?"1":"0");texture_packs_changed();break;   // the loaded textures made again (scene renderer)
+     case Row::CarLighting:set_tweak(Tweak::CarLightingPc,to==0);save("car_lighting_pc",to==0?"1":"0");break;   // applied to the loaded cars at once (scene renderer)
+     case Row::Models:set_tweak(Tweak::ArcadeModels,to!=0);save("arcade_models",to?"1":"0");arcade_models_changed();break;   // the resident models loaded again (scene renderer)
++#if defined(OR2_VITA_OPT)
++    case Row::AudioMode:{const auto m=platform::VitaAudioMode(to);platform::set_vita_audio_mode(m);save("vita_audio",platform::vita_audio_mode_key(m));break;}
++    case Row::MusicSource:{const auto m=platform::VitaMusicSource(to);platform::set_vita_music_source(m);save("vita_music",platform::vita_music_source_key(m));break;}
++#endif
+     case Row::ButtonIcons:set_button_icons_option(IconOptions[std::size_t(to)]);button_icons_request_reload();save("button_icons",IconKeys[to]);break;
+     case Row::DebugCourse:set_tweak_debug_course(to-1);save("debug_course",debug_course_key(to-1));break;   // the next Time Attack race
+     default:return false;

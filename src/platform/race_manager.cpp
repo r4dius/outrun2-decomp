@@ -76,9 +76,12 @@ std::uint8_t RaceManagerWorld::open(std::uint32_t id) const{
 namespace {
 const std::uint8_t* find_stage_44c8d0(const RaceManagerWorld& w,std::uint32_t key){
     if(w.stage_count_7d33c4<=0)return nullptr;
-    if(!w.stage_records_7d33bc)throw std::out_of_range("stage records not provided");
+    const auto* records=w.stage_records_7d33bc;
+    if(!records&&w.resolve_stage_records)
+        records=w.resolve_stage_records(w.stage_records_context,std::size_t(w.stage_count_7d33c4)*0x78u);
+    if(!records)throw std::out_of_range("stage records not provided");
     for(std::int32_t k=0;k<w.stage_count_7d33c4;++k){
-        const auto* r=w.stage_records_7d33bc+std::size_t(k)*0x78u;
+        const auto* r=records+std::size_t(k)*0x78u;
         if(rd32(r,4)==key)return r;
     }
     return nullptr;
@@ -170,9 +173,8 @@ void race_unpack_route_450490(RaceManagerState& st,std::uint32_t packed){
 }
 void race_set_route_451140(RaceManagerState& st,RaceManagerWorld& w,RaceManagerServices& s,std::int32_t level,std::uint32_t value){
     if(level>=14)return;
-    // Protected (jmp [1039A20]): the VM stores the choice; the relocated tail
-    // (bytes 451154..451176) is: if [780258]==4 { 456D20(4503D0());
-    // 450490(456D10()); }. Measured against the original by the oracle.
+    // 45114D stores the choice; then if [780258]==4 { 456D20(4503D0());
+    // 450490(456D10()); }.
     st.put32(0x7d39a0u+std::uint32_t(level)*4u,value);
     if(w.variant_780258!=4)return;
     s.pc_456d20(race_pack_route_4503d0(st));
@@ -181,6 +183,7 @@ void race_set_route_451140(RaceManagerState& st,RaceManagerWorld& w,RaceManagerS
 std::uint32_t race_get_route_451350(RaceManagerState& st,RaceManagerWorld& w,RaceManagerServices& s,std::int32_t level){
     const bool gate=s.pc_4957f0()||s.pc_48b310()||s.pc_495490();
     if(gate&&route_at(st,level)==2u){
+        if(w.resolve_route_branches)w.resolve_route_branches(w.route_branches_context,w);
         const std::int32_t a=w.course_2c,b=w.course_30;
         if(a==-1){if(b!=-1)race_set_route_451140(st,w,s,level,1);}
         else if(b==-1)race_set_route_451140(st,w,s,level,0);

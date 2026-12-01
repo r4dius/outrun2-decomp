@@ -53,7 +53,8 @@
         // 455B60 looks up the slot's 957A6C object (42E030) and returns 0 (xor eax,eax). 455BF0 returns
         // that object's +74 byte; its only caller 4BF570 draws a mark only where 455B60 is nonzero,
         // so neither value can change a frame: both answer 0.
-        case 0x455b60u:case 0x455bf0u:return 0u;   // see above: no frame can change
+        case 0x455b60u:return bulk_call(m,ctx.service,k,&matrices,&c.event_function36.pc_crt_random_state);   // the port (0)
+        case 0x455bf0u:return bulk_call(m,ctx.service,k,&matrices,&c.event_function36.pc_crt_random_state);   // the port (its value is never used, see above)
         // input (47F110 = 0): 7D6770 switch words, 7D6810 analogue channels
         case 0x4536c0u:return c.race.car_world.switch_7d6770.held&a[0];
         case 0x453720u:if(a[0]>=7u)throw EndUnported(k.pc,"analogue channel");
@@ -66,7 +67,7 @@
         // frontend globals
         case 0x43f950u:st.course_preset=a[0];return 0u;          // [78024C]
         case 0x40ec60u:c.event_function36.car_select.clear_colour_89bd5c=a[0];return 0u;
-        case 0x417f70u:return 0u;                                  // [8A8CE0]: only 417740 writes it (0)
+        case 0x417f70u:return bulk_call(m,ctx.service,k,&matrices,&c.event_function36.pc_crt_random_state);   // the port: [8A8CE0] (only 417740 writes it: 0)
         case 0x44c0a0u:c.event_function36.car_select.course_mode_7d31d0=std::uint8_t(a[0]);return 0u;
         case 0x48b130u:c.start_mode.course_choice_655b59=a[0]&0xffu;return 0u;
         case 0x48b150u:c.start_mode.vehicle_colour_655b5a=std::uint8_t(a[0]);return 0u;
@@ -78,7 +79,7 @@
         case 0x48b200u:e.word_830370=std::uint32_t(std::int32_t(std::int8_t(a[0])));return 0u;
         case 0x47ef20u:e.word_813744=a[0];return 0u;
         case 0x4957d0u:st.selection_active_836374=true;return 0u;
-        case 0x4518c0u:st.first_race_flags_7d3a10=0u;return 0u;   // 7D3A10 / 7D3A2C / 7D3A48 (START rebuilds them)
+        case 0x4518c0u:st.fog_enabled_7d3a10.fill(0u);return 0u;   // 7D3A10 / 7D3A2C / 7D3A48 (START rebuilds them)
         case 0x580f40u:return frontend_crt_random_580f40(c.event_function36.pc_crt_random_state);
         case 0x46bbe0u:{std::uint32_t v{};if(!exe_u32(0x5b2fe0u+a[0]*8u,v))throw EndUnported(k.pc,"vehicle resource table");return v;}
         case 0x449fa0u:return 0x7d26a8u+a[0]*4u;                 // the sun / texture lists (car select preview)
@@ -129,15 +130,13 @@
             // no AREA owner (dropped by 44FD00): its .bss is zero, the next owner starts empty
             if(a[0]!=0u)throw EndUnported(k.pc,"44FCC0 / 44FCE0 with no AREA owner");
             return 0u;}
-        case 0x4f21b0u:{   // [84DE64] != 1: the RobMotion scheduler is not loading
-            const auto& block=c.race.robots.motion_tables.state.block;std::uint32_t v;
-            std::memcpy(&v,block.data()+(0x84de64u-PcRobMotionTablesState::Base),4);return v!=1u?1u:0u;}
+        case 0x4f21b0u:return bulk_call(m,ctx.service,k,&matrices,&c.event_function36.pc_crt_random_state);   // the port: [84DE64] != 1, the RobMotion scheduler is not loading
         // bookkeeping (rankings book [63960C], stats 7D6720..)
         case 0x452ed0u:sp_stats_set_452ed0(m,a[0],a[1]);return 0u;
         case 0x452cd0u:sp_stats_count_452cd0(m,a[0],a[1]);return 0u;
         case 0x452d20u:sp_stats_average_452d20(m,a[0],a[1]);return 0u;
         case 0x453320u:return m.u32(0x7d673cu);
-        // the vehicle creation queue 841AC0 (49FA60 reset: protected head 841BC9 = 0)
+        // the vehicle creation queue 841AC0 (49FA60 reset: 841BC8 / 841BC9 = 0, 841BD0 cleared)
         case 0x49fa60u:if(!vehicle_creation_reset_49fa60(c.vehicle_creation))throw EndUnported(0x49fa60u,"vehicle creation queue");return 0u;
         // sprites: 4288C0 the frame of a pool sprite
         case 0x4288c0u:if(!pool.set_frame(a[0],std::int32_t(a[1])))++e.released[0x4288c0u];return 0u;
@@ -145,7 +144,12 @@
             if(!e.hud_draws)throw EndUnported(0x42d5c0u,"2D image outside a display");
             RaceHudDraw d;d.pc=k.pc;for(std::uint32_t i=0;i<5;++i)d.args[i]=a[i];e.hud_draws->push_back(d);return 0u;}
         case 0x42c360u:e.text.style.flags=a[0];return 0u;
-        case 0x408880u:++e.released[0x408880u];return 0u;          // D3D render states for the 2D panel (no queue effect)
+        // 408880: the render states reset (404540 / 404600 / 408F90 / 409430 x3, 89A530 / 89A538) at
+        // this point of the display (4C22C0 before its panel): recorded in order, applied by the
+        // display that executes the draws (race_hud_runtime, render_reset_states_408880).
+        case 0x408880u:{
+            if(!e.hud_draws)throw EndUnported(0x408880u,"render state reset outside a display");
+            RaceHudDraw d;d.pc=k.pc;e.hud_draws->push_back(d);return 0u;}
         // the 446xxx embedded slots object 84A320 (FrontendUiResources over the frontend pool)
         case 0x446d90u:case 0x446cf0u:case 0x447000u:case 0x447090u:case 0x4470f0u:{
             if(k.ecx!=0x84a320u)throw EndUnported(k.pc,"embedded slots outside 84A320");
@@ -155,30 +159,22 @@
             std::uint32_t result{};
             if(!ui.commands(k.pc,object,a,k.argc,c.event_function36.frontend_ui_globals,result))throw EndUnported(ui.missing_pc?ui.missing_pc:k.pc,"embedded slots");
             return result;}
-        case 0x446a50u:{                                          // 446A50: the four slot captions (446510)
+        case 0x446a50u:{                                          // 446A50: the four slot captions, 446510(i) each
             if(k.ecx!=0x84a320u)throw EndUnported(k.pc,"embedded slots outside 84A320");
             const driving::Bytes object(e.state.arcade_84a208.data()+(0x84a320u-0x84a208u),0x68cu);
             if(!object.u8(0))return 0u;
-            const auto* fonts=c.event_function36.frontend_fonts;const auto* table=c.event_function36.frontend_text;
+            if(!e.hud_glyphs)throw EndUnported(0x446a50u,"slot captions outside a display");
+            if(!m.mapped(0x84a320u,0x68cu))m.map(0x84a320u,e.state.arcade_84a208.data()+(0x84a320u-0x84a208u),0x68cu);
+            // The captions stay out of the display's ordered draws (queued after them, as the
+            // 956BA0 text list is): drop the glyph-range markers 42CDD0 adds here.
+            const std::size_t draws=e.hud_draws?e.hud_draws->size():0u;
             for(std::uint32_t i=0;i<4u;++i){
-                const std::uint32_t row=(i+object.u32(0x408u)*8u)*4u;
-                if(object.u32(row+8u)==0xffffffffu||object.u32(row+0x18u)==0xffffffffu)continue;
-                if(!fonts||fonts->fonts[9].token!=9u)throw EndUnported(0x42ca60u,"slot captions: font 9 not loaded");
-                if(!e.hud_glyphs)throw EndUnported(0x446a50u,"slot captions outside a display");
-                e.text.font=&fonts->fonts[9];e.text.style.scale_x=1.0f;e.text.style.scale_y=1.0f;
-                e.text.style.mode=0xeu;e.text.style.color=0xffffffffu;
-                float fx{},fy{};std::uint32_t off{};
-                if(!exe_f32(0x59dc84u+i*8u,fx)||!exe_f32(0x59dc88u+i*8u,fy)||!exe_u32(0x59dca4u+i*4u,off))throw EndUnported(0x446510u,"caption positions");
-                std::int32_t x=cvtt_end(fx);
-                if(i>1u){e.text.style.flags=0xau;x-=0x14;}else{e.text.style.flags=9u;x+=0x11;}
-                x=x-std::int32_t(off)+0x140;
-                e.text.cursor.x=std::int16_t(x);e.text.cursor.y=std::int16_t(cvtt_end(fy)+0xf0);
-                e.text.cursor.origin_x=e.text.cursor.x;e.text.base_y=e.text.cursor.y;
-                const std::string* s=table?table->get(object.u32(row+0x18u)):nullptr;
-                if(!s)throw EndUnported(0x465eb0u,"slot caption text");
-                if(!frontend_text_draw(*e.text.font,e.text.style,e.text.cursor,*s,*e.hud_glyphs))throw EndUnported(0x42cdd0u,"slot caption outside the font");
-                e.text.style.flags=1u;
+                PcRaceCall d{};d.pc=0x446510u;d.ecx=0x84a320u;d.argc=1u;d.args[0]=i;
+                (void)bulk_call(m,ctx.service,d,&matrices,&c.event_function36.pc_crt_random_state);
             }
+            if(e.hud_draws)
+                e.hud_draws->erase(std::remove_if(e.hud_draws->begin()+std::ptrdiff_t(draws),e.hud_draws->end(),
+                    [](const RaceHudDraw& h){return h.pc==RaceHudGlyphRange;}),e.hud_draws->end());
             return 0u;}
         // the course select picture (\common\sel_dl_edit0.tgt) for the 7D26A8 texture slots
         case 0x4239c0u:{
@@ -211,4 +207,4 @@
             std::uint32_t r=0;(void)arcade_entry_invoke(ctx,k,r);return r;}
         // START scene owner (mode 10 attract: 49BA50 reset; 49BA80 only when [830380] is set, never on PC)
         case 0x49ba50u:native_scene_owner_reset_49ba50(c);return 0u;
-        case 0x49ba80u:throw EndUnported(k.pc,"attract demo race (830380) not reachable");
+        case 0x49ba80u:{std::uint32_t r=0;if(!native_start_owned_call(c,k.pc,nullptr,0,r))throw EndUnported(k.pc,"49BA80: the START scene owner refused");return r;}

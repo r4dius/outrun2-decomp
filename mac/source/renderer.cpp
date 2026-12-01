@@ -1,15 +1,14 @@
 // macOS adaptation of ps5/source/renderer.cpp; reference baseline remains unchanged.
 #include "sdl_backend.hpp"
 #include "metal_d3d9.hpp"
-#ifdef OR2_MAC_OPENGL
-#include "gl_display.hpp"
-#include "gl_d3d9.hpp"
-#endif
+#include "render/d3d9_relay.hpp"
 #include <memory>
 #include <stdexcept>
 #include "renderer.hpp"
 #include "display_rate.hpp"
 #include "enhancements/frame_rate.hpp"
+#include "enhancements/hud_widescreen.hpp"
+#include "enhancements/video.hpp"
 #include "frame_profile.hpp"
 #include "platform/frontend_preview_pack.hpp"
 #include "platform/game_ui_pack.hpp"
@@ -169,6 +168,10 @@ bool append_start_loading(platform::FrontendPreviewPack& frontend,
 // compositor (same vertices on both) ----
 constexpr std::uint32_t FramebufferWidth=1280u;
 constexpr std::uint32_t FramebufferHeight=720u;
+// The composed frame's width at FramebufferHeight: 1280 for 16:9 (the 4:3 PC
+// frame is centred in it), wider for the 21:9 / 32:9 screens (present_frame,
+// enhancements/video.hpp). The frontend quads keep their 4:3 shape in it.
+std::uint32_t g_frame_width=FramebufferWidth;
 constexpr std::uint32_t FrontendTransformIndex=8u;
 constexpr std::uint32_t FrontendVerticesPerDraw=4u;
 // The SPRANI instance pool is drawn by the ported PC 2D renderer (428170 ->
@@ -198,7 +201,7 @@ make_frontend_quad(const platform::FrontendPreviewPack& pack,
     constexpr float scene_width=float(platform::FrontendPreviewSceneWidth);
     constexpr float scene_height=float(platform::FrontendPreviewSceneHeight);
     const float scene_aspect=scene_width/scene_height;
-    constexpr float screen_aspect=float(FramebufferWidth)/float(FramebufferHeight);
+    const float screen_aspect=float(g_frame_width)/float(FramebufferHeight);
     float half_x=0.90f,half_y=0.90f;
     if(scene_aspect<screen_aspect)half_x=half_y*scene_aspect/screen_aspect;
     else half_y=half_x*screen_aspect/scene_aspect;
@@ -240,9 +243,9 @@ make_game_ui_quad(const platform::GameUiPack& pack,
                   const platform::GameUiDraw& draw){
     const auto& texture=pack.textures[draw.texture];
     constexpr float scene_width=640.0f,scene_height=480.0f;
-    constexpr float screen_aspect=float(FramebufferWidth)/float(FramebufferHeight);
+    const float screen_aspect=float(g_frame_width)/float(FramebufferHeight);
     constexpr float half_y=0.90f;
-    constexpr float half_x=half_y*(scene_width/scene_height)/screen_aspect;
+    const float half_x=half_y*(scene_width/scene_height)/screen_aspect;
     constexpr std::array<float,3> normal{{0.401422f,0.752666f,0.521849f}};
     std::array<platform::MeshPreviewVertex,FrontendVerticesPerDraw> vertices{};
     for(std::size_t i=0;i<vertices.size();++i){
@@ -266,17 +269,16 @@ make_game_ui_quad(const platform::GameUiPack& pack,
 namespace {
 struct RendererImpl {
     MenuGraphics menu;
-#ifdef OR2_MAC_OPENGL
-    using Display=GlDisplay;
-    using Device=GlD3D9Device;
-#else
     using Display=SdlDisplay;
     using Device=outrun::mac::MetalD3D9Device;
-#endif
     // GL resources are destroyed while the display's EGL context is current.
     std::unique_ptr<Display> display;
     std::unique_ptr<Device> device;
-    std::function<void(platform::PcD3D9Device&)> scene;
+    // The render thread (render/d3d9_relay.hpp, as the Linux / Windows ports): the game's scene is
+    // recorded into it and replayed on the Metal device by a second core. OR2_RENDER_THREAD=1 (not
+    // yet the default: first runs on a Mac pending).
+    std::unique_ptr<render::D3D9Relay> relay;bool in_scene{};
+    std::function<void()> scene;
     std::string last_error;
     unsigned raster_frames{};
     std::uint64_t raster_us{},raster_peak_us{};
@@ -303,6 +305,7 @@ struct RendererImpl {
     unsigned screen_hz{},screen_hz_age{};
     std::chrono::steady_clock::time_point last_present{};
     unsigned video_width{},video_height{},video_msaa{1};
+    float video_metalfx{};   // UPSCALING MetalFX: output / render size, 0 off
     bool movie_visible{};
     bool start_loading_visible{};
     std::uint32_t primary_frontend_scenes{};
@@ -351,21 +354,29 @@ bool mac_renderer_initialize(MacRenderer& renderer,const char* frontend_path,std
             scale=unsigned(parsed);
         }
         impl->device=std::make_unique<RendererImpl::Device>(640u,480u,scale);
+#ifndef OR2_MAC_OPENGL
+        if(impl->device->bind_presenter({impl->display->metal_layer(),&SdlDisplay::metal_encoder,impl->display.get()}))std::printf("macOS display: direct Metal presentation (no CPU readback)\n");
+#endif
         std::printf("Metal GPU: %s; 3D resolution %ux%u\n",impl->device->device_name().c_str(),impl->device->presentation_width(),impl->device->presentation_height());
     }
     catch(const std::exception& e){error=e.what();delete impl;return false;}
+    if(const char* t=std::getenv("OR2_RENDER_THREAD");t&&std::strcmp(t,"1")==0)impl->relay=std::make_unique<render::D3D9Relay>(*impl->device);
     renderer.impl=impl;return true;
 }
 void mac_renderer_set_video(MacRenderer& renderer,unsigned width,unsigned height,bool widescreen,unsigned msaa,bool fxaa){
     auto* r=static_cast<RendererImpl*>(renderer.impl);if(!r)return;
     g_widescreen=widescreen;r->video_width=width;r->video_height=height;r->video_msaa=msaa;r->video_fxaa=fxaa;r->video_pending=true;
 }
+bool mac_renderer_metalfx_available(const MacRenderer& renderer){
+    const auto* r=static_cast<const RendererImpl*>(renderer.impl);return r&&r->device&&r->device->metalfx_available();
+}
+void mac_renderer_set_metalfx(MacRenderer& renderer,float ratio){
+    auto* r=static_cast<RendererImpl*>(renderer.impl);if(r)r->video_metalfx=ratio;
+}
 void mac_renderer_scene_to_frame(MacRenderer& renderer){
-#ifndef OR2_MAC_OPENGL
-    auto* r=static_cast<RendererImpl*>(renderer.impl);if(r&&r->device)r->device->finish_scene();
-#else
-    (void)renderer;
-#endif
+    auto* r=static_cast<RendererImpl*>(renderer.impl);if(!r||!r->device)return;
+    if(r->relay&&r->in_scene){auto* d=r->device.get();r->relay->enqueue([d]{d->finish_scene();});}   // the 2D layer starts after the scene's packets
+    else r->device->finish_scene();
 }
 bool mac_renderer_set_frontend_visible(MacRenderer& renderer,bool visible){auto* impl=static_cast<RendererImpl*>(renderer.impl);if(!impl)return false;impl->frontend_visible=visible;return true;}
 bool mac_renderer_set_movie_frame(MacRenderer& renderer,const std::uint8_t* rgba,unsigned width,unsigned height){auto* r=static_cast<RendererImpl*>(renderer.impl);if(!r)return false;if(rgba&&(width==0u||height==0u||width>1920u||height>1080u))return false;r->movie_visible=rgba!=nullptr;
@@ -428,6 +439,7 @@ if(impl->movie_visible)++impl->stats.movie_frames;if(impl->start_loading_visible
 MacRendererStats mac_renderer_stats(const MacRenderer& renderer){const auto* impl=static_cast<const RendererImpl*>(renderer.impl);return impl?impl->stats:MacRendererStats{};}
 void mac_renderer_shutdown(MacRenderer& renderer){
     auto* r=static_cast<RendererImpl*>(renderer.impl);
+    if(r)r->relay.reset();   // drains: the replayed calls before the device's statistics and destruction
     if(r&&r->device)std::fprintf(stdout,"macOS raster: presented=%u total_us=%llu peak_us=%llu pixels=%llu live_objects=%zu errors=%zu\n",
         r->raster_frames,(unsigned long long)r->raster_us,(unsigned long long)r->raster_peak_us,
         (unsigned long long)r->device->pixels_shaded,r->device->live_objects(),r->device->errors.size());
@@ -455,7 +467,7 @@ bool mac_renderer_set_frontend_icons(MacRenderer& renderer,const std::vector<pla
            !platform::game_ui_scene_frame_draws(r->menu.shared,icon.token&0xffff,float(icon.frame),draws))return false;
         platform::FrontendSprite pose;pose.token=icon.token;pose.frame=float(icon.frame);
         pose.canvas_width=scene.width;pose.canvas_height=scene.height;
-        pose.matrix={1,0,0,0,0,1,0,0,0,0,1,0,icon.x,icon.y,0,1};
+        pose.matrix={icon.size/28.f,0,0,0,0,icon.size/28.f*icon.vertical_scale,0,0,0,0,1,0,icon.x,icon.y,0,1};
         for(auto& draw:draws)platform::frontend_sprite_transform(draw,pose,scene.width,scene.height);
         count+=unsigned(draws.size());poses.push_back(pose);layers.push_back(unsigned(icon.layer));
     }

@@ -2,7 +2,18 @@
 // adapter behind the shared game host (src/runtime/game_host.hpp), the
 // application folders, the player options and the result log.
 #include "setup_display.hpp"
+#include "system/log_file.hpp"   // the single log, LOG FILE
+#include "sdl_backend.hpp"   // desktop_aspect
 #include <algorithm>
+#include <SDL.h>
+#include <fcntl.h>
+#include <sys/file.h>
+#include <unistd.h>
+#include <pthread.h>
+#include <sys/qos.h>
+#include "enhancements/arcade_models.hpp"   // arcade_set_worker_setup
+#include "pack_http.hpp"
+#include "system/exe_image.hpp"
 #include <map>
 
 #include "runtime/game_host.hpp"
@@ -19,6 +30,8 @@
 #include "platform/race_hud_runtime.hpp"
 #include "platform/race_area_runtime.hpp"
 #include "platform/pc_screen.hpp"
+#include "enhancements/performance_overlay.hpp"
+#include "enhancements/fsr.hpp"   // UPSCALING MetalFX presets
 #include "platform/race_ghosts_runtime.hpp"   // Time Attack ghosts
 #include "platform/race_end_runtime.hpp"      // race end modes 19..35
 #include "platform/race_course_passes.hpp"
@@ -61,7 +74,7 @@ public:
     bool set_frontend_overlay(std::uint32_t t,float f)override{return outrun::mac_runtime::mac_renderer_set_frontend_overlay(r_,t,f);}
     bool set_frontend_game_backdrop(bool v)override{return outrun::mac_runtime::mac_renderer_set_frontend_game_backdrop(r_,v);}
     bool set_movie_frame(const std::uint8_t* rgba,std::uint32_t w,std::uint32_t h)override{return outrun::mac_runtime::mac_renderer_set_movie_frame(r_,rgba,w,h);}
-    bool set_pc_scene(std::function<void(outrun::platform::PcD3D9Device&)> scene)override{return outrun::mac_runtime::mac_renderer_set_pc_scene(r_,std::move(scene));}
+    bool set_pc_scene(std::function<void()> scene)override{return outrun::mac_runtime::mac_renderer_set_pc_scene(r_,std::move(scene));}
     bool draw()override{return outrun::mac_runtime::mac_renderer_draw(r_);}
     bool frontend_animation_complete()const override{return outrun::mac_runtime::mac_renderer_stats(r_).frontend_animation_complete;}
     void scene_to_frame()override{outrun::mac_runtime::mac_renderer_scene_to_frame(r_);}   // FXAA before the 2D layer (Options > Settings)
@@ -93,16 +106,23 @@ u64 dualsense_mapped(){u64 m=0;for(const auto& e:PadMap)m|=e.first;return m;}
 // car reflections; Switch clock/MSAA controls have no macOS service. widescreen,
 // resolution and antialiasing are also set in Options > Settings (Metal).
 //   render_scale=3      older 3D resolution key: 640x480 times 1..4 (resolution wins)
-//   widescreen=0        16:9 (Hor+) instead of the PC's 4:3
+//   widescreen=1        16:9 (Hor+, the default) instead of the PC's 4:3
+//   aspect=21:9         4:3, 16:9, 21:9 or 32:9 (Hor+); when present it wins over widescreen=
 //   resolution=WxH      3D resolution: its height (480 .. 2160); the width follows the aspect
-//   antialiasing=off    off, msaa2, msaa4 or fxaa
+//   antialiasing=msaa4  off, msaa2, msaa4 or fxaa (msaa4 by default, r4dius 2026-10-20)
 //   framerate=60        frames per second, 60 or 120 (the game ticks at 60 Hz); 120 only
 //                       where the screen refreshes at 100 Hz or more
-struct Options {bool reflections{true},resolution_set{};unsigned render_scale{3};outrun::enhancements::VideoSettings video;} g_options;
+struct Options {bool reflections{true},resolution_set{};unsigned render_scale{3};outrun::enhancements::VideoSettings video{true,{1920,1080},outrun::enhancements::Antialiasing::Msaa4x};} g_options;
 const char* const OptionsDefault=
     "# OutRun 2006 macOS options (edit and restart)\n"
-    "reflections=1\nwidescreen=0\nresolution=1920x1440\nantialiasing=off\n";
+    "reflections=1\nwidescreen=1\nresolution=1920x1080\nantialiasing=msaa4\n";
 void load_options(){
+#if !OR2_ENHANCEMENTS
+    // The original game (OR2_ENHANCEMENTS=OFF): no options.ini; the launcher's display (outrun2006.ini).
+    g_options.video=outrun::enhancements::launcher_display(application_retail_root()).video;g_options.resolution_set=true;
+    if(!std::getenv("OR2_MAC_RENDER_SCALE"))(void)setenv("OR2_MAC_RENDER_SCALE",std::to_string(g_options.render_scale).c_str(),0);
+    return;
+#endif
     const std::string path=rt::home()+"/options.ini";
     std::FILE* f=std::fopen(path.c_str(),"rb");
     if(!f){if(std::FILE* w=std::fopen(path.c_str(),"wb")){std::fputs(OptionsDefault,w);std::fclose(w);}return;}
@@ -121,7 +141,7 @@ void load_options(){
     }
     std::fclose(f);
     if(!g_options.reflections)rt::cube_disabled()=true;
-    if(!g_options.resolution_set)g_options.video.resolution={640u*g_options.render_scale,480u*g_options.render_scale};
+    if(!g_options.resolution_set)g_options.video.resolution=outrun::enhancements::resolution_at(480u*g_options.render_scale,g_options.video);
     if(!std::getenv("OR2_MAC_RENDER_SCALE")){
         const auto scale=std::to_string(g_options.render_scale);
         if(setenv("OR2_MAC_RENDER_SCALE",scale.c_str(),0)!=0)throw std::runtime_error("Cannot configure Metal render scale");
@@ -133,17 +153,17 @@ struct Overlay {
     std::string stats,toast;
 } g_overlay;
 std::string video_settings(){
-#ifdef OR2_MAC_OPENGL
-    return "OpenGL 640x480 4:3";
-#else
-    return "CPU 640x480 4:3";
-#endif
+    return "Metal";   // the renderer; the resolution and aspect are in Settings
 }
 void overlay_frame(const rt::GameHost& s,const outrun::mac_runtime::MacRenderer* renderer){
     auto& o=g_overlay;
     const std::uint64_t now=OR2_PROFILE_TICK(),freq=OR2_PROFILE_FREQ();
     const auto wait=rt::frame_wait_ticks();rt::frame_wait_ticks()=0;
     if(o.last&&now>o.last){
+        const double history_frame=double(now-o.last)*1000.0/double(freq);
+        const double history_wait=double(std::min(wait,now-o.last))*1000.0/double(freq);
+        outrun::enhancements::performance_overlay_sample(history_frame,history_frame-history_wait,
+            renderer?double(outrun::mac_runtime::mac_renderer_stats(*renderer).last_gpu_ns)/1e6:0.0,history_wait,outrun::enhancements::display_rate());
         o.sum_dt+=now-o.last;o.sum_wait+=std::min(wait,now-o.last);++o.n;
         if(renderer)o.sum_gpu_ns+=outrun::mac_runtime::mac_renderer_stats(*renderer).last_gpu_ns;
     }
@@ -168,10 +188,43 @@ void overlay_frame(const rt::GameHost& s,const outrun::mac_runtime::MacRenderer*
 bool find_retail_root(outrun::platform::RetailAssetStore& store,std::string& used,std::string& error){
     used=application_retail_root();
     if(!outrun::platform::retail_asset_store_open(store,used,&error))return false;
+    // Course files (and their arcade models, converted on the fly) are read by the common asset
+    // worker, not on the game thread at an area change (as Linux, PS5, PS4, Switch);
+    // OR2_HOST_FIXEDCLOCK lockstep runs keep them in order.
+    outrun::platform::retail_asset_set_background_synchronous(std::getenv("OR2_HOST_FIXEDCLOCK")!=nullptr);
     return true;
 }
 
 void wait_for_plus(PadState&){std::fflush(stdout);std::fflush(stderr);}
+// The graphics device could not start: the PC's box (40E750, see windows/source/main.cpp):
+// its text for the D3D error from the player's OR2006C2C.EXE in the outrun2006.ini LANGUAGE.
+// Metal failures map to 8876017C (an allocation), 8876086A (no Metal GPU), any other to
+// 88760827. False when the EXE image is not loaded.
+bool report_device_failure(const std::string& error){
+    std::uint32_t hr=0x88760827u;
+    auto has=[&](const char* s){return error.find(s)!=std::string::npos;};
+    if(has("Cannot allocate"))hr=0x8876017Cu;
+    else if(has("No Metal"))hr=0x8876086Au;
+    struct Texts {std::uint32_t hr,va[5];};   // fr / de / it / es / en
+    static constexpr Texts texts[]{{0x88760827u,{0x625588u,0x625530u,0x6254E8u,0x625490u,0x625448u}},
+        {0x8876017Cu,{0x625418u,0x6253F4u,0x6253C0u,0x625390u,0x625368u}},{0x8876086Au,{0x624FA0u,0x624F10u,0x624E78u,0x624DD8u,0x624D50u}}};
+    unsigned language=0;
+    if(std::FILE* f=std::fopen((application_retail_root()+"/outrun2006.ini").c_str(),"rb")){
+        char line[256];while(std::fgets(line,sizeof line,f)){std::string l(line);const auto eq=l.find('=');
+            if(eq!=std::string::npos&&l.rfind("LANGUAGE",0)==0){const auto v=std::strtol(l.c_str()+eq+1,nullptr,10);language=v>=0&&v<=5?unsigned(v):0u;}}
+        std::fclose(f);}
+    const unsigned slot=language>=1&&language<=4?language-1:4u;
+    try{
+        std::uint32_t va=0;for(const auto& t:texts)if(t.hr==hr)va=t.va[slot];
+        // The EXE's Windows-1252 text as UTF-8 for SDL.
+        std::string text;for(const auto* p=outrun::platform::exe_image_bytes(va,1);*p;++p){
+            if(*p<0x80)text+=char(*p);else{text+=char(0xC0|(*p>>6));text+=char(0x80|(*p&0x3F));}}
+        const auto* caption=reinterpret_cast<const char*>(outrun::platform::exe_image_bytes(0x624D34u,1));
+        std::fflush(stdout);std::fflush(stderr);
+        SDL_ShowSimpleMessageBox(0,caption,text.c_str(),nullptr);
+        return true;
+    }catch(const std::exception&){return false;}
+}
 }
 
 int main(int argc,char** argv){
@@ -214,11 +267,20 @@ int main(int argc,char** argv){
     // macOS-owned logs/saves/caches are separate from read-only PC data.
     try{rt::home()=application_home(argc,argv);}catch(const std::exception& e){
         std::fprintf(stderr,"macOS application home: %s\n",e.what());return 1;}
+    outrun::platform::log_file_open(rt::home());   // outrun2006.log when LOG FILE is on (system/log_file.hpp)
+    // One instance, as the PC's mutex (418080): an exclusive lock on a file in the
+    // application home, held until exit; a second instance returns 2 silently.
+    {const int lock=open((rt::home()+"/.outrun2006.lock").c_str(),O_RDWR|O_CREAT|O_CLOEXEC,0644);
+     if(lock<0)return 1;
+     if(flock(lock,LOCK_EX|LOCK_NB)!=0){close(lock);return 2;}}
     load_options();
     rt::GameHost diag{};
     MacAudioOutput audio;
     diag.audio_output=&audio;
     diag.save_directory=rt::home();
+    // Port: the arcade texture worker in the background QoS class (the efficiency / idle cores).
+    outrun::mac_runtime::pack_http_install();   // DOWNLOAD PACK (enhancements/pack_download.hpp)
+    outrun::enhancements::arcade_set_worker_setup([]{(void)pthread_set_qos_class_self_np(QOS_CLASS_BACKGROUND,0);});
     PadState pad{};
     bool console_live=true;
     outrun::ps5::DualSenseInput input_adapter;
@@ -233,6 +295,7 @@ int main(int argc,char** argv){
         paused=movie_clock.advance(std::chrono::steady_clock::now());
         if(paused)std::fprintf(stdout,"Title movie: resumed after window/scheduling pause\n");
         return movie_clock.elapsed();};
+    diag.read_keys=[](std::array<std::uint8_t,256>& keys){read_keyboard(keys);};
     diag.read_pad=[&pad]{
         padUpdate(&pad);
         rt::PadSnapshot p;
@@ -241,15 +304,19 @@ int main(int argc,char** argv){
         p.left={l.x,l.y};p.right={r.x,r.y};
         p.connected=padIsConnected(&pad);
         return p;};
-    // The touch pad controls the overlay. Other inputs belong to the game.
+    // The touch pad (controller) or F3 (keyboard) toggles the overlay. Other inputs belong to the game.
+    diag.frame_presented=[&diag,&active_renderer]{overlay_frame(diag,active_renderer);};
     diag.platform_keys=[&diag,&active_renderer](std::uint64_t,std::uint64_t down){
         diag.widescreen=outrun::mac_runtime::g_widescreen;
-        if((down&rt::PadMinus)!=0u)g_overlay.on=!g_overlay.on;
-        overlay_frame(diag,active_renderer);};
+        if((down&rt::PadMinus)!=0u||overlay_key_pressed())g_overlay.on=!g_overlay.on;
+};
     diag.map_input=[&diag,&pad,&input_adapter,&lifecycle](std::uint64_t held,std::uint64_t,const rt::PadSnapshot&,outrun::platform::NativeInputState& out){
         pad.sample.buttons=std::uint32_t((pad.sample.buttons&~dualsense_mapped())|to_dualsense(held));
+        // The keyboard's pedal keys (game_host keyboard_pad: ZL / ZR) as full triggers.
+        if((held&rt::PadZR)&&(!OR2_ENHANCEMENTS||!pad.sample.r2))pad.sample.r2=255;
+        if((held&rt::PadZL)&&(!OR2_ENHANCEMENTS||!pad.sample.l2))pad.sample.l2=255;
         out=input_adapter.update(pad.sample,diag.runtime?diag.runtime->mode_state.current:0u);
-        out.exit_requested|=diag.render_failed||!application_running();
+        out.exit_requested|=diag.render_failed||!application_running()||(diag.runtime&&outrun::platform::native_runtime_quit_requested(*diag.runtime));
         if(out.exit_requested)lifecycle.stop();};
     diag.sample_status=[&diag,&console_live](const outrun::platform::NativeInputState& out,std::uint64_t held,std::uint64_t down,std::uint64_t up){
         if(console_live&&((diag.input_samples&0xffu)==1u||down!=0u||up!=0u)){
@@ -330,19 +397,22 @@ int main(int argc,char** argv){
     // starting resolution) and the frame rate, chosen before the window opens.
     auto start_video=g_options.video;
     if(const char* scale=std::getenv("OR2_MAC_RENDER_SCALE");scale&&!g_options.resolution_set){
-        const unsigned n=std::clamp(unsigned(std::strtoul(scale,nullptr,10)),1u,4u);start_video.resolution={640u*n,480u*n};}
+        const unsigned n=std::clamp(unsigned(std::strtoul(scale,nullptr,10)),1u,4u);start_video.resolution=outrun::enhancements::resolution_at(480u*n,start_video);}
     outrun::enhancements::GpuVideoBackend video(rt::home()+"/options.ini",start_video);
-#ifndef OR2_MAC_OPENGL
+    video.set_default_settings(decltype(g_options){}.video);   // SETTINGS > RESET: the port's own defaults (16:9 1920x1080), before options.ini
+
     // FRAME RATE (60 by default): 120 selectable on ProMotion and high-refresh
     // screens, switched live. The SDL Metal renderer presents with vsync; at 60
     // on a faster screen it spaces presents 1/60 s apart (renderer_present.inc).
     const unsigned screen_hz=outrun::mac_runtime::screen_max_frames_per_second();
-    if(screen_hz>=100u||host_frame_hz)
-        video.set_frame_rates({60,120},[](std::uint32_t fps){std::fprintf(stderr,"[frame-rate] presenting at %u fps\n",unsigned(fps));});
-    else video.set_frame_rates({60});
-#endif
-    if(!outrun::mac_runtime::mac_renderer_initialize(renderer,nullptr,error,&data.start_loading,nullptr,nullptr,nullptr)){
-        consoleInit(nullptr);console_live=true;std::printf("OutRunMac r001 renderer initialization failed.\n\n%s\n\nPress Options to exit.\n",error.c_str());write_failure_log(5u,"renderer",error.c_str());consoleUpdate(nullptr);wait_for_plus(pad);
+    // Up to the screen's maximum (ProMotion: 120) and SCREEN (enhancements frame_rates_for_refresh).
+    video.set_frame_rates_for_screen([screen_hz,host_frame_hz]{return host_frame_hz?std::max(120.0,std::strtod(host_frame_hz,nullptr)):double(screen_hz);},[](std::uint32_t fps){std::fprintf(stderr,"[frame-rate] presenting at %u fps\n",unsigned(fps));});
+    const bool renderer_ready=outrun::mac_runtime::mac_renderer_initialize(renderer,nullptr,error,&data.start_loading,nullptr,nullptr,nullptr);
+    // 21:9 / 32:9 at their own width on an ultrawide screen, letterboxed on a narrower one (SDL is up now).
+    if(renderer_ready)video.set_output_aspect(outrun::mac_runtime::desktop_aspect());
+    if(!renderer_ready){
+        consoleInit(nullptr);console_live=true;std::printf("OutRunMac r001 renderer initialization failed.\n\n%s\n\nPress Options to exit.\n",error.c_str());write_failure_log(5u,"renderer",error.c_str());consoleUpdate(nullptr);
+        if(!report_device_failure(error))wait_for_plus(pad);
         consoleExit(nullptr);
         return 5;
     }
@@ -354,15 +424,22 @@ int main(int argc,char** argv){
     }
     MacPresenter presenter(renderer);
     diag.presenter=&presenter;active_renderer=&renderer;
-#ifndef OR2_MAC_OPENGL
     // The window may have opened on another screen: below 100 Hz, frames follow the 60 Hz ticks as on the PC.
     {const unsigned window_hz=outrun::mac_runtime::screen_max_frames_per_second();
      if(outrun::enhancements::display_rate()>60u&&window_hz<100u&&!host_frame_hz)outrun::enhancements::set_display_rate(60u);
      std::fprintf(stderr,"[frame-rate] launch rate %u fps (screen %u Hz)\n",unsigned(outrun::enhancements::display_rate()),window_hz);}
-    // The OpenGL validation build keeps the PC's 640x480 4:3 at 60 Hz (no rows).
     video.attach([&renderer](std::uint32_t w,std::uint32_t h,bool wide,unsigned msaa,bool fxaa){outrun::mac_runtime::mac_renderer_set_video(renderer,w,h,wide,msaa,fxaa);});
-    outrun::enhancements::set_video_backend(&video);
-#endif
+    // UPSCALING MetalFX: the scene at the FSR PROCESSING preset's size (Quality 1.5x .. Ultra
+    // Performance 3x smaller), upscaled by MetalFX spatial; listed only where the GPU has it.
+    if(outrun::mac_runtime::mac_renderer_metalfx_available(renderer))
+        video.set_fsr_versions({outrun::enhancements::FsrVersion::MetalFx},[&renderer](const outrun::enhancements::FsrSettings& s){
+            float ratio=0.f;
+            if(s.version==outrun::enhancements::FsrVersion::MetalFx){
+                const outrun::enhancements::Resolution unit{3000u,3000u};
+                const auto render=outrun::enhancements::fsr_render_resolution(unit,s.quality);
+                ratio=render.width?float(unit.width)/float(render.width):0.f;}
+            outrun::mac_runtime::mac_renderer_set_metalfx(renderer,ratio);});
+    outrun::enhancements::set_video_backend(&video,"macos");
     if(auto* pc_device=outrun::mac_runtime::mac_renderer_pc_device(renderer)){
         rt::attach_pc_scene(diag,context,retail,*pc_device);
         outrun::mac_runtime::mac_renderer_set_pc_sprites(renderer,true);

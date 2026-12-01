@@ -1,0 +1,14 @@
+--- a/src/platform/pc_sprite_2d.cpp
++++ b/src/platform/pc_sprite_2d.cpp
+@@ -527,9 +527,9 @@
+     auto tss_save=[&](std::uint32_t st,std::uint32_t type,std::uint32_t want,std::uint32_t off,std::uint32_t dirty){
+         const auto v=d.get_texture_stage_state(st,type);if(v!=want)d.set_texture_stage_state(st,type,want);save_w(off,v);sh[dirty]=1;};
+     auto samp_restore=[&](std::uint32_t st,std::uint32_t type,std::uint32_t off,std::uint32_t dirty){
+-        const auto v=load_w(off);if(d.get_sampler_state(st,type)!=v)d.set_sampler_state(st,type,v);sh[dirty]=0;};
++        const auto v=load_w(off);d.set_sampler_state(st,type,v);sh[dirty]=0;};
+     auto tss_restore=[&](std::uint32_t st,std::uint32_t type,std::uint32_t off,std::uint32_t dirty){
+-        const auto v=load_w(off);if(d.get_texture_stage_state(st,type)!=v)d.set_texture_stage_state(st,type,v);sh[dirty]=0;};
++        const auto v=load_w(off);d.set_texture_stage_state(st,type,v);sh[dirty]=0;};
+     const bool alpha_mask=(flags&0x80000u)!=0u;
+     if(alpha_mask){
+         samp_save(1,1,4,0x594,0x79d);samp_save(1,2,4,0x598,0x79e);samp_save(1,4,0,0x5a0,0x7a0);

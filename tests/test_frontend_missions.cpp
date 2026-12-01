@@ -1,5 +1,6 @@
 #include "platform/frontend_missions.hpp"
 #include "platform/frontend_mission_tables.hpp"
+#include "enhancements/tweaks.hpp"
 #include <cstdio>
 #include <cstdlib>
 using namespace outrun::platform;
@@ -49,6 +50,21 @@ int main(){
     races.bytes.pop_back();CHECK(!race_menu_type_4958c0(races,assignment,0,1,type));
     r.put32(0x20c,0);categories.selection_84b7f4=0;CHECK(frontend_missions_init_4e92d0(c,s));
     CHECK(!frontend_missions_display_4e95a0(c,s)&&s.missing==0x4958c0); // not fake resource readiness
+    frontend_license_reset_4471a0(profile,7);const auto clean=profile;
+    outrun::enhancements::set_tweak(outrun::enhancements::Tweak::UnlockAllCourses,true);
+    for(unsigned group=0;group<4;++group){r.put32(0x20c,group<<8);
+        for(unsigned node=0;node<mission_tables::counts[group];++node){bool available=false;CHECK(frontend_mission_unlocked_4e90e0(s,node,available)&&available);
+            categories.selection_84b7f4=node;CHECK(frontend_missions_init_4e92d0(c,s));
+            tick(4);tick(0);CHECK(b.u8(0x34)==1);
+            for(unsigned race=1;race<5;++race){tick(0x2000);tick(0);CHECK(b.u32(0x38)==race);}
+            tick(0x2000);tick(0);CHECK(b.u32(0x38)==4);
+            tick(4);CHECK(result==1&&((r.u32(0x20c)>>18)&7u)==4);tick(0);
+        }}
+    CHECK(profile==clean);
+    outrun::enhancements::set_tweak(outrun::enhancements::Tweak::UnlockAllCourses,false);
+    tick(0);CHECK(b.u32(0x38)==0); // An option change cannot launch an unearned fifth race.
+    tick(0x2000);tick(0);CHECK(b.u32(0x38)==0&&profile==clean);
+    r.put32(0x20c,0);categories.selection_84b7f4=0;bool available=true;CHECK(frontend_mission_unlocked_4e90e0(s,1,available)&&!available);
     CHECK(frontend_missions_suspend_4e9bb0(c,s));
     std::puts("mission map/race navigation, original unlock gates, selected flags, lookup and teardown pass");
 }

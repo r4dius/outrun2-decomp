@@ -1,4 +1,5 @@
 #include "platform/race_ending.hpp"
+#include "enhancements/tweaks.hpp"
 #include "platform/vehicle_model_draw.hpp"
 #include "driving/pc_matrix_stack.hpp"
 #include <cstring>
@@ -14,7 +15,7 @@ void draw(PcRaceContext& c,std::uint32_t pc,std::initializer_list<std::uint32_t>
     if(!c.draws)throw std::logic_error("ending: display without a draw list");
     PcVehicleDrawCall d{};d.pc=pc;d.argc=std::uint32_t(args.size());
     unsigned i=0;for(auto a:args)d.args[i++]=a;
-    const auto cur=c.matrices.current();for(unsigned k=0;k<64;++k)d.matrix[k]=cur.u8(k);
+    vehicle_draw_matrix_capture(d,c.matrices);
     c.draws->push_back(d);
 }
 // The ending's resource requests 448AD0(id, mode).
@@ -128,9 +129,11 @@ void ending_choice_4527f0(PcRaceContext& c){
             break;
         }
     }
+    // Port: restore_jp_clarissa (enhancements/tweaks.hpp): the third set (USA Clarissa) as the second.
+    if(m.u32(0x7d3a7cu)==3u&&enhancements::tweak_on(enhancements::Tweak::RestoreJpClarissa))m.put32(0x7d3a7cu,2u);
     call(c,0x44fcc0u,{0u});call(c,0x44fce0u,{0u});
     request(c,0x57u,8u);
-    request(c,0xd0u,2u);                                                // VM snippet 44794F: push 0xD0 (measured)
+    request(c,0xd0u,2u);                                                // 4529BC
     request(c,0xbau,8u);request(c,0xbbu,8u);
     const std::uint32_t id=m.u32(0x638e98u);
     if(m.u32(0x5a4878u+id*0x4cu))request(c,call(c,0x46bbe0u,{std::uint32_t(m.u8(0x7d3a80u))}),8u);
@@ -138,7 +141,10 @@ void ending_choice_4527f0(PcRaceContext& c){
     if(col>4&&col!=-1)request(c,m.u32(0x5a4740u+std::uint32_t(col)*24u),9u);
     request(c,m.u32(0x5a46a0u+(std::uint32_t(m.u8(0x7d3a88u))+std::uint32_t(col)*2u)*8u),9u);
     request(c,0xccu,2u);
-    if(const std::int32_t set=m.i32(0x7d3a7cu))request(c,m.u32(0x5a4618u+std::uint32_t((set-1)%3)*4u),9u);
+    if(const std::int32_t set=m.i32(0x7d3a7cu)){
+        const std::uint32_t k=std::uint32_t((set-1)%3);
+        request(c,enhancements::tweak_ending_character(k,m.u32(0x5a4618u+k*4u)),9u);   // Port: restore_jp_clarissa
+    }
     else{request(c,0xcdu,9u);request(c,0xcfu,9u);}
     for(std::uint32_t i=0;i<15u;++i)request(c,m.u32(0x5a4838u+(m.u32(0x638e98u)*0x13u+i)*4u),9u);
     call(c,0x4f2020u,{m.u32(0x5a4874u+m.u32(0x638e98u)*0x4cu),0u});

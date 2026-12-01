@@ -23,7 +23,7 @@ struct RacerSetupState {
     std::uint32_t special_80fb28{};
     std::uint32_t v80fb2c{};
     std::vector<std::uint8_t> table_80fb30;   // 4774B0 malloc(count*8+8)
-    std::uint32_t seed_6a4e2c{};
+    std::uint32_t seed_6a4e2c{0xa5deu}; // PC .data, also used before47CF40.
     std::uint32_t names_64deec{0x5b3a30u},names_64def0{0x5b3a3cu};
     std::int32_t v64e190{},v64e194{};
     std::uint32_t v8037b8{};

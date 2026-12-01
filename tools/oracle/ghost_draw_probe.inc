@@ -19,7 +19,7 @@ if(only=="ghost_draw_probe"){
     if(mprotect(reinterpret_cast<void*>(0x596000u),4096,PROT_READ|PROT_WRITE))throw std::runtime_error("IAT");
     *reinterpret_cast<std::uint32_t*>(0x5962b4u)=D3DX_BASE+(0x441288u-0x400000u);mprotect(reinterpret_cast<void*>(0x596000u),4096,PROT_READ);
     constexpr unsigned base=0x3bc00000u,stubs=base,strace=base+0x4000u,dtrace=base+0x8000u,values=base+0x2c000u;
-    map_at(base,0x40000,PROT_READ|PROT_WRITE|PROT_EXEC);map_original_arithmetic_bridge(file);
+    map_at(base,0x40000,PROT_READ|PROT_WRITE|PROT_EXEC);
     {   unsigned restored=0;const std::size_t text_file=pe_file_offset(file,0x401000u);
         for(std::uint32_t a=0x401000u;a<0x401000u+0x194881u;a+=0x100u){
             const std::size_t n=std::min<std::size_t>(0x100u,0x401000u+0x194881u-a);

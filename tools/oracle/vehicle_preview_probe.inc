@@ -2,7 +2,7 @@
 if(only=="frontend_vehicle_preview_probe"){
     using namespace outrun::platform;
     constexpr unsigned base=0x3a800000,car=base+0x1000,trace=base+0x2000,ready_table=base+0x5000;
-    map_at(base,0x20000,PROT_READ|PROT_WRITE|PROT_EXEC);map_original_arithmetic_bridge(file);
+    map_at(base,0x20000,PROT_READ|PROT_WRITE|PROT_EXEC);
     for(unsigned page:{0x799000u,0x830000u,0x7d2000u,0x841000u,0x780000u,0x655000u,0x7dd000u,0x7de000u})
         if(mprotect(reinterpret_cast<void*>(page),4096,PROT_READ|PROT_WRITE))throw std::runtime_error("preview globals");
     *reinterpret_cast<unsigned*>(0x799d18)=car;

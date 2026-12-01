@@ -1,3 +1,6 @@
+#include "enhancements/enhancements_menu.hpp"
+#include "enhancements/settings_rows.hpp"
+#include "enhancements/tweaks.hpp"
 #include "system/files.hpp"
 #include "switch_renderer.hpp"
 #include "platform/frontend_glyph_render.hpp"
@@ -5,6 +8,7 @@
 #include "platform/frontend_vehicle_menu.hpp"
 #include "platform/frontend_vehicle_preview.hpp"
 #include "platform/native_runtime.hpp"
+#include "platform/race_end_runtime.hpp"
 #include "platform/menu_audio.hpp"
 #include "platform/retail_gpu_cache.hpp"
 #include "platform/pc_scene_renderer.hpp"
@@ -100,12 +104,26 @@ int main(int argc,char** argv){
             CHECK(switch_renderer_draw(renderer));
         };
         // In the race (mode 16) the pause menu (444470, key 0x2C) opens on the start key only.
+        // Its six rows, plus the port's ENHANCEMENTS entry (enhancements_menu.hpp EnhancementsTitleEntry).
+        constexpr std::size_t PauseRows=OR2_ENHANCEMENTS?4u:6u;
         runtime->input_state.frontend.feature_mask=1;frame();runtime->input_state.frontend.feature_mask=0;
         for(unsigned i=1;i<20;++i)frame();
         Bytes title(state.title_owner_object.data(),state.title_owner_object.size());
-        CHECK(state.title_construct_calls==1&&state.title_initial_ui_calls==1&&widgets.rows()==6&&title.u32(0x9ac)==1);
+        CHECK(state.title_construct_calls==1&&state.title_initial_ui_calls==1&&widgets.rows()==PauseRows&&title.u32(0x9ac)==1);
         CHECK(state.title_last_missing_service==0&&widgets.images().size()>0&&widgets.icons().size()==2);
+        const auto glyph_count=widgets.glyphs().size(),image_count=widgets.images().size(),icon_count=widgets.icons().size();
+        const auto glyphs_60=widgets.glyphs();
+        for(unsigned image=0;image<120;++image){
+            CHECK(native_runtime_event_function36_display(*runtime));
+            CHECK(widgets.glyphs().size()==glyph_count&&widgets.images().size()==image_count&&widgets.icons().size()==icon_count);
+            for(unsigned k=0;k<glyph_count;++k){const auto& a=glyphs_60[k];const auto& b=widgets.glyphs()[k];
+                CHECK(a.color==b.color&&a.x==b.x&&a.y==b.y&&a.token==b.token&&a.left==b.left&&a.right==b.right&&a.top==b.top&&a.bottom==b.bottom);
+            }
+        }
+        // A new simulation tick still rebuilds the current input's choice list.
+        frame();CHECK(widgets.glyphs().size()==glyph_count&&widgets.images().size()==image_count&&widgets.icons().size()==icon_count);
         CHECK(switch_renderer_stats(renderer).menu_icons==2&&switch_renderer_stats(renderer).menu_icon_draws>0);
+
         const auto used=state.frontend_sprites.used(15);auto invalid_icons=widgets.icons();invalid_icons[0].layer=21;
         CHECK(!switch_renderer_set_frontend_icons(renderer,invalid_icons));
         CHECK(switch_renderer_stats(renderer).menu_icons==2&&state.frontend_sprites.used(15)==used);
@@ -122,7 +140,7 @@ int main(int argc,char** argv){
         CHECK(!widgets.visible()&&widgets.glyphs().empty()&&widgets.images().empty()&&widgets.icons().empty());
         // Restart the same bound objects; no stale row handles or cooldown.
         CHECK(native_runtime_event_function36_invoke(*runtime,0x49e490,405));root.put32(0x218,3);
-        runtime->input_state.frontend.feature_mask=1;frame();runtime->input_state.frontend.feature_mask=0;for(unsigned i=1;i<20;++i)frame();CHECK(widgets.rows()==6&&title.u32(0x9ac)==1);
+        runtime->input_state.frontend.feature_mask=1;frame();runtime->input_state.frontend.feature_mask=0;for(unsigned i=1;i<20;++i)frame();CHECK(widgets.rows()==PauseRows&&title.u32(0x9ac)==1);
         widgets.effect(nullptr,nullptr);runtime->input_state.frontend.feature_mask=0x800;frame();
         CHECK(state.title_last_missing_service==0x4249f0&&title.u32(0x9ac)==1);
         CHECK(native_runtime_event_function36_invoke(*runtime,0x49e4c0,405));CHECK(widgets.rows()==0&&!widgets.visible());
@@ -154,6 +172,7 @@ int main(int argc,char** argv){
         CHECK(native_runtime_attach_race_assignment(*runtime,assignments));
         state.frontend_save_directory=(root/"SaveGame").string(); // absent isolated bank, never PC saves
         CHECK(bind_timing(state.frontend_sprites)&&switch_renderer_attach_frontend_sprites(renderer,state.frontend_sprites));
+        state.global_mode_6319a1=0; // splash already shown ([6319A1] = 0)
         CHECK(native_runtime_event_function36_invoke(*runtime,0x49e490,405));
         runtime->mode_state.current=32;runtime->input_state.connected=true;
         runtime->event_state.slots[405].flags=2;runtime->event_state.slots[405].disp_callback=0x49e4b0;
@@ -234,10 +253,20 @@ int main(int argc,char** argv){
         CHECK(native_runtime_event_function36_invoke(*runtime,0x49e490,405));
         CHECK(state.pc_crt_random_state==random_state); // bank is process-owned, not reset on reopening UI
         licenses.platform(&effects,effect_call);
-        auto restart_loader=[&]{
+        auto resume_loaded_owner=[&]{
+            // This fixture resumes at stage 7. Its skipped stage 6 normally
+            // binds SUMO_FE through 429920, after 443C30 released the bank.
+            // Perform the same real retail bind rather than retain freed data.
+            FrontendSpriteTiming unloaded{};
+            CHECK(!state.frontend_sprites.bank_scene(0x4400d8u,unloaded));
+            CHECK(native_sprani_bind_bank(*runtime,0x44u,error));
+            CHECK(state.frontend_sprites.bank_scene(0x4400d8u,unloaded));
             owner.put32(0x218,1);owner.put32(0,7);state.frontend_init_calls=2;
             outrun::driving::frontend_bulk_loader_initialize_4e85e0(state.frontend_bulk_loader);
             runtime->event_state.slots[405].flags=2;runtime->event_state.slots[405].disp_callback=0x49e4b0;
+        };
+        auto restart_loader=[&]{
+            resume_loaded_owner();
             for(unsigned f=0;f<30;++f)frame();frame(0,true);
             for(unsigned f=0;f<30;++f)frame();
         };
@@ -462,6 +491,7 @@ int main(int argc,char** argv){
                                     runtime->start_mode.course_load_attempts,runtime->start_mode.gate_waits,runtime->game_mode.course_load_success);
                             }
                         }
+                        switch_renderer_shutdown(renderer);
                         return 0;
                     }
                     // Back restarts the menu music (401000 track 0x1E) and pops the
@@ -502,9 +532,7 @@ int main(int argc,char** argv){
         // Missing welcome audio latches too: even a valid saved license must
         // not hide a disconnected sound producer by advancing to key 1.
         CHECK(native_runtime_event_function36_invoke(*runtime,0x49e490,405));
-        owner.put32(0x218,1);owner.put32(0,7);state.frontend_init_calls=2;
-        outrun::driving::frontend_bulk_loader_initialize_4e85e0(state.frontend_bulk_loader);
-        runtime->event_state.slots[405].flags=2;runtime->event_state.slots[405].disp_callback=0x49e4b0;
+        resume_loaded_owner();
         for(unsigned f=0;f<30;++f)frame();
         state.frontend_effect=nullptr;runtime->input_state.menu_confirm=true;
         CHECK(native_runtime_event_function36_invoke(*runtime,0x49e4a0,405));
@@ -518,15 +546,19 @@ int main(int argc,char** argv){
         CHECK(switch_renderer_set_frontend_icons(renderer,{}));CHECK(bind_timing(pool)&&switch_renderer_attach_frontend_sprites(renderer,pool));
     }
     // Parent owner command -> real ETC timing -> the same renderer submission
-    // used by live frontend instances. No synthetic ready/icon callback.
+    // used by live frontend instances. Exercise the original help bar and
+    // the port's optional hidden online caption separately.
     {
+        const bool saved_hide_online=outrun::enhancements::tweak_on(outrun::enhancements::Tweak::HideOnlineText);
+        for(bool hide_online:{false,true}){
+        outrun::enhancements::set_tweak(outrun::enhancements::Tweak::HideOnlineText,hide_online);
         std::array<std::uint8_t,0x68c> bytes{};Bytes commands(bytes.data(),bytes.size());
         outrun::driving::PcUiNotifyGlobals globals{};unsigned result{};
         CHECK(ui.commands(0x442ac0,commands,nullptr,0,globals,result));
         const unsigned visible[]{1,0},hide[]{0,0},menu=1;
         CHECK(ui.commands(0x447000,commands,visible,2,globals,result));
         CHECK(ui.commands(0x446ea0,commands,&menu,1,globals,result)&&result==1);
-        CHECK(pool.used(14)==4);
+        CHECK(pool.used(14)==(outrun::enhancements::tweak_on(outrun::enhancements::Tweak::HideOnlineText)?3u:4u));
         for(unsigned frame=0;frame<60;++frame){
             pool.tick();CHECK(ui.commands(0x446cf0,commands,nullptr,0,globals,result));
             CHECK(switch_renderer_draw(renderer));
@@ -539,17 +571,28 @@ int main(int argc,char** argv){
             CHECK(switch_renderer_draw(renderer));
         }
         CHECK(pool.used(14)==0);CHECK(ui.commands(0x447090,commands,nullptr,0,globals,result));
+        }
+        outrun::enhancements::set_tweak(outrun::enhancements::Tweak::HideOnlineText,saved_hide_online);
     }
     // Complete original title window/list -> shared input -> navigation ->
     // confirmation -> close. Retail ETC scenes go through the real renderer.
-    for(unsigned state:{2u,3u})for(unsigned variant:{1u,4u}){
+    for(unsigned state:{2u,3u})for(unsigned variant:{1u,4u})for(unsigned target:{6u,9u,3u}){
+        if(target==3u&&!outrun::enhancements::EnhancementsTitleEntry)continue;
         std::array<std::uint8_t,TitleOwnerPcSize> owner{};Bytes parent(owner.data(),owner.size());unsigned shared_input{};std::uint8_t game{},flag{};
         CHECK(title_owner_construct_complete_4d7140(owner.data(),owner.size(),game,flag,shared_input));
         FrontendChoiceList choices(parent.sub(0x34,PcFrontendChoiceListBytes),ui,*fonts);FrontendTextLines lines;
         TitleMenuGlobals globals{state,variant,variant==4,7};TitleOwnerGlobals layers;
         for(unsigned i=0;i<3;++i)layers.scene_ids[i]=(state==2?8:14)+i;
         CHECK(frontend_title_init_4d5e40(parent,choices,*fonts,table,lines,globals,layers,{},shared_input));
-        CHECK(choices.size()==(state==2?4u:variant==4?5u:6u));
+        CHECK(choices.size()==(state==2?4u:variant==4?5u:6u)+(outrun::enhancements::EnhancementsTitleEntry&&state!=2?1u:0u));   // Options adds ENHANCEMENTS and removes DONE
+        const unsigned audio_row=state==2?2u:variant==4?4u:5u;
+        CHECK(choices.row(audio_row).u32(12)==(outrun::enhancements::OptionTextLabels?~0u:13u));
+        if(outrun::enhancements::OptionTextLabels)for(std::size_t row=0;row<choices.size();++row){
+            CHECK(choices.row(row).u32(12)==~0u);
+            auto widget=choices.row(row).sub(0x150,PcTextWidgetBytes);
+            CHECK(widget.u32(0x450)==9u&&widget.f32(0x478)==1.f&&widget.f32(0x47c)==1.f);
+        }
+        if(outrun::enhancements::EnhancementsTitleEntry)CHECK(choices.row(audio_row+1).u32(12)==~0u);
         struct Menu {FrontendChoiceList* choices;FrontendTextLines* lines;FrontendInputSnapshot input;
             unsigned* previous;unsigned sounds{},feedback{};std::vector<FrontendGlyph> glyphs;
         } menu{&choices,&lines,{},&shared_input};
@@ -572,10 +615,17 @@ int main(int argc,char** argv){
             CHECK(switch_renderer_set_frontend_icons(renderer,icons));
             CHECK(switch_renderer_draw(renderer));
         }
-        menu.input.feature_mask=0x800;CHECK(title_menu_control_4d7300(owner.data(),owner.size(),globals,services,result));
-        CHECK(parent.u32(0x34)==1&&menu.sounds==1&&menu.feedback==1);
+        // Confirm the original second row, Audio, and the new row immediately after Audio.
+        const unsigned Downs=target==6u?1u:target==9u?audio_row:audio_row+1;
+        for(unsigned d=0;d<Downs;++d){if(d){menu.input.feature_mask=0;CHECK(title_menu_control_4d7300(owner.data(),owner.size(),globals,services,result));}menu.input.feature_mask=0x800;CHECK(title_menu_control_4d7300(owner.data(),owner.size(),globals,services,result));}
+        CHECK(parent.u32(0x34)==Downs&&menu.sounds==Downs&&menu.feedback==Downs);
         menu.input.feature_mask=4;CHECK(title_menu_control_4d7300(owner.data(),owner.size(),globals,services,result));
-        CHECK(parent.u32(0x9ac)==2&&parent.u32(0x9b0)==1&&parent.u32(0x9b4)==(state==2?6u:variant==4?15u:12u));
+        const unsigned expected=target!=6u?target:state==2?6u:variant==4?15u:12u;
+        CHECK(parent.u32(0x9ac)==2&&parent.u32(0x9b0)==1&&parent.u32(0x9b4)==expected);
+#if OR2_ENHANCEMENTS
+        CHECK(outrun::enhancements::enhancements_menu_direct()==(target==3u));
+        outrun::enhancements::enhancements_menu_reset();
+#endif
         CHECK(title_menu_close_4d6090(owner.data(),owner.size(),services));CHECK(parent.u8(0x9b8)&&choices.size()==0&&!parent.u8(0x9bc+0x34));
         CHECK(pool.used(layers.scene_ids[1])==0&&pool.used(layers.scene_ids[2])==0);
         CHECK(switch_renderer_set_frontend_glyphs(renderer,{}));CHECK(switch_renderer_set_frontend_images(renderer,{}));

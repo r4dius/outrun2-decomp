@@ -91,16 +91,16 @@ inline std::uint32_t run_crash_native(CrashFixture& f,unsigned id,long double* e
     auto b=f.bytes();std::uint32_t ret=0;long double fp=0;bool returns_fp=false;
     switch(id){
       case 0:fp=calc_wall_impact_angle({b.f32(0x4c00),b.f32(0x4c04),b.f32(0x4c08)},{b.f32(0x4c10),b.f32(0x4c14),b.f32(0x4c18)},f.stack(),b.u32(0x4c6c));returns_fp=true;break;
-      case 1:{auto q=f.sounds();pc_collision_material_sound(b.sub(0,0x1100),b.sub(0x1200,0x800),b.sub(0x4400,0x100),b.u32(0x4c30),f.materials(),q);break;}
+      case 1:{auto q=f.sounds();pc_collision_material_sound(b.sub(0,0x10f0),b.sub(0x1200,0x800),b.sub(0x4400,0x100),b.u32(0x4c30),f.materials(),q);break;}
       case 2:ret=pc_course_end_position(f.ends()[b.u32(0x5c)]);break;
-      case 3:pc_crash_effect_dispatch(b.sub(0,0x1100),b.u32(0x4c30),f.ends(),b.u32(0x4c64),b.u32(0x4c68));break;
+      case 3:pc_crash_effect_dispatch(b.sub(0,0x10f0),b.u32(0x4c30),f.ends(),b.u32(0x4c64),b.u32(0x4c68));break;
       case 4:fp=pc_interpolate_crash_keys(b.sub(0x2200,0x100),b.u32(0x4c28),b.u32(0x4c2c),b.f32(0x4c24));returns_fp=true;break;
       case 5:{PcCrashCursor c{{b.i16(0x2002),b.sub(0x2200,0x100)},b.u32(0x200c)?std::optional<std::size_t>((b.u32(0x200c)-crash_guest_base-0x2200)/16):std::nullopt,b.u32(0x2010)?std::optional<std::size_t>((b.u32(0x2010)-crash_guest_base-0x2200)/16):std::nullopt};pc_find_crash_segment(c,b.f32(0x4c24));b.put32(0x200c,c.lower?crash_guest_base+0x2200+std::uint32_t(*c.lower)*16:0);b.put32(0x2010,c.upper?crash_guest_base+0x2200+std::uint32_t(*c.upper)*16:0);break;}
       case 6:fp=pc_sample_crash_channel(f.channel(0),b.f32(0x4c24));returns_fp=true;break;
       case 7:pc_sample_crash_pose(f.pose(),b.f32(0x4c24),b.sub(b.u32(0x4c38),12),b.sub(b.u32(0x4c3c),12));break;
       case 8:fp=pc_crash_duration(f.tables(),b.u32(0x4c34));returns_fp=true;break;
       case 9:fp=pc_crash_recovery_duration(f.tables(),b.u32(0x4c34));returns_fp=true;break;
-      case 10:pc_advance_crash_state(b.sub(0,0x1100),f.tables());break;
+      case 10:pc_advance_crash_state(b.sub(0,0x10f0),f.tables());break;
       default:throw std::invalid_argument("crash fixture selector");
     }
     if(returns_fp){if(extended)*extended=fp;ret=crash_float_bits(static_cast<float>(fp));}return ret;

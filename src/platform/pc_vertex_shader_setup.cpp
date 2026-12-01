@@ -1,7 +1,14 @@
+#include "platform/pc_scene_services.hpp"
 #include <cstdio>
+#include "enhancements/arcade_models.hpp"
+#include "enhancements/tweaks.hpp"
 #include "platform/pc_vertex_shader_setup.hpp"
+#include "platform/pc_vertex_constant_usage.hpp"
 #include "platform/embedded_shader_data.hpp"
+#include "platform/pc_shader_programs.hpp"
 #include <stdexcept>
+#include <new>
+#include <string>
 namespace outrun::platform {
 namespace {
 using driving::Bytes;
@@ -27,7 +34,7 @@ std::uint32_t set_element_411380(PcVertexElement& e,std::uint16_t stream,std::ui
     e=PcVertexElement{stream,offset,type,method,usage,index};
     switch(type){case 0:return 4;case 1:return 8;case 2:return 12;case 4:return 4;default:return 0;}
 }
-// 40DFD0 (bridge 103C56F compares the first element with the end marker):
+// 40DFD0 (40DFD8 compares the first element with the end marker 0xFF):
 // true when elements are absent or contain TEXCOORD `index`.
 bool has_texcoord_40dfd0(const PcVertexElement* e,std::uint32_t index){
     if(!e)return true;
@@ -55,12 +62,23 @@ std::uint32_t pc_adler32_43a6f0(const std::uint8_t* data,std::size_t size){
 std::uint32_t pc_shader_data_u32(std::uint32_t va){
     for(std::size_t k=0;k<EmbeddedRenderRangeCount;++k){
         const auto& r=EmbeddedRenderRanges[k];
-        if(va>=r.va&&va-r.va<=r.size-4u)return le32(r.bytes+(va-r.va));
+        if(va>=r.va&&va-r.va<=r.size-4u){
+            // The ranges point into the player's EXE image (bind_embedded_render_ranges): none
+            // before it is loaded (a test without OR2_EXE), an error then, not a null read.
+            if(!r.bytes)throw std::runtime_error("PC renderer data needs the EXE image (not loaded; tests: OR2_EXE)");
+            return le32(r.bytes+(va-r.va));
+        }
     }
     char text[64];std::snprintf(text,sizeof text,"PC renderer data address %08x",va);
     throw std::out_of_range(text);
 }
 std::vector<std::uint32_t> pc_shader_tokens(std::uint32_t va){
+    if(va>=0x7f000000u)for(std::size_t i=0;i<PcShaderBlobCount;++i){
+        const auto& b=PcShaderBlobs[i];if(b.va!=va)continue;
+        std::vector<std::uint32_t> out{b.version};
+        out.insert(out.end(),PcShaderBlobTokens+b.token_offset,PcShaderBlobTokens+b.token_offset+b.token_count);
+        out.push_back(0xffffu);return out;
+    }
     std::vector<std::uint32_t> t;
     for(std::uint32_t k=0;;++k){t.push_back(pc_shader_data_u32(va+k*4u));if(t.back()==End)return t;}
 }
@@ -165,12 +183,21 @@ std::uint32_t material_config_40de10(Bytes group,Bytes m,const PcVertexElement* 
     }
     return c;
 }
-std::vector<std::uint32_t> link_vertex_shader_40e140(std::uint32_t c){
+std::vector<std::uint32_t> link_vertex_shader_40e140(std::uint32_t c,bool arcade_lighting){
     std::array<std::uint32_t,12> decl{},code{};unsigned nd=0,nc=0;
     auto w=pc_shader_data_u32;
     code[0]=w(0x73f004u+(c&7u)*8u);decl[0]=w(0x73f008u+(c&7u)*8u);
     code[1]=w(0x73f02cu+((c>>3)&3u)*8u);decl[1]=w(0x73f030u+((c>>3)&3u)*8u);
-    code[2]=w(0x73f044u+((c>>5)&0xfu)*4u);
+    // Port: double_side_shading_fix (enhancements/tweaks.hpp) links 73F04C / 73F050 as 73F044 / 73F048.
+    // Lindbergh material bit 2 computes both COL and BFC lighting. The PC
+    // fragments retain one side only; use a native front/back fragment for the
+    // tagged arcade object, independently of the optional PC shading tweak.
+    const auto light=(c>>5)&0xfu;
+    // Single-sided arcade highlights use -N as well; the PC specular sign
+    // remains unchanged for retained PC objects and ordinary PC model banks.
+    code[2]=arcade_lighting&&light==1u?0x7f0000c0u:
+        arcade_lighting&&(light==2u||light==3u)?(light==2u?0x7f000080u:0x7f0000a0u):
+        w(0x73f044u+(arcade_lighting?light:enhancements::tweak_light_fragment(light))*4u);
     nd=2;nc=3;
     const auto a=(c>>9)&0xfu;
     if(a){
@@ -190,9 +217,15 @@ std::vector<std::uint32_t> link_vertex_shader_40e140(std::uint32_t c){
     };
     if(const auto b=(c>>15)&0xfu)layer(b,(c>>19)&3u,0x73f104u,0x73f0e0u);
     if(const auto d=(c>>21)&0xfu)layer(d,(c>>25)&3u,0x73f108u,0x73f0f0u);
+    if(arcade_lighting&&(c&0x80000000u)){code[nc++]=0x6215b8u;code[nc++]=0x7f000100u;}
     code[nc++]=0x621648u;
     std::vector<std::uint32_t> out{0xfffe0101u};
     auto append=[&](std::uint32_t fragment){
+        if(fragment>=0x7f000000u){
+            for(std::size_t k=0;k<PcShaderBlobCount;++k)if(PcShaderBlobs[k].va==fragment){
+                const auto& b=PcShaderBlobs[k];out.insert(out.end(),PcShaderBlobTokens+b.token_offset,PcShaderBlobTokens+b.token_offset+b.token_count);return;}
+            throw std::runtime_error("missing arcade lighting shader fragment");
+        }
         for(std::uint32_t k=1;;++k){const auto t=w(fragment+k*4u);if(t==End)return;out.push_back(t);}
     };
     for(unsigned k=0;k<nd;++k)append(decl[k]);
@@ -200,26 +233,46 @@ std::vector<std::uint32_t> link_vertex_shader_40e140(std::uint32_t c){
     out.push_back(End);
     return out;
 }
-std::uint32_t shader_cache_40f4e0(PcShaderCache& cache,PcD3D9Device& device,std::uint32_t key,const PcVertexElement* elements,
-    const std::uint32_t* tokens,std::uint32_t key3,std::uint32_t& declaration){
+std::uint32_t shader_cache_40f4e0(PcShaderCache& cache,PcSceneServices& device,std::uint32_t key,const PcVertexElement* elements,
+    const std::uint32_t* tokens,std::uint32_t key3,std::uint32_t& declaration,bool arcade_layout){
     std::uint32_t n=0;while(tokens[n]!=End)++n;
     const auto hash=adler32(tokens,n);
+    std::size_t input_count=0;
+    while(input_count<PcMaxFvfDeclSize&&elements[input_count].stream!=PcDeclEndStream)++input_count;
+    if(input_count==PcMaxFvfDeclSize)throw std::length_error("40F4E0 declaration without end marker");
     std::uint32_t k=0;
     for(;std::int32_t(k)<std::int32_t(cache.count);++k){
         auto& e=cache.entries.at(k);
-        if(e.key3==key3&&e.key==key&&e.hash==hash){++e.references;declaration=e.declaration;return e.shader;}
+        const auto& layout=cache.declarations[k];
+        if(e.key3==key3&&e.key==key&&e.hash==hash&&cache.arcade_layouts[k]==arcade_layout&&
+            (!(OR2_ENHANCEMENTS||arcade_layout)||(layout.size()==input_count&&
+             (input_count==0||std::memcmp(layout.data(),elements,input_count*sizeof(PcVertexElement))==0)))){
+            ++e.references;declaration=e.declaration;return e.shader;
+        }
     }
     if(k>=cache.entries.size())throw std::length_error("40F4E0 shader cache full");
     auto& e=cache.entries[k];
     e.key=key;e.key3=key3;e.hash=hash;e.references=1;
+    cache.declarations[k].assign(elements,elements+input_count);
+    cache.arcade_layouts[k]=arcade_layout;
     e.declaration=device.create_vertex_declaration(elements);
     declaration=e.declaration;
     // On failure the PC disassembles the shader for its debug output only.
     e.shader=device.create_vertex_shader(tokens);
+    if(e.shader){
+        // Optional derived metadata must not interrupt publication of an owned
+        // GPU shader. Missing entries select the eager, unbatched path.
+        try{cache.object_constant_usage[e.shader]=pc_object_constant_usage(tokens,std::size_t(n)+1u);}
+        catch(const std::bad_alloc&){}
+        try{PcShaderProgram program;if(pc_shader_split(tokens,program))cache.programs.emplace(e.shader,std::move(program));}
+        catch(const std::bad_alloc&){}
+    }
     ++cache.count;if(std::int32_t(cache.count)>std::int32_t(cache.high_water))cache.high_water=cache.count;
     return e.shader;
 }
-void shader_cache_release_40f650(PcShaderCache& cache,PcD3D9Device& device){
+void shader_cache_release_40f650(PcShaderCache& cache,PcSceneServices& device){
+    cache.object_constant_usage.clear();
+    cache.programs.clear();
     for(std::uint32_t k=0;std::int32_t(k)<std::int32_t(cache.count);++k){
         auto& e=cache.entries.at(k);
         if(e.shader){device.release(e.shader);e.shader=0;}
@@ -227,12 +280,12 @@ void shader_cache_release_40f650(PcShaderCache& cache,PcD3D9Device& device){
     }
 }
 namespace {
-void fixed_shader(Bytes rec,std::uint32_t key,std::uint32_t decl_va,std::uint32_t code_pointer,PcD3D9Device& device,PcShaderCache& cache){
+void fixed_shader(Bytes rec,std::uint32_t key,std::uint32_t decl_va,std::uint32_t code_pointer,PcSceneServices& device,PcShaderCache& cache,bool arcade_layout){
     rec.put32(8,key);rec.put32(0xc,0xffffffffu);rec.put32(0x14,1);
     const auto elements=pc_shader_declaration(decl_va);
-    const auto tokens=pc_shader_tokens(pc_shader_data_u32(code_pointer));
+    const auto tokens=pc_shader_tokens(arcade_layout&&key==3u?0x7f0000e0u:pc_shader_data_u32(code_pointer));
     std::uint32_t declaration=0;
-    const auto shader=shader_cache_40f4e0(cache,device,key,elements.data(),tokens.data(),0xffffffffu,declaration);
+    const auto shader=shader_cache_40f4e0(cache,device,key,elements.data(),tokens.data(),0xffffffffu,declaration,arcade_layout);
     rec.put32(4,declaration);rec.put32(0,shader);
 }
 void fvf_declaration(std::uint32_t fvf,PcVertexDeclaration& elements,const char* who){
@@ -240,50 +293,54 @@ void fvf_declaration(std::uint32_t fvf,PcVertexDeclaration& elements,const char*
         throw std::runtime_error(std::string(who)+" D3DXDeclaratorFromFVF failed (the PC would use an uninitialised declaration)");
 }
 // 40FE30: linked shader of the material configuration.
-void linked_shader_40fe30(Bytes rec,Bytes material,Bytes group,const PcVertexDeclaration& elements,PcD3D9Device& device,
+void linked_shader_40fe30(Bytes rec,Bytes material,Bytes group,const PcVertexDeclaration& elements,PcSceneServices& device,
     PcShaderCache& cache,const PcShaderGlobals& globals){
-    const auto key=globals.generated_key_1039ec0;
+    const std::uint32_t key=1u;   // 40FE30: mov eax,1
     rec.put32(8,key);
     rec.put32(0x14,(globals.mode_89edbc!=0u&&globals.override_89edd4==0u)?key:0u);
-    const auto config=material_config_40de10(group,material,elements.data());
+    // Native high bit: normal arcade scenery also receives the course light projector.
+    // The original PC program and fixed environment/bump programs stay separate.
+    const bool arcade=globals.arcade_lighting||material.u32(0x50u)==enhancements::ArcadeMaterialLightingTag;
+    const auto config=material_config_40de10(group,material,elements.data())|
+        (arcade&&((material.u32(4)>>19)&15u)==0u?0x80000000u:0u);
     rec.put32(0xc,config);
-    const auto tokens=link_vertex_shader_40e140(config);
+    const auto tokens=link_vertex_shader_40e140(config,arcade);
     std::uint32_t declaration=0;
-    const auto shader=shader_cache_40f4e0(cache,device,key,elements.data(),tokens.data(),config,declaration);
+    const auto shader=shader_cache_40f4e0(cache,device,key,elements.data(),tokens.data(),config,declaration,arcade);
     rec.put32(4,declaration);rec.put32(0,shader);
 }
 // 40FE90 (and 4105FA inline): table shader 74209C[type] over the FVF declaration.
-void table_shader_40fe90(Bytes rec,std::uint32_t type,std::uint32_t fvf,PcD3D9Device& device,PcShaderCache& cache){
+void table_shader_40fe90(Bytes rec,std::uint32_t type,std::uint32_t fvf,PcSceneServices& device,PcShaderCache& cache,bool arcade_layout){
     PcVertexDeclaration elements{};
     fvf_declaration(fvf,elements,"40FE90");
     rec.put32(8,type);rec.put32(0xc,0xffffffffu);rec.put32(0x14,1);
     const auto tokens=pc_shader_tokens(pc_shader_data_u32(0x74209cu+type*4u));
     std::uint32_t declaration=0;
-    const auto shader=shader_cache_40f4e0(cache,device,type,elements.data(),tokens.data(),0xffffffffu,declaration);
+    const auto shader=shader_cache_40f4e0(cache,device,type,elements.data(),tokens.data(),0xffffffffu,declaration,arcade_layout);
     rec.put32(4,declaration);rec.put32(0,shader);
 }
 // 40FEE0: table shader 74209C[type] over the stream-1 declaration.
-void stream1_shader_40fee0(Bytes rec,std::uint32_t type,std::uint32_t fvf,PcD3D9Device& device,PcShaderCache& cache){
+void stream1_shader_40fee0(Bytes rec,std::uint32_t type,std::uint32_t fvf,PcSceneServices& device,PcShaderCache& cache,bool arcade_layout){
     PcVertexDeclaration elements{};
     type2_declaration_40fee0(fvf,elements);
     rec.put32(0x14,1);rec.put32(8,type);rec.put32(0xc,0xffffffffu);
     const auto tokens=pc_shader_tokens(pc_shader_data_u32(0x74209cu+type*4u));
     std::uint32_t declaration=0;
-    const auto shader=shader_cache_40f4e0(cache,device,type,elements.data(),tokens.data(),0xffffffffu,declaration);
+    const auto shader=shader_cache_40f4e0(cache,device,type,elements.data(),tokens.data(),0xffffffffu,declaration,arcade_layout);
     rec.put32(4,declaration);rec.put32(0,shader);
 }
 }
-void material_setup_40fd70(Bytes rec,Bytes material,Bytes group,PcD3D9Device& device,PcShaderCache& cache,
+void material_setup_40fd70(Bytes rec,Bytes material,Bytes group,PcSceneServices& device,PcShaderCache& cache,
     const PcShaderGlobals& globals){
     const auto type=group.u32(0x28);
-    if(type==1u){fixed_shader(rec,2,0x625c10u,0x7420a4u,device,cache);return;}
-    if(type==3u){fixed_shader(rec,3,0x625be0u,0x7420a8u,device,cache);return;}
+    if(type==1u){fixed_shader(rec,2,0x625c10u,0x7420a4u,device,cache,globals.arcade_lighting);return;}
+    if(type==3u){fixed_shader(rec,3,0x625be0u,0x7420a8u,device,cache,globals.arcade_lighting);return;}
     PcVertexDeclaration elements{};
     if(type==2u)type2_declaration_4101c0(group.u32(0x20),elements);
     else fvf_declaration(group.u32(0x20),elements,"40FD70");
     linked_shader_40fe30(rec,material,group,elements,device,cache,globals);
 }
-void material_kind_setup_4104d0(Bytes rec,Bytes material,Bytes group,std::uint32_t kind,PcD3D9Device& device,
+void material_kind_setup_4104d0(Bytes rec,Bytes material,Bytes group,std::uint32_t kind,PcSceneServices& device,
     PcShaderCache& cache,const PcShaderGlobals& globals){
     const auto type=group.u32(0x28),fvf=group.u32(0x20);
     switch(kind){
@@ -293,16 +350,16 @@ void material_kind_setup_4104d0(Bytes rec,Bytes material,Bytes group,std::uint32
         else fvf_declaration(fvf,elements,"410180");
         linked_shader_40fe30(rec,material,group,elements,device,cache,globals);
         return;}
-    case 2:fixed_shader(rec,2,0x625c10u,0x7420a4u,device,cache);return;    // 410100
-    case 3:fixed_shader(rec,3,0x625be0u,0x7420a8u,device,cache);return;    // 410140
+    case 2:fixed_shader(rec,2,0x625c10u,0x7420a4u,device,cache,globals.arcade_lighting);return;    // 410100
+    case 3:fixed_shader(rec,3,0x625be0u,0x7420a8u,device,cache,globals.arcade_lighting);return;    // 410140
     case 5:
         if(fvf&0x40u){
-            if(type==2u){stream1_shader_40fee0(rec,7,fvf,device,cache);return;}
-            table_shader_40fe90(rec,(fvf&0x200u)?6u:0xdu,fvf,device,cache);return;
+            if(type==2u){stream1_shader_40fee0(rec,7,fvf,device,cache,globals.arcade_lighting);return;}
+            table_shader_40fe90(rec,(fvf&0x200u)?6u:0xdu,fvf,device,cache,globals.arcade_lighting);return;
         }
-        table_shader_40fe90(rec,(fvf&0x200u)?5u:0xcu,fvf,device,cache);return;
-    case 10:table_shader_40fe90(rec,(fvf&0x100u)?0xau:0xbu,fvf,device,cache);return;
-    default:table_shader_40fe90(rec,kind,fvf,device,cache);return;          // 4105FA
+        table_shader_40fe90(rec,(fvf&0x200u)?5u:0xcu,fvf,device,cache,globals.arcade_lighting);return;
+    case 10:table_shader_40fe90(rec,(fvf&0x100u)?0xau:0xbu,fvf,device,cache,globals.arcade_lighting);return;
+    default:table_shader_40fe90(rec,kind,fvf,device,cache,globals.arcade_lighting);return;          // 4105FA
     }
 }
 }

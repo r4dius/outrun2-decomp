@@ -12,8 +12,8 @@
 //              440D10(k) 440D30 440D50(k) 440D70 580253(size)
 //   files      44FD80(path, 9) 44F880(handle) 44FC60(handle, &data, &size, &block)
 //              44FD00 42EBF0 4489F0
-//   scene      51B740(scene, k) (the protected per-scene callbacks: measured 0 for every
-//              scene; a non-zero one raises PcAutosceneUnported), 483E10(&eye, &target,
+//   scene      51B740(scene, k) (the per-scene callbacks of the table 85B2F8;
+//              a non-zero one is called with the work), 483E10(&eye, &target,
 //              &fov, &roll) 4AF520(fade) 42E020(a, b, c) 448CD0(name) 4249F0(sound)
 //              4208A0(0x60, &pos, colour) 420560 49A650(x); 405360(token, 0, 0, 0, -1, 0)
 //              is a draw leaf (PcVehicleDrawCall with the current matrix) of the context's list
@@ -35,6 +35,6 @@ void autoscene_display_4b6a30(PcRaceContext&,std::uint32_t work);
 void autoscene_dest_4b6690(PcRaceContext&,std::uint32_t work);
 void autoscene_start_4b5f60(PcRaceContext&,std::uint32_t scene);
 std::uint32_t autoscene_frame_4b5fc0(PcRaceContext&);
-// 4B5FD0 = (event 6 flags & 3) == 2 ? [[799CA0] + 1C] : 0 (VM head: al = [79FB4E]).
+// 4B5FD0 = (event 6 flags & 3) == 2 ? [[799CA0] + 1C] : 0 (al = [79FB4E]).
 std::uint32_t autoscene_state_4b5fd0(PcRaceContext&);
 }

@@ -1,3 +1,4 @@
+#include "../../tests/support/replay_precision.hpp"
 // Portable native-code replay. Does not map or execute any x86/game code.
 #include "driving/pc_wheel_dynamics.hpp"
 #include <algorithm>
@@ -50,8 +51,10 @@ int main(int argc, char** argv) { try {
     check(view.u32(12)==event_size && view.u32(16)==work_size && view.u32(20)==parameter_size,"wrong snapshot state sizes");
     const auto count=view.u32(24),cw=view.u32(28);
     check(count>0 && count<=2048,"invalid snapshot record count");
-    check(cw==0x037f || cw==0x027f,"unknown source x87 control word");
-    check(std::memcmp(data.data()+32,source_hash,64)==0,"wrong original executable provenance");
+    check(cw==0x037f || cw==0x027f || cw==0x007f,"unknown source x87 control word");
+    constexpr const char* steam_hash="7c4e8ec6fcc54e04bfd82e6165e789dfe462e898dcde6f1107d7cc72799fa93d";
+    check(std::memcmp(data.data()+32,source_hash,64)==0||std::memcmp(data.data()+32,steam_hash,64)==0,"wrong original executable provenance");
+    outrun::testing::ReplayPrecision precision(cw);
     check(data.size()==96+std::size_t(count)*record_bytes,"truncated or trailing snapshot bytes");
     std::array<std::size_t,10> coverage{};std::size_t mismatches=0;
     for(std::uint32_t n=0;n<count;++n){

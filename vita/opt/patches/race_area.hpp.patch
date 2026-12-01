@@ -1,0 +1,19 @@
+--- a/src/platform/race_area.hpp
++++ b/src/platform/race_area.hpp
+@@ -30,6 +30,8 @@
+ #include <vector>
+ namespace outrun::enhancements {struct ObjectMotion;}
+ namespace outrun::platform {
++// Vita R18i: accesses and hit-cache misses (frame capture counters; plain words, main thread).
++inline std::uint64_t g_vita_memory_accesses=0,g_vita_memory_misses=0;
+ struct PcRaceUnmapped : std::out_of_range {
+     std::uint32_t address;
+     PcRaceUnmapped(std::uint32_t a,std::size_t n);
+@@ -123,6 +125,7 @@
+     std::uint8_t* at_mid(std::uint32_t a,std::size_t n,bool write) const;   // race_area.cpp
+ private:
+     std::uint8_t* at_mid_inline(std::uint32_t a,std::size_t n,bool write) const {
++        ++g_vita_memory_accesses;
+         const std::uint64_t lo=a,hi=lo+n;
+         if(!dirty_&&(regions_.size()==built_||hi<=overlay_lo_||lo>=overlay_hi_)){
+             {   // the direct page table (see Page)

@@ -2,8 +2,15 @@
 #include "driving/pc_driving.hpp"
 #include <array>
 namespace outrun::driving {
-// Generic x87 paths of the pinned d3dx9_29.dll used by the PC camera.
-// Operation order and the float stores between x87 steps follow the DLL.
+// CPU-dispatched paths of the pinned d3dx9_29.dll used by the PC game.
+// Standalone arithmetic/oracle users start with the generic x87 branch.
+// The common game host selects ReferenceSse at boot, before running frames.
+// Its estimates are deterministic software values on every target architecture.
+enum class PcD3dxCpuProfile : unsigned char { GenericX87, ReferenceSse };
+PcD3dxCpuProfile pc_d3dx_cpu_profile() noexcept;
+// Select only at initialization; do not change profiles while frames are active.
+void pc_d3dx_select_cpu_profile(PcD3dxCpuProfile) noexcept;
+// Operation order and the float stores between steps follow the selected DLL branch.
 // All inputs are read before any output is written, so in-place calls are
 // valid (the PC calls D3DXMatrixInverse(current, NULL, current)).
 
@@ -31,6 +38,25 @@ PcVec3 pc_d3dx_vec3_transform_coord(const PcVec3& v,const PcMatrix16& m);
 PcVec3 pc_d3dx_vec3_transform_normal(const PcVec3& v,const PcMatrix16& m);
 // D3DXVec3Normalize (generic 4438C4).
 PcVec3 pc_d3dx_vec3_normalize(const PcVec3& v);
+// The same five routines for the renderer's own matrices and lights (platform/pc_render_flush.cpp):
+// X87Render arithmetic (pc_x87.hpp), the exact ones above unless OR2_X87_CHEAP_RENDER.
+#if defined(OR2_X87_CHEAP_RENDER)
+namespace render_math {
+PcMatrix16 matrix_multiply(const PcMatrix16& a,const PcMatrix16& b);
+bool matrix_inverse(PcMatrix16& out,const PcMatrix16& in);
+PcVec3 vec3_transform_coord(const PcVec3& v,const PcMatrix16& m);
+PcVec3 vec3_transform_normal(const PcVec3& v,const PcMatrix16& m);
+PcVec3 vec3_normalize(const PcVec3& v);
+}
+#else
+namespace render_math {
+inline PcMatrix16 matrix_multiply(const PcMatrix16& a,const PcMatrix16& b){return pc_d3dx_matrix_multiply(a,b);}
+inline bool matrix_inverse(PcMatrix16& out,const PcMatrix16& in){return pc_d3dx_matrix_inverse(out,in);}
+inline PcVec3 vec3_transform_coord(const PcVec3& v,const PcMatrix16& m){return pc_d3dx_vec3_transform_coord(v,m);}
+inline PcVec3 vec3_transform_normal(const PcVec3& v,const PcMatrix16& m){return pc_d3dx_vec3_transform_normal(v,m);}
+inline PcVec3 vec3_normalize(const PcVec3& v){return pc_d3dx_vec3_normalize(v);}
+}
+#endif
 // D3DXMatrixOrthoOffCenterRH (d3dx9_29 44220C).
 void pc_d3dx_ortho_off_center_rh(Bytes out,float left,float right,float bottom,float top,float zn,float zf);
 // D3DXMatrixPerspectiveOffCenterRH.

@@ -6,7 +6,7 @@
         const float px=f32(f(0)),py=f32(f(4)),pz=f32(f(8));
         if(X87(K(0x6281f0u))>X87(std::fabs(pz))){pf(out+8,0.0f);pf(out+4,0.0f);pf(out,0.0f);return X87(K(0x619a34u));}
         const float r=sdiv(K(0x62806cu),ssub(0.0f,pz));
-        pf(out,smul(smul(r,a),px));const float s=smul(r,b);pf(out+4,smul(py,s));pf(out+8,pz);
+        pf(out,enhancements::hud_projected_x(smul(smul(r,a),px)));const float s=smul(r,b);pf(out+4,smul(py,s));pf(out+8,pz);   // port: x on the 16:9 2D layer
         return X87(s);
     }
     // 4393A6 D3DXMatrixTranslation(out, x, y, z).
@@ -107,7 +107,7 @@
                     spr_release(u32(0x7f1a1cu));p32(0x7f2510u,0x14);
                     const std::uint32_t h=spr_range(u32(0x5a9468u+std::uint32_t(std::int32_t(i16(0x7f1a20u)))*4u),1,0,0x1f,0x3c);
                     p32(0x7f1a1cu,h);spr_matrix(h,Lm);
-                    pf(Lv,f32(0x7f8bbcu));pf(Lv+4,ssub(0.0f,f32(0x7f8bc0u)));
+                    pf(Lv,enhancements::hud_moved(enhancements::HudSides::Right,f32(0x7f8bbcu)));pf(Lv+4,ssub(0.0f,f32(0x7f8bc0u)));
                     if(i32(0x7f8c74u)<=0){
                         call(0x424940u,{0x52});p32(0x7f8c74u,10);
                         effect_45b860(Lv,0x7f19fcu,2,hearts<0?1u:5u,1.0f,0);
@@ -115,7 +115,7 @@
                 }
             }
             const std::int32_t shown=hearts<0?0:hearts;
-            const float cx=f32(0x7f8bbcu),cy=f32(0x7f8bc0u);
+            const float cx=enhancements::hud_moved(enhancements::HudSides::Right,f32(0x7f8bbcu)),cy=f32(0x7f8bc0u);
             std::int32_t lim=cvtt(smul(float(shown),K(0x628088u)));
             std::uint32_t chime=0;
             if(lim>0x13)lim=0x13;
@@ -243,6 +243,22 @@
         const auto r=driving::pc_d3dx_matrix_multiply(mtx(a),mtx(b));for(std::uint32_t k=0;k<16;++k)pf(o+k*4u,r[k]);
     }
     void scaling_4393ca(std::uint32_t o,float sx,float sy,float sz){driving::pc_d3dx_matrix_scaling(m.bytes(o,64),sx,sy,sz);}
+    // Port: anchor the final frame/text pair once. The cached squash matrix and the bob
+    // remain in authored coordinates, so a relative bob never adds a second screen margin.
+    void banner_matrix(std::uint32_t source,bool bob=false){
+        Frame f(*this,0x40);const auto placed=f(0);
+        for(std::uint32_t k=0;k<64;k+=4)p32(placed+k,u32(source+k));
+        pf(placed+0x30,enhancements::hud_moved(enhancements::HudSides::Right,f32(source+0x30)));
+        if(bob){
+            // 460D16..460D62: text first, then the bob anchor, then the frame.
+            spr_matrix(u32(0x7f8b58u),placed);
+            pf(0x7f8bbcu,sadd(f32(0x7f8b6cu),K(0x5b02a4u)));
+            pf(0x7f8bc0u,ssub(K(0x5b029cu),f32(0x7f8b70u)));
+            spr_matrix(u32(0x7f8b54u),placed);
+        }else{
+            spr_matrix(u32(0x7f8b54u),placed);spr_matrix(u32(0x7f8b58u),placed);
+        }
+    }
     // 460AD0: the request banner (7F8B54 frame / 7F8B58 text, 7F8B50 frame counter): slide-in
     // squash 0..10, then the bob of 7F8BB4 frames (7F8BB8 phase, step 7F8BBA); 7F8B4C 0 closed.
     void banner_460ad0(){
@@ -267,7 +283,7 @@
                 translation_4393a6(T2,f32(0x7f8b6cu),from_bits(0xc3200000u),0.0f);
             }
             mul_439394(M0,S,T2);mul_439394(M0,T1,M0);
-            spr_matrix(u32(0x7f8b54u),M0);spr_matrix(u32(0x7f8b58u),M0);
+            banner_matrix(M0);
             for(std::uint32_t k=0;k<0x40u;k+=4)p32(0x7f8b74u+k,u32(M0+k));
         };
         bool bob=true;
@@ -290,7 +306,7 @@
                 translation_4393a6(M0,from_bits(0x43300000u),from_bits(0x429c0000u),0.0f);
                 scaling_4393ca(T1,0.0f,0.0f,1.0f);
                 mul_439394(M0,T1,M0);
-                spr_matrix(u32(0x7f8b54u),M0);spr_matrix(u32(0x7f8b58u),M0);
+                banner_matrix(M0);
                 rob_anim_487d60(1,0x25000c);p16(0x7f8bb4u,0);
             }
         }else{
@@ -306,9 +322,7 @@
         for(std::uint32_t k=0;k<0x40u;k+=4)p32(M0+k,u32(0x7f8b74u+k));
         translation_4393a6(T1,f32(0x7f8b6cu),f32(0x7f8b70u),0.0f);
         mul_439394(M0,M0,T1);
-        spr_matrix(u32(0x7f8b58u),M0);
-        pf(0x7f8bbcu,sadd(f32(0x7f8b6cu),K(0x5b02a4u)));pf(0x7f8bc0u,ssub(K(0x5b029cu),f32(0x7f8b70u)));
-        spr_matrix(u32(0x7f8b54u),M0);
+        banner_matrix(M0,true);
         p16(0x7f8bb8u,u16(0x7f8bb8u)+u16(0x7f8bbau));
         p16(0x7f8bb4u,u16(0x7f8bb4u)-1u);
     }

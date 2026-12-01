@@ -116,15 +116,57 @@ bool translated_crt_call(PcRaceMemory& m,GuestHeap& heap,const PcRaceCall& k,std
         eax=heap.alloc(a[0]);
         if(!eax&&k.pc!=0x580253u)throw std::runtime_error("guest heap full (operator new)");
         return true;
-    case 0x580bc2u:case 0x5801a7u:heap.free(a[0]);eax=0;return true; // free / operator delete
+    case 0x580bc2u:case 0x5801a7u:case 0x580c38u:heap.free(a[0]);eax=0;return true; // free / operator delete (580C38: jmp 5801A7)
+    case 0x582daau:{                                                // calloc(n, size): zeroed
+        const std::uint32_t size=a[0]*a[1];eax=heap.alloc(size?size:1u);
+        for(std::uint32_t i=0;eax&&i<size;++i)m.put8(eax+i,0);
+        return true;}
+    case 0x5815a2u:{                                                // vsprintf(out, format, va_list)
+        std::uint32_t list=a[2];const auto out=guest_format(m,a[1],[&]{const auto v=m.u32(list);list+=4;return v;});
+        guest_put_string(m,a[0],out);eax=std::uint32_t(out.size());return true;}
+    case 0x58171fu:{                                                // _snprintf(out, count, format, ...): at most count characters, terminated when room is left; -1 when cut
+        std::uint32_t next=3;const auto out=guest_format(m,a[2],[&]{return a.at(next++);});
+        const std::size_t n=std::min<std::size_t>(out.size(),a[1]);
+        for(std::size_t i=0;i<n;++i)m.put8(a[0]+std::uint32_t(i),std::uint8_t(out[i]));
+        if(a[0]&&n<a[1])m.put8(a[0]+std::uint32_t(n),0);
+        eax=out.size()<a[1]?std::uint32_t(out.size()):0xffffffffu;return true;}
+    case 0x58249bu:{                                                // isalpha (C locale)
+        const std::uint32_t c=a[0];eax=((c>='A'&&c<='Z')||(c>='a'&&c<='z'))?0x103u&((c>='A'&&c<='Z')?0x101u:0x102u):0u;return true;}
+    case 0x583384u:{                                                // fgetc(FILE): the buffered byte; EOF once the buffer is empty (no file behind the guest streams)
+        const std::int32_t cnt=std::int32_t(m.u32(a[0]+4u))-1;m.put32(a[0]+4u,std::uint32_t(cnt));
+        if(cnt<0){eax=0xffffffffu;return true;}
+        const std::uint32_t p=m.u32(a[0]);eax=m.u8(p);m.put32(a[0],p+1u);return true;}
+    case 0x5833d4u:{                                                // fputc(c, FILE): into the buffer; EOF once it is full
+        const std::int32_t cnt=std::int32_t(m.u32(a[1]+4u))-1;m.put32(a[1]+4u,std::uint32_t(cnt));
+        if(cnt<0){eax=0xffffffffu;return true;}
+        const std::uint32_t p=m.u32(a[1]);m.put8(p,std::uint8_t(a[0]));m.put32(a[1],p+1u);eax=a[0]&0xffu;return true;}
     case 0x580195u:eax=0;return true;                               // _callnewh: no new handler
     case 0x581b19u:eax=heap.realloc(m,a[0],a[1]);return true;       // realloc
     case 0x580340u:                                                 // memmove / memcpy
         if(a[2]){std::vector<std::uint8_t> t(a[2]);std::memcpy(t.data(),m.at(a[1],a[2]),a[2]);std::memcpy(m.at(a[0],a[2],true),t.data(),a[2]);}
         eax=a[0];return true;
+    case 0x581000u:{                                                // strstr(s, find): the first match, s for an empty find, else 0
+        const std::uint32_t s=a[0],f=a[1];
+        for(std::uint32_t p=s;;++p){
+            std::uint32_t k=0;while(m.u8(f+k)&&m.u8(p+k)==m.u8(f+k))++k;
+            if(!m.u8(f+k)){eax=p;return true;}
+            if(!m.u8(p)){eax=0;return true;}}}
+    case 0x581090u:{                                                // strrchr: the last c (the terminator when c is 0), else 0
+        const auto c=std::uint8_t(a[1]);std::uint32_t end=a[0];
+        while(m.u8(end))++end;
+        for(std::uint32_t p=end;;--p){if(m.u8(p)==c){eax=p;return true;}if(p==a[0]){eax=0;return true;}}}
     case 0x5810d0u:{                                                // strchr
         const auto c=std::uint8_t(a[1]);std::uint32_t p=a[0];
         for(;;++p){const auto v=m.u8(p);if(v==c){eax=p;return true;}if(!v){eax=0;return true;}}}
+    case 0x582b24u:{                                                // fprintf(stream, format, ...): formatted, not shown (bd's assertion reports to 735760)
+        std::uint32_t next=2;eax=std::uint32_t(guest_format(m,a[1],[&]{return a.at(next++);}).size());return true;}
+    case 0x5813f3u:{                                                // wcscmp: -1 / 0 / 1
+        std::uint32_t i=0;std::int32_t d;
+        for(;;i+=2u){const std::uint16_t y=m.u16(a[1]+i);d=std::int32_t(m.u16(a[0]+i))-std::int32_t(y);if(d||!y)break;}
+        eax=d<0?0xffffffffu:d>0?1u:0u;return true;}
+    case 0x581425u:{                                                // wcscpy
+        for(std::uint32_t i=0;;i+=2u){const std::uint16_t v=m.u16(a[1]+i);m.put16(a[0]+i,v);if(!v)break;}
+        eax=a[0];return true;}
     case 0x581780u:{                                                // strncpy
         std::uint32_t i=0;for(;i<a[2]&&m.u8(a[1]+i);++i)m.put8(a[0]+i,m.u8(a[1]+i));
         for(;i<a[2];++i)m.put8(a[0]+i,0);eax=a[0];return true;}
@@ -137,8 +179,8 @@ bool translated_crt_call(PcRaceMemory& m,GuestHeap& heap,const PcRaceCall& k,std
         for(std::size_t i=0;i<n;++i)m.put8(a[0]+std::uint32_t(i),std::uint8_t(out[i]));
         if(n<a[1])m.put8(a[0]+std::uint32_t(n),0);
         eax=out.size()<=a[1]?std::uint32_t(out.size()):0xffffffffu;return true;}
-    case 0x580f62u:{                                                // sscanf(input, format, ...)
-        std::uint32_t next=2;eax=guest_scan(m,a[0],a[1],[&]{return a.at(next++);});return true;}
+    case 0x580f62u:{                                                // _vscprintf(format, va_list): the formatted length (its two callers, 432360 / 524000)
+        std::uint32_t list=a[1];eax=std::uint32_t(guest_format(m,a[0],[&]{const auto v=m.u32(list);list+=4;return v;}).size());return true;}
     case 0x5822d2u:eax=a[0]>='a'&&a[0]<='z'?a[0]-0x20u:a[0];return true;   // toupper (C locale: a..z only)
     case 0x580f92u:{                                                // printf (the debug console): formatted, not shown
         std::uint32_t next=1;const auto out=guest_format(m,a[0],[&]{return a.at(next++);});

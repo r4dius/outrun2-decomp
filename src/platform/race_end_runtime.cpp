@@ -1,9 +1,15 @@
+#include "system/runtime_attribution.hpp"
 #include <array>
+#include "system/port_fault.hpp"
+#include "system/fault_log.hpp"
+#include "platform/xbox_course_slot.hpp"
 #include <cmath>
 #include <cstdlib>
 #include <vector>
 #include "platform/bulk_fallback.hpp"
+#include "system/exe_image.hpp"
 #include "system/dev_hooks.hpp"
+#include "runtime/frame_profile.hpp"
 #include "platform/race_end_runtime.hpp"
 #include "platform/race_modes.hpp"
 #include "platform/race_translated.hpp"
@@ -13,6 +19,7 @@
 #include "platform/race_manager_runtime.hpp"
 #include "platform/race_area_runtime.hpp"
 #include "platform/race_ghosts_runtime.hpp"
+#include "platform/records_owner_reset.hpp"
 #include "platform/race_hud_runtime.hpp"
 #include "platform/race_goal_camera.hpp"
 #include "platform/sprite_2d_runtime.hpp"
@@ -35,6 +42,8 @@
 #include "platform/vehicle_creation_queue.hpp"
 #include "platform/pc_address_view.hpp"
 #include "platform/pc_network.hpp"
+#include "platform/frontend_window.hpp"
+#include "platform/title_owner.hpp"
 #include <cstdio>
 #include <cctype>
 #include <cstring>
@@ -43,24 +52,13 @@
 #include <sstream>
 #include <stdexcept>
 namespace outrun::platform {
-extern const TranslatedFunction network_functions[];
-extern const TranslatedCodeData network_code_data[];
-}
-namespace outrun::platform {
 namespace {
-// LAN race end (variant 4): the bulk code reaches the network set (message buffers 491900,
-// 4F5xxx sends) on the same CPU and stack.
-const TranslatedModule* lan_network_module(const NativeRuntimeContext& c){
-    if(c.game_mode.game_variant!=4u)return nullptr;
-    // Only the message buffer methods (4918xx..4919xx) and the session sends 4F5xxx: the
-    // other functions of the set (events 440xxx, race globals...) stay the service's.
-    static const std::vector<TranslatedFunction> functions=[]{
-        std::vector<TranslatedFunction> v;
-        for(const auto* f=network_functions;f->pc;++f)
-            if((f->pc>=0x491800u&&f->pc<0x491c00u)||(f->pc>=0x4f5000u&&f->pc<0x4f6000u))v.push_back(*f);
-        v.push_back(TranslatedFunction{0,nullptr});return v;}();
-    static const TranslatedModule module=[]{TranslatedModule m{functions.data(),nullptr,{}};m.code_data=network_code_data;return m;}();
-    return &module;
+// LAN race end (variant 4): the race end code reaches the network set's message buffer methods
+// (4918xx..4919xx) and session sends (4F5xxx): their native code runs over this memory (which
+// maps the shared network regions), its outside calls back to this service. The other functions
+// of the set (events 440xxx, race globals...) stay the service's.
+bool lan_network_pc(const NativeRuntimeContext& c,std::uint32_t pc){
+    return c.game_mode.game_variant==4u&&((pc>=0x491800u&&pc<0x491c00u)||(pc>=0x4f5000u&&pc<0x4f6000u));
 }
 std::string hex(std::uint32_t v){char t[16];std::snprintf(t,sizeof t,"%X",v);return t;}
 struct EndUnported : std::runtime_error {
@@ -106,12 +104,7 @@ bool bind_bank(NativeRuntimeContext& c,std::uint32_t bank,std::string& error){
     return true;
 }
 // 82E7C0..82E7EC (RaceCameraOverride): copied in and back around a call.
-void override_in(const RaceCameraOverride& o,std::uint8_t* b){
-    std::memset(b,0,0x30);
-    std::memcpy(b+0x00,&o.w82e7c0,4);std::memcpy(b+0x04,&o.w82e7c4,2);std::memcpy(b+0x08,&o.w82e7c8,4);std::memcpy(b+0x0c,&o.w82e7cc,2);
-    std::memcpy(b+0x10,&o.w82e7d0,4);b[0x14]=o.scene_82e7d4;std::memcpy(b+0x18,&o.override_82e7d8,4);std::memcpy(b+0x1c,&o.w82e7dc,2);
-    std::memcpy(b+0x20,&o.time_82e7e0,4);std::memcpy(b+0x24,&o.w82e7e4,4);std::memcpy(b+0x28,&o.f82e7e8,4);std::memcpy(b+0x2c,&o.steering_82e7ec,4);
-}
+void override_in(const RaceCameraOverride& o,std::uint8_t* b){race_camera_override_bytes(o,b);}
 void override_out(RaceCameraOverride& o,const std::uint8_t* b){
     std::memcpy(&o.w82e7c0,b+0x00,4);std::memcpy(&o.w82e7c4,b+0x04,2);std::memcpy(&o.w82e7c8,b+0x08,4);std::memcpy(&o.w82e7cc,b+0x0c,2);
     std::memcpy(&o.w82e7d0,b+0x10,4);o.scene_82e7d4=b[0x14];std::memcpy(&o.override_82e7d8,b+0x18,4);std::memcpy(&o.w82e7dc,b+0x1c,2);
@@ -222,19 +215,50 @@ std::uint32_t crt_sprintf_5802dd(PcRaceMemory& m,const std::uint32_t* a,std::uin
     m.put8(a[0]+std::uint32_t(out.size()),0);
     return std::uint32_t(out.size());
 }
-template<class F> bool run_end(NativeRuntimeContext& c,F&& body,driving::PcMatrixStack* shared_matrices=nullptr,std::uint32_t* soft_fault=nullptr){
+struct GoalHitchScope {
+    std::uint64_t key,start;
+    GoalHitchScope(bool enabled,std::uint32_t event,std::uint32_t pc):
+        key(runtime::profile_key(runtime::ProfileEvent,event,pc)),
+        start(enabled?OR2_PROFILE_TICK():0u){}
+    ~GoalHitchScope(){if(start)runtime::hitch_frame().add(key,OR2_PROFILE_TICK()-start);}
+};
+template<class F> bool run_end(NativeRuntimeContext& c,F&& body,driving::PcMatrixStack* shared_matrices=nullptr,std::uint32_t* soft_fault=nullptr,
+                               bool trace_goal=false){
     auto& e=native_race_end(c);
     if(e.fault)return false;
+    // Declared before m: the byte owner outlives every local memory view.
+    auto inline_owner=c.race_ghosts;
     PcRaceMemory m;
     // EXE read-only ranges (the arcade tables 5C6F00..5C9600 ...); everything below shadows them.
     for(std::size_t i=0;i<EmbeddedExeRangeCount;++i)m.map_const(EmbeddedExeRanges[i].base,EmbeddedExeRanges[i].data,EmbeddedExeRanges[i].size);
+    // The existing 841AC0..841F9F owner holds the four replay cursors at +4D0.
+    m.map(0x841f90u,c.vehicle_creation.object.data()+0x4d0u,0x10u);
+    // 49F510 clears pending slot 0 in this same live queue owner (841AC0+80).
+    m.map(0x841b40u,c.vehicle_creation.object.data()+0x80u,4u);
     native_race_requests_map(c,m);   // the C2C request manager 7F9460 (variant 5) and its heap
     // The AREA module (7D2D80 block: matrices 7D2DA0/7D3190, 7D33D0; .data
     // 635F2C..: 635F34) while its owner exists (44FD00 drops it).
     if(c.race_area)for(const auto& r:native_race_area_memory(c,nullptr,true).regions()){
         if(r.writable)m.map(r.base,r.data,r.size);else m.map_const(r.base,r.data,r.size);}
+    // GOAL's 43D920 placement reads the loaded secondary collision lane too.
+    // AREA exports the transforms, but not these owner-backed query tables.
+    std::array<std::uint8_t,0x140> course_roots{};
+    std::array<std::uint8_t,0x10> course_lengths{};
+    native_race_map_course_world(m,c.start_mode.scene_owner_course_world,
+                                 course_roots,course_lengths);
     goal_camera_map_tables(m);
     e.state.map(m);race_end_map_tables(m);
+    // The online words 7D68BC (signed in) .. 7D68D8 (request kind) are the network module's: mode 33
+    // and 4985E4 read them, 49D4A0 writes 7D68D8 (offline: the zero copy in e.state).
+    // Word by word: the network memory may hold these words in separate pieces (a 0x20 view across a
+    // piece edge is refused), and 49D4A0's 7D68D8 = 0x1C must reach the network module's word.
+    if(std::uint8_t* online=native_network_view(0x7d68bcu,0x20u))m.map(0x7d68bcu,online,0x20u);
+    else for(std::uint32_t a=0x7d68bcu;a<0x7d68dcu;a+=4u)if(std::uint8_t* w=native_network_view(a,4u))m.map(a,w,4u);
+    if(std::uint8_t* rank=native_network_view(0x672df5u,1u))m.map(0x672df5u,rank,1u);   // new online rank (436B5A), 49D850
+    // 49D4A0's ranking row 83691C..836953 (.bss: car, transmission, score, flags, goal, course, mode, row id
+    // 836950), written by the signed-in mode 33 init before 493DB0 / 466DD0 / 467A50 / 494140.
+    static std::array<std::uint8_t,0x38> ranking_83691c{};
+    m.map(0x83691cu,ranking_83691c.data(),ranking_83691c.size());
     for(auto& [at,bytes]:e.event_works)m.map(at,bytes.data(),bytes.size());
     // Race globals (copies of read-only words; written words are mapped).
     std::uint32_t variant=c.game_mode.game_variant,preset=c.start_mode.course_preset,player_ptr=0x7804b0u;
@@ -266,7 +290,7 @@ template<class F> bool run_end(NativeRuntimeContext& c,F&& body,driving::PcMatri
     m.map_const(0x655b5cu,reinterpret_cast<const std::uint8_t*>(Table655b5c.data()),sizeof Table655b5c);
     std::array<std::uint8_t,driving::PcEventSlotCount> event_flags{};
     if(variant==4u){   // LAN race end (mode 21 TIME OVER, bulk translated): the network blocks, CommRace, 7DD138, clock
-        native_network_map_shared(m);
+        native_network_map_shared(c,m);
         for(std::size_t i=0;i<event_flags.size();++i)event_flags[i]=c.event_state.slots[i].flags;   // 79FB48.. (read-only copy)
         m.map_const(0x79fb48u,event_flags.data(),event_flags.size());
         m.map(0x79fb4cu,&c.event_state.slots[4].flags,1);
@@ -301,18 +325,40 @@ template<class F> bool run_end(NativeRuntimeContext& c,F&& body,driving::PcMatri
     // Racer ranking records (80FB20) and the names they point at (Races.bin,
     // EXE defaults).
     if(!c.mission.racers.table_80fb20.empty())m.map_const(RacerTableBase,c.mission.racers.table_80fb20.data(),c.mission.racers.table_80fb20.size());
+    // ... and the racer records themselves: a rival's entry names record +78 (4765F0 a7), an
+    // address in the traffic module's mapping of [80FB00] (497560 reads it: the GOAL ranking names)
+    if(!c.mission.racers.racers_80fb00.empty())m.map_const(NativeTrafficRacersBase,c.mission.racers.racers_80fb00.data(),c.mission.racers.racers_80fb00.size());
     if(!c.mission.races_relocated.empty())m.map_const(NativeRacesBlobBase,c.mission.races_relocated.data(),c.mission.races_relocated.size());
     native_race_attack_map(c,m);   // variant 9: 686254.. and RaceAttack.bin (racer names)
     constexpr std::uint32_t Event36=0x5e000000u;           // [7B17E8] (4035F0)
     auto& object=c.event_function36.object;m.map(Event36,object.data(),object.size());
+    static const std::uint32_t owner_7b17e8=Event36;   // [7B17E8] = the input owner singleton (4035F0)
+    if(!m.mapped(0x7b17e8u,4))m.map_const(0x7b17e8u,reinterpret_cast<const std::uint8_t*>(&owner_7b17e8),4);
     auto& pool=c.event_function36.frontend_sprites;
-    auto routed=[&](std::uint32_t pc){++e.routed[pc];};
+    auto routed=[&](std::uint32_t pc){runtime_attribution_count(e.routed,pc);};
     // CommRace block 7DE418.. bytes (offline network session words).
     auto& commrace_block=c.race.car_world.commrace_7de418;
     auto commrace=[&](std::uint32_t a)->std::uint32_t{
         if(a<0x7de418u||a-0x7de418u>=commrace_block.size())throw EndUnported(a,"CommRace block");return commrace_block[a-0x7de418u];};
     auto commrace_put=[&](std::uint32_t a,std::uint8_t v){
         if(a<0x7de418u||a-0x7de418u>=commrace_block.size())throw EndUnported(a,"CommRace block");commrace_block[a-0x7de418u]=v;};
+    // Guest views for the ports run here (bulk_native.cpp): the CommRace block, the RobMotion
+    // scheduler block (84DE64) and [8A8CE0] (only 417740 writes it: 0).
+    if(!m.mapped(0x7de418u,1))m.map(0x7de418u,commrace_block.data(),commrace_block.size());
+    {const auto& rob=c.race.robots.motion_tables.state.block;
+     // (the C2C request cells map 84D900..84D97F first: the block from 84D980 then, so 84DE64 is seen)
+     if(!rob.empty()&&!m.mapped(PcRobMotionTablesState::Base,1))m.map_const(PcRobMotionTablesState::Base,rob.data(),rob.size());
+     else if(!rob.empty()&&!m.mapped(0x84de64u,4))m.map_const(0x84d980u,rob.data()+(0x84d980u-PcRobMotionTablesState::Base),rob.size()-(0x84d980u-PcRobMotionTablesState::Base));}
+    static const std::uint32_t zero_8a8ce0=0;
+    if(!m.mapped(0x8a8ce0u,4))m.map_const(0x8a8ce0u,reinterpret_cast<const std::uint8_t*>(&zero_8a8ce0),4);
+    // The 2D object slots 957A6C..957AA3 (42E030) when no native view holds them: none here.
+    static const std::array<std::uint8_t,0x38> no_objects_957a6c{};
+    if(!m.mapped(0x957a6cu,0x38))m.map_const(0x957a6cu,no_objects_957a6c.data(),no_objects_957a6c.size());
+    // The resource slots 956D88 (0x2C each, state +14) as the native loader leaves them: every
+    // request completes at once (state 3, resident) for 42DF70 / 42DF90.
+    static const auto resident_956d88=[]{std::array<std::uint8_t,0x957a6cu-0x956d88u> t{};
+        for(std::size_t o=0x14u;o+4u<=t.size();o+=0x2cu)t[o]=3u;return t;}();
+    if(!m.mapped(0x956d88u,1))m.map_const(0x956d88u,resident_956d88.data(),resident_956d88.size());
     auto exe_u32=[](std::uint32_t a,std::uint32_t& v)->bool{
         for(std::size_t i=0;i<EmbeddedExeRangeCount;++i){const auto& r=EmbeddedExeRanges[i];
             if(a>=r.base&&a+4u<=r.base+r.size){std::memcpy(&v,r.data+(a-r.base),4);return true;}}
@@ -337,21 +383,86 @@ template<class F> bool run_end(NativeRuntimeContext& c,F&& body,driving::PcMatri
     auto find_race=[&](std::uint32_t key,std::uint32_t sub)->bool{
         if(!races)throw EndUnported(0x4f1a90u,"Races.bin not loaded");
         for(std::uint32_t i=0;i<races->race_count;++i)if(race_u32(i,0)==key&&race_u32(i,4)==sub)return true;return false;};
-    auto manager=[&](std::uint32_t pc,const PcRaceCall& k)->std::uint32_t{
+    auto manager=[&](std::uint32_t pc,const PcRaceCall& k,driving::PcMatrixStack& matrices)->std::uint32_t{
         std::uint32_t eax{};
-        if(!native_race_manager_call(c,pc,k.args.data(),k.argc,eax,false))throw EndUnported(pc,"race manager accessor refused");
+        if(!native_race_manager_call(c,pc,k.args.data(),k.argc,eax,false,&matrices))throw EndUnported(pc,"race manager accessor refused");
         return eax;};
     auto ensure_bank=[&](std::uint32_t token){
         FrontendSpriteTiming t{};if(pool.bank_scene(token,t))return;
         const std::uint32_t bank=token>>16;std::string err;
         if(!bind_bank(c,bank,err))throw EndUnported(0x42deb0u,"SPRANI bank "+hex(bank)+": "+err);
         ++e.bank_loads;};
+    // The mode 33 rank message box 836D30: 48D0C0 (title, body, flags, x, y, width, height, layer,
+    // decoration), 48D420 (its answer: owner motion 48CC00, input 48F5F0), 48CA30 (closed) and
+    // 48C5F0 (its display: frame images 42D300, the widget texts, the button icons 429530).
+    auto message_box_836d30=[&](std::uint32_t pc,const std::uint32_t* a,const PcRaceService& service)->std::uint32_t{
+        driving::Bytes box(e.state.window_836d30.data(),e.state.window_836d30.size());
+        const auto* fonts=c.event_function36.frontend_fonts;const auto* text=c.event_function36.frontend_text;
+        if(!fonts||!text)throw EndUnported(pc,"message box without fonts / text");
+        switch(pc){
+        case 0x48d0c0u:{
+            auto f=[&](unsigned i){float v;std::memcpy(&v,&a[i],4);return v;};
+            if(!frontend_window_init_48d0c0(box,*fonts,*text,e.window_lines,guest_cstring(m,a[0]),guest_cstring(m,a[1]),
+                std::uint8_t(a[2]),f(3),f(4),f(5),f(6),a[7],std::uint8_t(a[8])))throw EndUnported(pc,"48D0C0: message box layout refused");
+            return 0u;}
+        case 0x48ca30u:frontend_window_suspend_48ca30(box);return 0u;
+        case 0x48d420u:{
+            struct Ctx{NativeRuntimeContext* c;const PcRaceService* service;} user{&c,&service};
+            const driving::Bytes owner(object.data(),object.size());
+            const TitleControllerServices svc{&user,[](void* p,std::uint32_t pc,std::uint8_t* controller,std::size_t,std::int32_t arg,std::uint32_t& out)->bool{
+                auto& u=*static_cast<Ctx*>(p);auto& f=u.c->event_function36;out=0u;
+                switch(pc){
+                case 0x48cc00u:return title_controller_motion_48cc00(controller,PcFrontendWindowBytes,driving::Bytes(f.object.data(),f.object.size()).f32(0xda0));
+                case 0x47f110u:out=driving::runtime_current_player_47f110();return true;
+                case 0x4249f0u:{PcRaceCall s{};s.pc=pc;s.argc=1;s.args[0]=std::uint32_t(arg);out=(*u.service)(s);return true;}
+                case 0x48f5f0u:
+                    return frontend_input_action_48f5f0(controller,0x34,f.frontend_input,arg,f.title_base_global_6591e4,&f,
+                        [](void* q,unsigned key,int value){auto& s=*static_cast<NativeEventFunction36State*>(q);
+                            FrontendUiResources ui{s.frontend_sprites};return ui.input_feedback(driving::Bytes(s.object.data(),s.object.size()),key,value);},out);
+                default:return false;}},owner.u32(0x218u)};
+            std::uint32_t result{};
+            if(!title_controller_tick_48d420(box.data(),PcFrontendWindowBytes,svc,result))throw EndUnported(pc,"48D420: message box input refused");
+            return result;}
+        case 0x48c5f0u:{
+            if(!e.hud_draws||!e.hud_glyphs)throw EndUnported(pc,"message box outside a display");
+            std::vector<FrontendListImage> images;std::vector<FrontendWindowIcon> icons;std::vector<FrontendGlyph> glyphs;
+            if(!frontend_window_display_48c5f0(box,*fonts,e.window_lines,glyphs,images,icons))throw EndUnported(pc,"48C5F0: message box display refused");
+            auto bits=[](float v){std::uint32_t u;std::memcpy(&u,&v,4);return u;};
+            for(const auto& i:images){
+                RaceHudDraw d;d.pc=0x42d300u;d.args={i.mode,i.token,std::uint32_t(i.x),std::uint32_t(i.y),bits(i.width),bits(i.height),bits(i.layer)};
+                std::memcpy(d.record.data(),&i.color,4);e.hud_draws->push_back(d);}
+            const std::size_t first=e.hud_glyphs->size();
+            e.hud_glyphs->insert(e.hud_glyphs->end(),glyphs.begin(),glyphs.end());mark_glyphs(e,first);
+            for(const auto& i:icons){
+                RaceHudDraw d;d.pc=0x429530u;d.args[0]=i.token;d.args[1]=bits(i.x);d.args[2]=bits(i.y);d.args[3]=std::uint32_t(i.layer);d.args[4]=std::uint32_t(i.frame);
+                e.hud_draws->push_back(d);}
+            return 0u;}
+        default:return 0u;}};
     std::array<std::uint8_t,0x400> matrix_bytes{};driving::PcMatrixStack own_matrices{driving::Bytes(matrix_bytes.data(),matrix_bytes.size()),0,0,16};   // 407F40 (44A430) pushes one matrix
     driving::PcMatrixStack& matrices=shared_matrices?*shared_matrices:own_matrices;
+    std::uint32_t last_service_pc=0;   // named by the latch report below (the fault follows that call)
     PcRaceContext ctx{m,matrices,[&](const PcRaceCall& k)->std::uint32_t{
-        const auto* a=k.args.data();routed(k.pc);
+        GoalHitchScope service(trace_goal,3021u,k.pc);
+        const auto* a=k.args.data();routed(k.pc);last_service_pc=k.pc;
         auto& ms=c.mode_state;auto& st=c.start_mode;
+        // Port: an OutRun 2 Xbox bonus section or course (platform/xbox_course_slot.hpp) is raced in other
+        // courses' slots: its times are not theirs, nothing is ranked or saved (0: not in the table).
+        if((k.pc==0x447750u||k.pc==0x4478f0u||k.pc==0x447a60u||k.pc==0x447c10u||k.pc==0x48b430u||
+            k.pc==0x467880u||k.pc==0x467960u)&&xbox_course_slot_any())return 0u;
         switch(k.pc){
+        // Explicit existing requests leaves called by4A7690; no catch-all routing.
+        case 0x409ef0u:
+        case 0x40a0d0u:
+        case 0x40a3e0u:
+        case 0x40a410u:
+        case 0x40a440u:
+        case 0x40ef10u:
+        case 0x40efa0u:
+        case 0x4493a0u:
+        {
+            const auto result=bulk_call(m,ctx.service,k,&matrices,&c.event_function36.pc_crt_random_state,&bulk_pure_callees());
+            return translated_returns_st0(k.pc)?translated_last_st0():result;
+        }
         // mode globals 7802xx
         case 0x43f900u:st.mode_countdown_780250=std::int32_t(a[0]);return 0u;
         case 0x43fa90u:if(st.game_flag_780248==0u)--st.mode_countdown_780250;return st.mode_countdown_780250<=0?1u:0u;
@@ -383,9 +494,23 @@ template<class F> bool run_end(NativeRuntimeContext& c,F&& body,driving::PcMatri
         case 0x440330u:driving::event_close_serial_440330(c.event_state,a[0],a[1]);return 0u;
         case 0x4401d0u:driving::event_close_4401d0(c.event_state,a[0]);return 0u;
         case 0x440110u:driving::event_setup_440110(c.event_state,a[0],a[1],c.event_descriptors,c.event_functions);return 0u;
-        case 0x440cd0u:throw EndUnported(0x440cd0u,"attract data 7F1964 held (45AE40 loader not ported)");
+        // 440CD0(p): frees the {payload, mode} handle *p: 440D10 (mode 2 / 3: 1, else 0), 580BC2(payload),
+        // 440D30, *p = 0. Here only the ADV block [7F1964] (45AEF0), which no EXE code fills: 45AE10
+        // (boot), 45AEF0 and 45AF40 leave [7F1960] = 2, so 45AEC0 never starts the loader 45AE40.
+        case 0x440cd0u:{
+            const std::uint32_t h=m.u32(a[0]);
+            if(h){
+                const std::uint32_t mode=m.u32(h+4u);
+                ctx.service(PcRaceCall{0x440d10u,0,0,1,{mode==2u||mode==3u?1u:0u}});
+                ctx.service(PcRaceCall{0x580bc2u,0,0,1,{m.u32(h)}});
+                ctx.service(PcRaceCall{0x440d30u});
+                m.put32(a[0],0);
+            }
+            return 0u;}
+        case 0x440d10u:driving::push_alloc_state_a_440d10(native_race_area(c).alloc_stacks,a[0]);return 0u;
+        case 0x440d30u:return driving::pop_alloc_state_a_440d30(native_race_area(c).alloc_stacks);
         // race manager
-        case 0x4505d0u:case 0x450240u:case 0x450230u:case 0x451350u:case 0x4505a0u:case 0x4506a0u:return manager(k.pc,k);
+        case 0x4505d0u:case 0x450240u:case 0x450230u:case 0x451350u:case 0x4505a0u:case 0x4506a0u:return manager(k.pc,k,matrices);
         case 0x4505e0u:case 0x4505f0u:return 0u;                 // float results discarded by 453370 (pure accessors)
         case 0x44c940u:{
             // 44C940: cache 635F2C/635F30, else the stage record +8 (44C8D0 over the AREA memory).
@@ -405,6 +530,9 @@ template<class F> bool run_end(NativeRuntimeContext& c,F&& body,driving::PcMatri
             // the SUMO_FE pack 0x44 is requested again by the next 445500 stage 5.
             auto& f=c.event_function36;f.frontend_ready_count=0u;f.frontend_ready_bytes=0u;f.frontend_resource_pending=0u;
             released(k.pc);return 0u;}
+        case 0x43db00u:
+            if(a[0]>3u)throw EndUnported(k.pc,"collision lane outside 0..3");
+            return native_scene_owner_service(c,k.pc,k.eax,{a[0],0u,0u});
         case 0x43de50u:case 0x44a1a0u:case 0x4f11b0u:case 0x4f0600u:
             released(k.pc);native_race_area_teardown(c,k.pc,k.argc?a[0]:0u);return 0u;
         case 0x46fc30u:released(k.pc);return native_race_road_tables_46fc30(c,a[0]);
@@ -415,10 +543,27 @@ template<class F> bool run_end(NativeRuntimeContext& c,F&& body,driving::PcMatri
             // owner (slots, allocations, lanes, road tables, 7D2D80 block) is
             // dropped and rebuilt empty by the next race, as at boot.
             released(k.pc);c.race_area.reset();return 0u;
-        case 0x4489c0u:case 0x44c3d0u:case 0x4f2210u:
+        // 4489C0 (model resources 7C2800.. via 42EB30), 44C3D0 (geometry lanes 7D306C) and 4F2210
+        // (the 84D978.. works via 440CD0) free AREA-owned memory, dropped with the native owner by
+        // 44FD00 (49A4F0 / 49F370 run them without it: nothing native left to free). They unloaded
+        // the sound banks before 2026-10-18 (a fall-through into 4276B0); the PC only does that
+        // where it calls 4276B0 itself (49A4F0 and 49F370 do not).
+        case 0x4489c0u:case 0x44c3d0u:case 0x4f2210u:released(k.pc);return 0u;
         case 0x4276b0u:released(k.pc);c.pc_sound.unload_all_4276b0();return 0u;
-        case 0x42ebf0u:case 0x4489f0u:case 0x429a10u:case 0x47ed40u:case 0x451a00u:
-            released(k.pc);return 0u;
+        case 0x42ebf0u:released(k.pc);return 0u;   // protection-adjacent (see tools/decomp_stub_services_allow.txt)
+        // 4489F0: the named resources 7C2800 (but the first and kind 7) released by 40AAF0 /
+        // 42EB30. They are the AREA owner's resources, dropped with it by 44FD00 just before.
+        case 0x4489f0u:released(k.pc);if(auto* r=c.race.robots.renderer)r->restore_texture_swaps_4489f0();return 0u;
+        // 429A10: every SPRANI bank 0x20..0x4A freed (440CD0, state 2) but the shared 0x2C,
+        // 0x33 and 0x48; the next 429920 (or ensure_bank) takes a bank again.
+        case 0x429a10u:
+            released(k.pc);
+            for(std::uint32_t b=0x20u;b<0x4bu;++b)if(b!=0x2cu&&b!=0x33u&&b!=0x48u)pool.release_bank(b);
+            return 0u;
+        case 0x47ed40u:released(k.pc);native_records_release_47ed40(c);return 0u;
+        // 451A00: the sky's blocks [7D3A6C] / [7D3A70] (411A50): the sky belongs to the AREA
+        // owner, already dropped by 44FD00 (49AF90 / 49B140 call 44FD00 first).
+        case 0x451a00u:released(k.pc);return 0u;
         case 0x465fa0u:native_ghost_release_465fa0(c);return 0u;
         // resources (42DEB0/429920 request, 42DF90/4299A0 all loaded)
         case 0x42deb0u:case 0x429920u:{
@@ -430,7 +575,14 @@ template<class F> bool run_end(NativeRuntimeContext& c,F&& body,driving::PcMatri
             return 0u;}
         case 0x42df90u:return 1u;   // 42DF90 all requested banks resident: 42DEB0 requests complete at once natively
         case 0x4299a0u:if(e.bank_pending_failed)throw EndUnported(0x4299a0u,e.bank_error);return 1u;
-        case 0x42dfb0u:case 0x4299c0u:released(k.pc);return 0u;
+        // 4299C0(bank): the bank's SPRANI data freed (state 2): its scenes are gone until a
+        // 429920 (or the race end's ensure_bank) binds it again. 42DFB0(bank): its resource slot
+        // 956D88 + bank * 0x2C freed; the native loader keeps a record of bank 0x44 only (the
+        // SUMO_FE pack, requested again by 445500 stage 5).
+        case 0x4299c0u:released(k.pc);pool.release_bank(a[0]);return 0u;
+        case 0x42dfb0u:released(k.pc);
+            if(a[0]==0x44u){auto& f=c.event_function36;f.frontend_ready_count=0u;f.frontend_ready_bytes=0u;f.frontend_resource_pending=0u;}
+            return 0u;
         // SPRANI pool
         case 0x428600u:pool.clear_allocations();return 0u;
         case 0x428320u:ensure_bank(a[0]);return pool.create(a[0],a[1],a[2]);
@@ -448,7 +600,7 @@ template<class F> bool run_end(NativeRuntimeContext& c,F&& body,driving::PcMatri
             ensure_bank(0x480000u);
             st.start_system_handle_67f614=std::int32_t(pool.create(0x480000u,3u,0u,0x28,0x3b,true));return 0u;}
         // services of the translated mode 1..5 / 8 callbacks (race_modes_tr.cpp)
-        case 0x42df70u:return 1u;   // resource a[0] resident: the native loader completes 42DEB0 requests at once
+        case 0x42df70u:return bulk_call(m,ctx.service,k,&matrices,&c.event_function36.pc_crt_random_state);   // the port: the slot's state (resident: the native loader completes 42DEB0 requests at once)
         case 0x4b72f0u:common_anim_4b72f0(ctx,a[0]);return 0u;
         case 0x4b7630u:common_anim_release_4b7630(ctx);return 0u;
         case 0x487240u:camera_reset_487240(ctx);return 0u;
@@ -480,7 +632,14 @@ template<class F> bool run_end(NativeRuntimeContext& c,F&& body,driving::PcMatri
                 if(x!=y)return std::uint32_t(x-y);
                 if(!x)return 0u;
             }}
-        case 0x4021b0u:return 0u;                                 // debug print (vsnprintf to a dropped buffer)
+        case 0x4021b0u:return bulk_call(m,ctx.service,k,&matrices,&c.event_function36.pc_crt_random_state);   // the port: debug print (vsnprintf to a dropped buffer)
+        case 0x580265u:{                                          // CRT _vsnprintf(buf, n, format, va)
+            std::array<std::uint32_t,18> b{a[0],a[2]};for(std::uint32_t i=0;i<16u;++i)b[2+i]=m.u32(a[3]+i*4u);
+            const std::string out=guest_format(m,b.data(),18u,2u);
+            const std::size_t w=std::min<std::size_t>(out.size(),a[1]);
+            for(std::size_t i=0;i<w;++i)m.put8(a[0]+std::uint32_t(i),std::uint8_t(out[i]));
+            if(out.size()<a[1]){m.put8(a[0]+std::uint32_t(out.size()),0);return std::uint32_t(out.size());}
+            return 0xffffffffu;}
         case 0x42c2f0u:{                                          // image table entry into the caller's record
             std::array<std::uint8_t,0x14> rec{};for(std::uint32_t i=0;i<0x14u;++i)rec[i]=m.u8(a[0]+i);
             pc_image_entry_42c2f0(native_sprite2d(c).state,rec.data(),a[1]);
@@ -502,9 +661,22 @@ template<class F> bool run_end(NativeRuntimeContext& c,F&& body,driving::PcMatri
             m.map(0x688b00u,hud.navi.g688b00.data(),hud.navi.g688b00.size());
             NaviPubServices ns;ns.m=&m;ns.sprites=&c.event_function36.frontend_sprites;ns.pause_95b214=c.event_function36.title_pause_flag_95b214;
             ns.draws=e.hud_draws;
+            m.map(0x956bb4u,hud.text_cursor_956bb4.data(),hud.text_cursor_956bb4.size());   // 42CC00's text cursor
             const bool ok=navi_digits_4ba9d0(ns,a[0],std::int32_t(a[1]),std::int32_t(a[2]),guest_cstring(m,a[3]),9u,1.0f);
             m.release(mark);
-            if(!ok)throw EndUnported(0x4ba9d0u,"digits 4BA9D0");
+            if(!ok)throw EndUnported(0x4ba9d0u,"digits 4BA9D0: missing "+hex(ns.missing)+" unmapped "+hex(ns.fault));
+            return 0u;}
+        case 0x4bb9e0u:{                                          // 4BB9E0(row, value): a request row (481A40, the C2C goal panel)
+            if(!e.hud_draws)throw EndUnported(0x4bb9e0u,"request row outside a display");
+            const auto mark=m.mark();
+            m.map(0x688b00u,hud.navi.g688b00.data(),hud.navi.g688b00.size());
+            NaviPubServices ns;ns.m=&m;ns.sprites=&c.event_function36.frontend_sprites;ns.pause_95b214=c.event_function36.title_pause_flag_95b214;
+            std::uint32_t id_7551b4=0xffffffffu;m.map(0x7551b4u,reinterpret_cast<std::uint8_t*>(&id_7551b4),4);   // 4297F0's sprite id word
+            m.map(0x956bb4u,hud.text_cursor_956bb4.data(),hud.text_cursor_956bb4.size());   // 42CC00's text cursor (the "-" of a negative value)
+            ns.draws=e.hud_draws;
+            const bool ok=navi_request_row_4bb9e0(ns,a[0],std::int32_t(a[1]));
+            m.release(mark);
+            if(!ok)throw EndUnported(ns.missing?ns.missing:0x4bb9e0u,"request row 4BB9E0: missing "+hex(ns.missing)+" unmapped "+hex(ns.fault));
             return 0u;}
         case 0x4b6f80u:arcade_reset_4b6f80(ctx);return 0u;
         case 0x440240u:driving::event_close_all_440240(c.event_state);return 0u;
@@ -585,10 +757,11 @@ template<class F> bool run_end(NativeRuntimeContext& c,F&& body,driving::PcMatri
             if(f.music_play)(void)f.music_play(f.music_user,a[0],a[1],a[2]);return 1u;}
         case 0x401030u:{auto& f=c.event_function36;++f.music_stop_requests;if(f.music_stop)(void)f.music_stop(f.music_user,a[0]);return 1u;}
         // input
-        case 0x4035f0u:return Event36;
+        case 0x4035f0u:return bulk_call(m,ctx.service,k,&matrices,&c.event_function36.pc_crt_random_state);   // the port: [7B17E8] (Event36)
+		case 0x465ec0u:return 1u;   // launcher handshake answered "present" (as 447F60 / 447DC0 / 4480B0)
         case 0x4536f0u:return c.race.car_world.switch_7d6770.pressed&a[0];   // 47F110 = 0: [7D6770+8] & mask
         // other
-        case 0x42e020u:return 1u;                                  // `mov eax,1`
+        case 0x42e020u:return bulk_call(m,ctx.service,k,&matrices,&c.event_function36.pc_crt_random_state);   // the port (mov eax,1)
         case 0x455710u:if(st.network_manager_7df34c_present)throw EndUnported(0x455710u,"network manager present");return 0u;
         case 0x455730u:
             if(st.network_manager_7df34c_present)throw EndUnported(0x455730u,"network manager present");
@@ -623,7 +796,7 @@ template<class F> bool run_end(NativeRuntimeContext& c,F&& body,driving::PcMatri
         case 0x46c500u:return st.manager_state_7f94c0!=0u?1u:0u;          // 55A930 == 0 offline: 0 (no network)
         case 0x48b310u:return st.flag_830394;
         case 0x48b350u:return std::int32_t(st.frontend_prepare.output_code_656234)<0x3c?1u:0u;
-        case 0x44ff10u:return manager(k.pc,k);
+        case 0x44ff10u:return manager(k.pc,k,matrices);
         case 0x4999f0u:{
             native_loading_animation_close_4999f0(c);return 0u;}
         case 0x448990u:released(k.pc);return 1u;                           // resource release (START rebuilds its set)
@@ -643,7 +816,7 @@ template<class F> bool run_end(NativeRuntimeContext& c,F&& body,driving::PcMatri
             std::uint32_t v;std::memcpy(&v,g.data()+o,4);return v;}
         // Mission manager accessors (836350..8363A8, 67E6A4..67E6B8, the
         // selected Races record [83637C], grades 7C25B7 + key * 5 + sub).
-        case 0x496510u:                                            // VM entry: variant != 4 -> [67E6B0]
+        case 0x496510u:                                            // variant != 4 -> [67E6B0]
             if(c.game_mode.game_variant==4u){                    // LAN: 6 - this player's rank 45A0B0(455AD0) (0 past the 6th)
                 std::uint32_t rank=0;
                 if(!native_network_u32(0x7d68acu)||!native_network_invoke(c,0x45a0b0u,0,{std::uint32_t(c.race.car_world.slot_7dd138)},&rank))
@@ -714,8 +887,8 @@ template<class F> bool run_end(NativeRuntimeContext& c,F&& body,driving::PcMatri
         // goal (mode 19 / 33)
         case 0x443ea0u:if(k.ecx!=Event36)throw EndUnported(0x443ea0u,"443EA0 on another object");
             native_event36_close_overlays_443ea0(c);return 0u;
-        case 0x451180u:case 0x450320u:case 0x450380u:case 0x44dc50u:case 0x4502e0u:case 0x450250u:return manager(k.pc,k);
-        case 0x44b7b0u:return m.u8(0x7d33d0u);                     // VM entry 44B7B0: mov al,[7D33D0]
+        case 0x451180u:case 0x450320u:case 0x450380u:case 0x44dc50u:case 0x4502e0u:case 0x450250u:return manager(k.pc,k,matrices);
+        case 0x44b7b0u:return m.u8(0x7d33d0u);                     // 44B7B0: mov al,[7D33D0]
         case 0x4493c0u:return e.language_7d2698;
         case 0x4872e0u:return m.u32(0x82e7d8u);
         case 0x43f910u:return std::uint32_t(st.mode_countdown_780250);
@@ -730,11 +903,16 @@ template<class F> bool run_end(NativeRuntimeContext& c,F&& body,driving::PcMatri
             if(!native_network_u32(0x7d68acu)||!native_network_invoke(c,k.pc,k.ecx,{a[0],a[1]},&eax))
                 throw EndUnported(k.pc,"variant 3/4 goal service: no LAN session");
             return eax;}
+        case 0x493c10u:case 0x493db0u:case 0x494140u:case 0x494040u:case 0x493fc0u:{
+            // The online record table 65F0C0 (mode 33's ranking upload): the network module's
+            // (its memory holds the table and the Demonware requests).
+            std::uint32_t eax=0;
+            if(!native_network_invoke(c,k.pc,k.ecx,std::vector<std::uint32_t>(a,a+std::min<std::size_t>(k.argc,k.args.size())),&eax))
+                throw EndUnported(k.pc,"online record table: network layer not running");
+            return eax;}
         case 0x4956c0u:native_race_variant8_goal_4956c0(c);return 0u;   // variant 8 goal record (race_variant_owners)
-        // Records of 49CFD0 (7B17F8 thiscall, 48B430 for the Time Attack
-        // variant 7; their 4480B0/447DC0 bodies are
-        // VM black boxes) and the TA ghost save 467880/467960/47EF10
-        // (4168D0 VM): not ported, counted in the status.
+        // Records of 49CFD0 (7B17F8 thiscall, 48B430 for the Time Attack variant 7) and the
+        // TA ghost save 467880 / 467960 / 47EF10.
         case 0x447750u:if(k.ecx!=0x7b17f8u)throw EndUnported(k.pc,"record table on another object");   // OutRun (goal + 5*arcade)
             ++e.records_written;return record_insert_447750(m,k.ecx,0,(a[0]&0xffu?5u:0u)+(a[1]&0xffu),a[2],a[3],a[4]&0xffu,a[5]&0xffu,a[6],a[7]);
         case 0x4478f0u:if(k.ecx!=0x7b17f8u)throw EndUnported(k.pc,"record table on another object");   // OutRun2SP-style arcade table
@@ -751,8 +929,8 @@ template<class F> bool run_end(NativeRuntimeContext& c,F&& body,driving::PcMatri
             const std::uint32_t b=st.vehicle_variant_83036d==1u?1u:0u;                                              // 48B1A0
             const std::uint32_t arcade=(st.course_preset==0u||st.course_preset==2u)?1u:0u;
             std::uint32_t laps[15]{},eax{};
-            for(std::uint32_t i=0;i<15;++i){if(!native_race_manager_call(c,0x4505a0u,&i,1,eax,false))throw EndUnported(0x4505a0u,"lap time");laps[i]=eax;}
-            const std::uint32_t zero=0;if(!native_race_manager_call(c,0x451180u,&zero,1,eax,false))throw EndUnported(0x451180u,"total time");
+            for(std::uint32_t i=0;i<15;++i){if(!native_race_manager_call(c,0x4505a0u,&i,1,eax,false,&matrices))throw EndUnported(0x4505a0u,"lap time");laps[i]=eax;}
+            const std::uint32_t zero=0;if(!native_race_manager_call(c,0x451180u,&zero,1,eax,false,&matrices))throw EndUnported(0x451180u,"total time");
             const std::uint32_t time=eax;
             ++e.records_written;
             if(code>=0x50u){const std::uint32_t flag=(code==0x51u||code==0x53u)?1u:0u;                             // 4480B0
@@ -761,9 +939,35 @@ template<class F> bool run_end(NativeRuntimeContext& c,F&& body,driving::PcMatri
         }
         case 0x467880u:(void)native_ghost_save_467880(c);return 0u;
         case 0x467960u:(void)native_ghost_save_467960(c);return 0u;
+        // 49D4A0 (mode 33 ranking upload): 467A50 / 466DD0 read and write the ghost module's
+        // .bss (7F92B8, 7F9224, 7F9228, 7F92C4), so they run there, as 467880 / 467960 do.
+        case 0x467a50u:case 0x466dd0u:{
+            std::uint32_t r{};
+            if(!native_ghost_ranking_call(c,k,r))throw EndUnported(k.pc,"ghost module: "+native_race_ghosts(c).error);
+            return r;}
+        // 49F510's two inline destinations use the existing Records owner and
+        // its file services; END's 4239C0/423CB0 services belong to pictures.
+        case 0x480bc0u:{
+            if(k.argc!=5u||(a[0]!=0x83db70u&&a[0]!=0x83eb44u))
+                throw EndUnported(k.pc,"inline record load outside 49F510's contract");
+            if(!c.race_ghosts)throw EndUnported(k.pc,"record owner is absent");
+            if(c.race_ghosts->fault)throw EndUnported(k.pc,"record owner has a latched fault: "+c.race_ghosts->error);
+            if(!native_records_inline_load_480bc0(c,a[0],a[1],a[2],a[3],a[4]))
+                throw EndUnported(k.pc,"inline record load: "+c.race_ghosts->error);
+            return 0u;} // Service acknowledgement: 49F510 does not consume callee EAX.
+        case 0x47f1e0u:{
+            if(!c.race_ghosts)throw EndUnported(k.pc,"record owner is absent");
+            if(c.race_ghosts->fault)throw EndUnported(k.pc,"record owner has a latched fault: "+c.race_ghosts->error);
+            try{return records_owner_reset_47f1e0(*c.race_ghosts,ctx,k);}
+            catch(const std::invalid_argument& error){throw EndUnported(k.pc,error.what());}}
         case 0x47ef10u:(void)native_ghost_save_close_416830(c);return 0u;
         // camera override script 486730 (goal scripts; the others are reported)
         case 0x440bb0u:driving::change_ctrl_func_440bb0(c.event_state,a[0],a[1]);return 0u;
+        // Existing owner-backed query contracts used by the result/goal parent.
+        case 0x44c2c0u:return native_scene_owner_service(c,k.pc,k.eax,{});
+        case 0x49eed0u:return m.u32(0x83daf4u);
+        case 0x453300u:return m.u32(0x7d6734u);
+        case 0x455b20u:return m.u32(0x7df34cu)?m.u8(0x7df10eu):0u;
         case 0x49a650u:return 0u;                                  // RET
         case 0x46c3f0u:return c.game_mode.course_runtime.goal_word_7f95ac;   // mov eax,[7F95AC] (written by the goal side test 451514)
         case 0x48b320u:return st.frontend_prepare.output_code_656234;
@@ -771,7 +975,7 @@ template<class F> bool run_end(NativeRuntimeContext& c,F&& body,driving::PcMatri
         case 0x46c400u:c.game_mode.course_runtime.goal_word_7f95ac=a[0];return a[0];   // mov [7F95AC],arg
         case 0x48b1e0u:return c.event_function36.music_globals.track_830364;   // mov al,[830364]
         case 0x427aa0u:{
-            // 427AA0 (VM 447B0F reads [79FCC7], event 383 SOUND's flags):
+            // 427AA0 (reads [79FCC7], event 383 SOUND's flags):
             // base = running ? [9560F0] : 0.9 (6280F0), plus the per-track
             // offset 624224[t] (t 22h..30h) / 6242A8[t] (t 1..Fh), the same
             // fifteen values; clamped to 0..1 (619A34 / 62806C). Single
@@ -784,8 +988,8 @@ template<class F> bool run_end(NativeRuntimeContext& c,F&& body,driving::PcMatri
             std::uint32_t bits;std::memcpy(&bits,&v,4);return bits;}
         case 0x401050u:{auto& f=c.event_function36;++f.music_stop_requests;if(f.music_stop)(void)f.music_stop(f.music_user,0u);return 0u;}   // [95B24C] closed
         // goal camera script services (race_goal_camera op 13 / 21 / 22 / 27)
-        case 0x41fb10u:case 0x41c420u:   // op 21 calls both, in this order: one reset of the particles
-            if(k.pc==0x41fb10u&&!native_race_effects_tire_reset(c,matrices))throw EndUnported(0x41fb10u,"41FB10: "+c.race_effects.particles_fault);
+        case 0x41fb10u:case 0x41c420u:   // op 16 calls 41FB10 (tire marks) alone, op 21 41FB10 then 41C420 (tire smoke)
+            if(!native_race_effects_tire_reset(c,matrices,k.pc))throw EndUnported(k.pc,(k.pc==0x41c420u?"41C420: ":"41FB10: ")+c.race_effects.particles_fault);
             return 0u;
         case 0x4a7d70u:{   // 4A7D70(event, steps): the car's velocities and angles cleared, [841F70+event*4] = 0, 4A7C50 steps+1 times
             const std::uint32_t car=m.u32(0x799b38u+a[0]*0x3cu);
@@ -795,7 +999,7 @@ template<class F> bool run_end(NativeRuntimeContext& c,F&& body,driving::PcMatri
             for(std::uint32_t i=a[1]+1u;i!=0u;--i){
                 PcRaceCall s{};s.pc=0x4a7c50u;s.argc=1;s.args[0]=car;
                 if(!bulk_translated(s.pc))throw EndUnported(0x4a7c50u,"4A7C50 neither native nor translated");
-                (void)bulk_call(m,ctx.service,s,&matrices,&c.event_function36.pc_crt_random_state,lan_network_module(c));
+                (void)bulk_call(m,ctx.service,s,&matrices,&c.event_function36.pc_crt_random_state);
             }
             return 0u;}
         case 0x49f7c0u:m.put32(0x841b20u+a[0]*4u,a[1]);return 0u;   // 49F7C0(i, v): [841B20+i*4] = v
@@ -823,28 +1027,57 @@ template<class F> bool run_end(NativeRuntimeContext& c,F&& body,driving::PcMatri
                 throw EndUnported(0x4f5f00u,"457940: finish message 4F5F00: "+native_network_stats().last_error);
             return 0u;}
         case 0x49a4f0u:race_close_49a4f0(ctx);return 0u;   // mode 21 / 22 exit 49D2E0: jmp 49A4F0
-        case 0x45aef0u:   // = adv_release_45af40 (mode 21 init tail): 7F1964 held -> 440CD0, which the race end does not own
-            if(m.u32(0x7f1964u))throw EndUnported(0x440cd0u,"attract data 7F1964 held (45AE40 loader not ported)");
-            m.put32(0x7f195cu,0);m.put32(0x7f1960u,2u);m.put32(0x7f196cu,0xfu);return 0u;
-        case 0x4b8e20u:{std::uint32_t z=0;std::memcpy(hud.navi.g842800.data()+(0x8447f8u-0x842800u),&z,4);return 0u;}   // VM: mov [8447F8],0
+        case 0x45aef0u:   // = adv_release_45aef0 (mode 21 init tail): 7F1964 held -> 440CD0, which the race end does not own
+            adv_release_45aef0(ctx);return 0u;
+        case 0x4b8e20u:{std::uint32_t z=0;std::memcpy(hud.navi.g842800.data()+(0x8447f8u-0x842800u),&z,4);return 0u;}   // [8447F8] = 0
         case 0x456d60u:return c.race.car_world.commrace_7de418[0];
-        case 0x4bb7c0u:return 0u;   // the 2C00E0 / 2C00E1 marks of the players with 455B60 != 0: 455B60 is always 0, nothing is drawn
+        case 0x4bb7c0u:return bulk_call(m,ctx.service,k,&matrices,&c.event_function36.pc_crt_random_state);   // the port: the 2C00E0 / 2C00E1 marks of the players with 455B60 != 0 (455B60 answers 0 here)
+        case 0x41bd40u:return bulk_call(m,ctx.service,k,&matrices,&c.event_function36.pc_crt_random_state);   // the port: jmp 49A650 (ret), the request objects' empty virtual methods
         // the C2C request manager 7F9460 (race end mode 5, 49947B / 498D53; its block and heap are
         // mapped here): 46C440 = 481760 ([7F9460+5808]), 46C420 = 5000E0(0) then 4FE290, 46C220 =
         // 481A40 (the GOAL results), run as the translated originals until their native port
         case 0x46c440u:case 0x46c420u:case 0x46c220u:{
             auto run=[&](std::uint32_t pc,std::initializer_list<std::uint32_t> args)->std::uint32_t{
                 PcRaceCall s{};s.pc=pc;s.ecx=0x7f9460u;for(auto v:args)s.args[s.argc++]=v;
-                if(!bulk_translated(pc))throw EndUnported(pc,"7F9460 manager method neither native nor translated");
-                return bulk_call(m,ctx.service,s,&matrices,&c.event_function36.pc_crt_random_state);};
-            if(k.pc==0x46c440u)return run(0x481760u,{});
+                if(!bulk_translated(pc)&&!translated_has(bulk_pure_callees(),pc))throw EndUnported(pc,"7F9460 manager method neither native nor translated");
+                return bulk_call(m,ctx.service,s,&matrices,&c.event_function36.pc_crt_random_state,&bulk_pure_callees());};
+            constexpr std::uint32_t R=0x7f9460u;
+            if(k.pc==0x46c440u)return m.u32(R+0x5808u);                   // 481760: the championship's place (+5808)
             if(k.pc==0x46c220u)return run(0x481a40u,{});
-            (void)run(0x5000e0u,{0u});return run(0x4fe290u,{});}
+            // 46C420: 5000E0(0) then 4FE290.
+            // 5000E0(0): the points +57FC, by ten, rounded down to a multiple of ten, added to the
+            // miles 84BCF8 (4EF4F0) and to the total +580C (a nonzero flag first adds the 66 licence
+            // course grades 500070, which the race end never asks for).
+            {const std::int32_t tens=std::int32_t(m.u32(R+0x57fcu))/10;
+             const std::uint32_t points=std::uint32_t(tens-tens%10);
+             m.put32(0x84bcf8u,m.u32(0x84bcf8u)+points);                    // 4EF4F0
+             m.put32(R+0x580cu,m.u32(R+0x580cu)+points);}
+            // 4FE290: the place picture: the token of [+5808] in the table of the result kind +74
+            // (0: 5E0D40, 2: 5E0D78, else 5E0D5C; its address in 850B98) on the sprite resource
+            // +5D28 (465860(token, -1, -1, 4, 1, 0, 0, 1.0, 1.0, 1.0, 0), 465970 starts it), then
+            // +7624 = 0.0, +7628 = 1.
+            {const std::uint32_t kind=m.u32(R+0x74u);
+             const std::uint32_t table=kind==0u?0x5e0d40u:kind==2u?0x5e0d78u:0x5e0d5cu;
+             const std::uint32_t token=exe_image_u32(table+m.u32(R+0x5808u)*4u);
+             m.put32(0x850b98u,table);
+             std::uint32_t eax=0;
+             if(!native_race_requests_call(c,matrices,0x465860u,{token,0xffffffffu,0xffffffffu,4u,1u,0u,0u,0x3f800000u,0x3f800000u,0x3f800000u,0u},eax,R+0x5d28u)||
+                !native_race_requests_call(c,matrices,0x465970u,{},eax,R+0x5d28u))
+                throw EndUnported(0x4fe290u,"4FE290: the place picture's sprite resource (request manager latched)");
+             m.put32(R+0x7624u,0);m.put32(R+0x7628u,1u);
+             return 0u;}}
         case 0x45bd30u:return native_race_hud_voice_45bd30(c,std::int32_t(a[0]),std::int16_t(a[1]),std::int16_t(a[2]));
-        case 0x49a060u:case 0x497900u:case 0x48c5f0u:
-            throw EndUnported(k.pc,"GAD_PUB display not ported");
+        case 0x49a060u:gad_pause_49a060(ctx);return 0u;        // GAD_PUB parts (native in gad_display_4998c0)
+        case 0x497900u:gad_countdown_497900(ctx);return 0u;
+        // The mode 33 rank message box 836D30 (49D850 / 4998C0) and the owner's dialog test.
+        case 0x443060u:
+            if(k.ecx!=Event36)throw EndUnported(0x443060u,"443060 on another object");
+            return driving::object_has_active_state_443060(driving::Bytes(object.data(),object.size()));
+        case 0x48d0c0u:case 0x48d420u:case 0x48ca30u:case 0x48c5f0u:
+            if(k.ecx!=0x836d30u)throw EndUnported(k.pc,"message box outside 836D30");
+            return message_box_836d30(k.pc,a,ctx.service);
         case 0x4ef710u:return (st.course_preset==2u||st.course_preset==3u)?14u:4u;
-        case 0x450560u:return manager(k.pc,k);
+        case 0x450560u:return manager(k.pc,k,matrices);
         case 0x44c8d0u:return race_area_record_44c8d0(m,a[0]);   // AREA course records 7D33BC
         case 0x4b0100u:return native_race_attack_value(c,k.pc,a,k.argc);   // variant 9 rank of a stage (686260)
         case 0x42d280u:case 0x42d200u:{
@@ -909,9 +1142,12 @@ template<class F> bool run_end(NativeRuntimeContext& c,F&& body,driving::PcMatri
             const auto* table=c.event_function36.frontend_text;
             const std::string* s=table?table->get(a[0]):nullptr;
             if(!s)throw EndUnported(0x465eb0u,"text "+hex(a[0])+" not loaded");
-            const std::size_t n=std::min<std::size_t>(s->size(),e.text_465eb0.size()-1u);
-            std::memcpy(e.text_465eb0.data(),s->data(),n);e.text_465eb0[n]=0;
-            return NativeRaceEnd::TextBase;}
+            // The EXE returns a pointer into its text table: two results stay valid together
+            // (49D850 passes 0x3C9 and 0x3C8 to 48D0C0), so four slots rotate here.
+            const std::uint32_t slot=(e.text_slot++&3u)*0x400u;
+            const std::size_t n=std::min<std::size_t>(s->size(),0x3ffu);
+            std::memcpy(e.text_465eb0.data()+slot,s->data(),n);e.text_465eb0[slot+n]=0;
+            return NativeRaceEnd::TextBase+slot;}
         case 0x4289b0u:{                                          // sprite with a matrix (token, layer, &matrix, frame)
             if(!e.hud_draws)throw EndUnported(0x4289b0u,"sprite draw outside a display");
             RaceHudDraw d;d.pc=k.pc;d.args[0]=a[0];d.args[1]=a[1];d.args[3]=a[3];
@@ -924,7 +1160,7 @@ template<class F> bool run_end(NativeRuntimeContext& c,F&& body,driving::PcMatri
         case 0x45b830u:return hud.navi.g7f1900.size()>0x7f23c4u-0x7f1900u+3u?
             std::uint32_t(hud.navi.g7f1900[0x7f23c4u-0x7f1900u])|std::uint32_t(hud.navi.g7f1900[0x7f23c5u-0x7f1900u])<<8|
             std::uint32_t(hud.navi.g7f1900[0x7f23c6u-0x7f1900u])<<16|std::uint32_t(hud.navi.g7f1900[0x7f23c7u-0x7f1900u])<<24:0u;   // mov eax,[7F23C4]
-        case 0x45b840u:return 0x2710u;                             // mov eax,10000
+        case 0x45b840u:return bulk_call(m,ctx.service,k,&matrices,&c.event_function36.pc_crt_random_state);   // the port (mov eax,10000)
         // The name entry's saves. 480D00 / 481180: a ghost/record module fault stays latched
         // there (its status line); the race end goes on.
         case 0x480d00u:(void)native_records_store_480d00(c);return 0u;
@@ -998,35 +1234,47 @@ template<class F> bool run_end(NativeRuntimeContext& c,F&& body,driving::PcMatri
 #include "platform/arcade_services.inc"
         default:{   // the race manager's accessors (race_manager_runtime), else not ported
             std::uint32_t eax{};
-            if(native_race_manager_call(c,k.pc,k.args.data(),k.argc,eax,false))return eax;
+            if(native_race_manager_call(c,k.pc,k.args.data(),k.argc,eax,false,&matrices))return eax;
             {auto& t=native_race_traffic(c);   // CRT new / delete of the request manager's code (variant 5)
              if(t.requests_heap&&translated_crt_call(m,*t.requests_heap,k,eax))return eax;}
+            {std::uint32_t missing_pc=0;   // the request objects' sprite resources (481A40 / 4FE290, variant 5)
+             if(native_race_requests_sprite_resource(c,m,k,eax,missing_pc))return eax;
+             if(missing_pc)throw EndUnported(missing_pc,"request object sprite resource");}
+            if(lan_network_pc(c,k.pc)&&native_network_call_on(c,m,ctx.service,k,eax))return eax;
             // the translated original (bulk_tr.cpp) over this memory, its ported callees here
-            if(bulk_translated(k.pc))return bulk_call(m,ctx.service,k,&matrices,&c.event_function36.pc_crt_random_state,lan_network_module(c));
+            if(bulk_translated(k.pc))return bulk_call(m,ctx.service,k,&matrices,&c.event_function36.pc_crt_random_state);
             throw EndUnported(k.pc,"race end: PC service not ported");}
         }
     },e.scene_draws};
     struct Back{RaceCameraOverride& o;const std::uint8_t* b;~Back(){override_out(o,b);}} back{c.race.camera_override,override_82e7c0.data()};
     if(soft_fault){
-        try{body(ctx);return true;}
-        catch(const EndUnported& x){*soft_fault=x.pc;}
-        catch(const PcRaceUnmapped& x){*soft_fault=x.address;}
-        catch(const PcRaceEndUndefined& x){*soft_fault=x.pc;}
-        catch(const PcRaceEndUnreachable& x){*soft_fault=x.pc;}
-        catch(const std::exception&){*soft_fault=0x4998c0u;}
+        // A soft fault drops the rest of that call (a display stops at the fault every frame):
+        // printed once per message, as the GOAL ranking's unmapped rival names went unseen.
+        auto loud=[](const char* what){static std::set<std::string> told;
+            if(told.insert(what).second||std::getenv("OR2_BULK_DEBUG"))std::fprintf(stderr,"[end] soft fault: %s\n",what);
+            fault_log("race end: %s",what);};
+        try{if(inline_owner&&!inline_owner->fault)inline_owner->records.map_inline(m);body(ctx);return true;}
+        catch(const EndUnported& x){OR2_PORT_FAULT();*soft_fault=x.pc;loud(x.what());}
+        catch(const PcRaceUnmapped& x){OR2_PORT_FAULT();*soft_fault=x.address;loud(x.what());}
+        catch(const PcRaceEndUndefined& x){OR2_PORT_FAULT();*soft_fault=x.pc;loud("PC reads an uninitialised stack slot");}
+        catch(const PcRaceEndUnreachable& x){OR2_PORT_FAULT();*soft_fault=x.pc;loud("PC path no PC code reaches");}
+        catch(const std::exception& x){OR2_PORT_FAULT();*soft_fault=0x4998c0u;loud(x.what());}
         return false;
     }
-    try{body(ctx);return true;}
-    catch(const EndUnported& x){e.fault=x.pc;e.error=x.what();}
-    catch(const PcRaceEndUndefined& x){e.fault=x.pc;e.error="PC reads an uninitialised stack slot at "+hex(x.pc);}
-    catch(const PcRaceEndUnreachable& x){e.fault=x.pc;e.error="PC path no PC code reaches, taken at "+hex(x.pc);}
-    catch(const PcRaceUnmapped& x){e.fault=x.address;e.error=std::string("race end: unmapped PC address: ")+x.what();}
-    catch(const std::exception& x){e.fault=0x49a1e0u;e.error=x.what();}
+    try{if(inline_owner&&!inline_owner->fault)inline_owner->records.map_inline(m);body(ctx);return true;}
+    catch(const EndUnported& x){fault_log("%s: %s","race end",x.what());e.fault=x.pc;e.error=x.what();}
+    catch(const PcRaceEndUndefined& x){OR2_PORT_FAULT();e.fault=x.pc;e.error="PC reads an uninitialised stack slot at "+hex(x.pc);}
+    catch(const PcRaceEndUnreachable& x){OR2_PORT_FAULT();e.fault=x.pc;e.error="PC path no PC code reaches, taken at "+hex(x.pc);}
+    catch(const PcRaceUnmapped& x){OR2_PORT_FAULT();e.fault=x.address;e.error=std::string("race end: unmapped PC address: ")+x.what();}
+    catch(const std::exception& x){OR2_PORT_FAULT();e.fault=0x49a1e0u;e.error=x.what();}
+    if(last_service_pc)e.error+=" (after service "+hex(last_service_pc)+", mode "+std::to_string(c.mode_state.current)+")";
     std::fprintf(stderr,"race end latched: %s\n",e.error.c_str());
     return false;
 }
 }
 bool native_sprani_bind_bank(NativeRuntimeContext& c,std::uint32_t bank,std::string& error){return bind_bank(c,bank,error);}
+// Verification hook: the race-end context of the service cases 4165F0 / 447750 / 495820 ....
+bool native_race_end_context_run(NativeRuntimeContext& c,const std::function<void(PcRaceContext&)>& body){return run_end(c,[&](PcRaceContext& ctx){body(ctx);});}
 namespace {
 // LAN ratings (498410 and its 4EExxx helpers). A rating (12 bytes): +0 the rating, +4 the
 // races counted, +8 its grade (the first of the 24 thresholds 5CED30 above it, -1 past them).
@@ -1115,7 +1363,11 @@ void lan_ratings_498410(PcRaceContext& ctx){
 }
 // 4985E4 (GAD control 498590, modes 0x13 / 0x15 / 0x16 of a LAN race): with no [65A7A4] and the
 // event-36 owner in state 1 (4035F0 -> 564C90), 498410 once ([83670C]: the LAN rating into
-// 84BD00); the online upload 494140 ([7D68BC]) is not ported.
+// 84BD00); signed in ([7D68BC]) with a rating done, the online upload 49861E: [7D68D8] = 1C and
+// 494140(ECX = 65F0C0, row E7, 0, 0, [7C23FC], 0, 0, 0, cvttss2si [7C24F0], -1) on the network module.
+static std::uint32_t cvttss2si(float v){
+    return std::isfinite(v)&&v>-2147483648.f&&v<2147483648.f?std::uint32_t(std::int32_t(v)):0x80000000u;
+}
 int native_race_end_lan_results_4985e4(NativeRuntimeContext& c,std::uint32_t& done_83670c){
     int result=-1;
     if(!run_end(c,[&](PcRaceContext& ctx){
@@ -1126,7 +1378,12 @@ int native_race_end_lan_results_4985e4(NativeRuntimeContext& c,std::uint32_t& do
         if(!done_83670c){
             m.map(0x83670cu,reinterpret_cast<std::uint8_t*>(&done_83670c),4);
             lan_ratings_498410(ctx);
-            if(native_network_u8(0x7d68bcu)&&done_83670c)throw EndUnported(0x49861eu,"online ranking upload 494140 not ported");
+            if(native_network_u8(0x7d68bcu)&&done_83670c){
+                native_network_put32(0x7d68d8u,0x1cu);
+                if(!native_network_invoke(c,0x494140u,0x65f0c0u,
+                    {0xe7u,0u,0u,m.u32(0x7c23fcu),0u,0u,0u,cvttss2si(m.f32(0x7c24f0u)),0xffffffffu}))
+                    throw EndUnported(0x49861eu,"online ranking upload 494140: network layer not running");
+            }
         }
         result=1;}))return -1;
     return result;
@@ -1180,6 +1437,10 @@ bool native_race_end_mode_active(std::uint32_t mode){
     return mode==1u||mode==2u||mode==3u||mode==4u||mode==5u||mode==8u||mode==7u||mode==9u||mode==10u||mode==11u||mode==12u||mode==19u||mode==20u||mode==21u||mode==22u||mode==23u||mode==24u||mode==25u||mode==26u||mode==27u||mode==28u||mode==29u||mode==30u||mode==31u||mode==33u||mode==34u||mode==35u||mode==36u;
 }
 bool native_race_end_gad_display(NativeRuntimeContext& c,std::vector<RaceHudDraw>& draws,std::vector<FrontendGlyph>& glyphs,std::uint32_t& missing){
+    // The arcade goal exit releases the sound banks before the mode number changes.
+    // Its last display would request RES.PAK again and block the ending's ENDS.PAK.
+    if(c.mode_state.current==19u&&c.mode_state.transition_pending&&
+       !c.start_mode.frontend_prepare.game_flag_780260){missing=0;return true;}
     auto& e=native_race_end(c);
     if(e.fault){missing=0x4998c0u;return false;}
     e.hud_draws=&draws;e.hud_glyphs=&glyphs;missing=0;
@@ -1206,7 +1467,7 @@ bool reward_text_498010(NativeRuntimeContext& c,std::vector<FrontendGlyph>& glyp
     if(stage!=2)return true;
     const auto* fonts=c.event_function36.frontend_fonts;const auto* table=c.event_function36.frontend_text;
     if(!fonts||!table){missing=0x498010u;return false;}
-    const auto* r=mode36_reward_record(reward);if(!r){missing=0x498010u;return false;}
+    std::array<std::uint32_t,18> r{};if(!mode36_reward_record(reward,r)){missing=0x498010u;return false;}
     std::array<std::uint8_t,PcTextWidgetBytes> widget{};driving::Bytes w(widget.data(),widget.size());
     frontend_text_init_48e640(w);
     w.put32(0x450,3u);w.put32(0x454,9u);w.putf(0x478,1.0f);w.putf(0x47c,1.0f);w.put32(0x474,0xffffffffu);
@@ -1273,7 +1534,7 @@ bool native_race_end_scene_display(NativeRuntimeContext& c,PcSceneRenderer& r,st
     e.scene_draws=nullptr;
     if(!ok){++e.scene_display_faults;e.scene_display_fault=missing;return true;}
     try{(void)native_race_draw_list_execute(c,r,draws);++e.scene_displays;}
-    catch(const std::exception& x){++e.scene_display_faults;e.scene_display_error=x.what();}
+    catch(const std::exception& x){OR2_PORT_FAULT();++e.scene_display_faults;e.scene_display_error=x.what();}
     return true;
 }
 bool native_race_end_camera_4874a0(NativeRuntimeContext& c,driving::PcMatrixStack& matrices){
@@ -1354,12 +1615,14 @@ bool native_race_end_mode(NativeRuntimeContext& c,std::uint32_t mode,std::uint32
         ++native_race_end(c).mode_calls;
         (void)run_end(c,[&](PcRaceContext& ctx){
             PcRaceCall k{};k.pc=token;
-            (void)bulk_call(ctx.m,ctx.service,k,&ctx.matrices,&c.event_function36.pc_crt_random_state,lan_network_module(c));});
+            (void)bulk_call(ctx.m,ctx.service,k,&ctx.matrices,&c.event_function36.pc_crt_random_state);});
         return true;
     }
     (void)phase;
     ++native_race_end(c).mode_calls;
-    (void)run_end(c,[&](PcRaceContext& ctx){fn(ctx);});
+    const bool trace_goal=mode==19u&&OR2_ENV_ON("OR2_TRACE_GOAL_CPU")&&runtime::frame_profile_hitches();
+    GoalHitchScope timing(trace_goal,3020u,token);
+    (void)run_end(c,[&](PcRaceContext& ctx){fn(ctx);},nullptr,nullptr,trace_goal);
     return true;
 }
 bool native_race_end_event_invoke(NativeRuntimeContext& c,std::uint32_t callback){

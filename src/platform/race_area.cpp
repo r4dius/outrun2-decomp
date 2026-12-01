@@ -1,6 +1,17 @@
+#include "platform/pc_scenery_occlusion.hpp"
 #include "platform/race_area.hpp"
+#include "enhancements/draw_distance.hpp"
+#include "enhancements/arcade_models.hpp"
+#include "enhancements/camera_views.hpp"
+#include "enhancements/fireworks.hpp"
+#include "enhancements/node_lists.hpp"
+#include "enhancements/tweaks.hpp"
+#include "enhancements/xbox_stages.hpp"
 #include "platform/pc_address_view.hpp"
+#include "platform/pc_pmt_records.hpp"
 #include "system/perf.hpp"
+#include "system/dev_hooks.hpp"
+#include "runtime/frame_profile.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -28,7 +39,10 @@ namespace {
 bool same_regions(const std::vector<PcRaceMemory::Region>& a,const std::vector<PcRaceMemory::Region>& b){
     if(a.size()!=b.size())return false;
     for(std::size_t i=0;i<a.size();++i)
-        if(a[i].base!=b[i].base||a[i].data!=b[i].data||a[i].size!=b[i].size||a[i].writable!=b[i].writable)return false;
+        // Pieces store region indices, never backing pointers or permissions.
+        // Locals and streamed buffers can move while keeping this layout;
+        // find()/at_slow() always resolve the current region's data/writable.
+        if(a[i].base!=b[i].base||a[i].size!=b[i].size)return false;
     return true;
 }
 // The pieces by the definition: each interval between consecutive edges is
@@ -52,14 +66,49 @@ std::vector<PcRaceMemory::Piece> pieces_reference(const std::vector<PcRaceMemory
     return out;
 }
 }
+void PcRaceMemory::fill_page(std::uint32_t a) const {   // race_area.hpp Page
+    const auto& pieces=table_->pieces;
+    const std::uint64_t page=std::uint64_t(a)&~std::uint64_t(PageBytes-1u);
+    // The first piece reaching the page (pieces are sorted and disjoint).
+    std::size_t l=0,h=pieces.size();
+    while(l<h){const auto m=(l+h)/2;if(pieces[m].hi<=page)l=m+1;else h=m;}
+    if(l>=pieces.size()||pieces[l].lo>=page+PageBytes)return;   // nothing mapped in the page
+    if(!pages_.dir)pages_.dir.reset(new Pages::Dir{});   // the directory at the first entry
+    auto& d=(*pages_.dir)[std::size_t(a>>20)];
+    if(!d){d.reset(new Page[PagesPerMb]);std::fill(d.get(),d.get()+PagesPerMb,Page{0,0u,0u,0u,0u,0u});}
+    auto& e=d[std::size_t(a>>PageShift)&PageMask];
+    const auto& p=pieces[l];
+    if(p.lo<=page&&page+PageBytes<=p.hi){
+        const auto& r=regions_[p.region];
+        const bool lazy=r.base==lazy_a_||r.base==lazy_b_;
+        std::uint32_t lepoch=0;   // a page filled in this arm answers on the fast path
+        if(lazy&&lazy_range_){const auto& f=r.base==lazy_a_?lazy_filled_a_:lazy_filled_b_;const std::size_t k=(page>>PageShift)-(r.base>>PageShift);
+            if(k<f.size()&&f[k]==lazy_epoch_)lepoch=lazy_epoch_;}
+        // The tags. A lazy region's page answers (with lazy_tag) once filled in this arm, or
+        // when no lazy fill is armed; an ordinary page with gen.
+        std::uint32_t tag=pages_.gen;
+        if(lazy)tag=lazy_fill_?0u:lazy_range_?(lepoch?pages_.lazy_tag:0u):pages_.lazy_tag;
+        e={reinterpret_cast<std::intptr_t>(r.data)-std::intptr_t(r.base),
+           PageValid|(r.writable?PageWritable:0u)|(lazy?PageLazy:0u),pages_.gen,lepoch,tag,r.writable?tag:0u};
+    }else e={std::intptr_t(l),PageSplit,pages_.gen,0u,0u,0u};
+}
 void PcRaceMemory::build() const {
+    pages_.bump();kept_=0;   // a new table
     OR2_PERF_ZONE("race memory build");
     // Same list as an earlier build: its table (pieces index the same regions).
-    for(auto& c:cache_)if(!c.regions.empty()&&same_regions(c.regions,regions_)){
-        table_=std::size_t(&c-cache_.data());dirty_=false;last_=0;last2_=0;built_=regions_.size();
-        overlay_lo_=~0ull;overlay_hi_=0;return;}
+    struct Cache { std::array<std::shared_ptr<const Built>,32> tables; std::size_t next{}; };
+    static thread_local Cache cache;
+    // Try this owner's last layout first. Temporary overlays frequently cause
+    // another build of the same list; the shared cache then handles new owners.
+    auto reuse=[&](const std::shared_ptr<const Built>& c){
+        if(!c||!same_regions(c->regions,regions_))return false;
+        table_=c;dirty_=false;last_=0;last2_=0;built_=regions_.size();forget_hits();
+        overlay_lo_=~0ull;overlay_hi_=0;return true;};
+    if(reuse(table_))return;
+    for(const auto& c:cache.tables)if(reuse(c))return;
     // Sweep over the region edges with the set of covering regions: the
     // newest (highest index) owns the interval up to the next edge.
+    OR2_PERF_ZONE("race memory build: sweep (no cached table)");
     struct Edge { std::uint64_t at; std::size_t region; bool open; };
     std::vector<Edge> ev;ev.reserve(regions_.size()*2u);
     for(std::size_t i=0;i<regions_.size();++i)if(regions_[i].size){
@@ -80,11 +129,12 @@ void PcRaceMemory::build() const {
         bool same=ref.size()==pieces_.size();
         for(std::size_t i=0;same&&i<ref.size();++i)same=ref[i].lo==pieces_[i].lo&&ref[i].hi==pieces_[i].hi&&ref[i].region==pieces_[i].region;
         if(!same)throw std::logic_error("PcRaceMemory: sweep table differs from the reference");}
-    dirty_=false;last_=0;last2_=0;built_=regions_.size();overlay_lo_=~0ull;overlay_hi_=0;
-    auto& c=cache_[cache_next_];cache_next_=(cache_next_+1u)%cache_.size();
-    c.regions=regions_;c.pieces.swap(pieces_);table_=std::size_t(&c-cache_.data());
+    dirty_=false;last_=0;last2_=0;built_=regions_.size();overlay_lo_=~0ull;overlay_hi_=0;forget_hits();
+    auto built=std::make_shared<Built>();built->regions=regions_;built->pieces.swap(pieces_);
+    cache.tables[cache.next]=built;cache.next=(cache.next+1u)%cache.tables.size();table_=std::move(built);
 }
 const PcRaceMemory::Region* PcRaceMemory::find(std::uint32_t a,std::size_t n) const {
+    finish_remap();
     // Later mappings take precedence (temporary locals, overrides).
     if(n==0){
         for(auto it=regions_.rbegin();it!=regions_.rend();++it)
@@ -103,7 +153,7 @@ const PcRaceMemory::Region* PcRaceMemory::find(std::uint32_t a,std::size_t n) co
         if(hi<=rlo||lo>=rhi)continue;
         return lo>=rlo&&hi<=rhi?&r:nullptr;
     }
-    const auto& pieces_=cache_[table_].pieces;
+    const auto& pieces_=table_->pieces;
     if(last_<pieces_.size()){const auto& p=pieces_[last_];if(lo>=p.lo&&hi<=p.hi)return &regions_[p.region];}
     if(last2_<pieces_.size()){const auto& p=pieces_[last2_];if(lo>=p.lo&&hi<=p.hi){std::swap(last_,last2_);return &regions_[p.region];}}
     std::size_t l=0,h=pieces_.size();
@@ -111,17 +161,55 @@ const PcRaceMemory::Region* PcRaceMemory::find(std::uint32_t a,std::size_t n) co
     if(l<pieces_.size()&&lo>=pieces_[l].lo&&hi<=pieces_[l].hi){last2_=last_;last_=l;return &regions_[pieces_[l].region];}
     return nullptr;
 }
-std::uint8_t* PcRaceMemory::at(std::uint32_t a,std::size_t n,bool write) const {
+std::uint8_t* PcRaceMemory::at_slow(std::uint32_t a,std::size_t n,bool write) const {
+    // A memory remapped with the same layout twice gets the missed page's entry.
+    if(kept_>=2u&&!dirty_&&table_&&regions_.size()==built_&&!remap_)fill_page(a);
     const auto* r=find(a,n);if(!r)throw PcRaceUnmapped(a,n);
+    if(lazy_fill_&&(r->base==lazy_a_||r->base==lazy_b_)){const auto fill=lazy_fill_;lazy_fill_=nullptr;fill(lazy_user_);}
+    const bool paged=lazy_range_&&(r->base==lazy_a_||r->base==lazy_b_);
+    if(paged)fill_lazy_pages(*r,a,n);   // no hit kept for these regions (pages refill per arm)
+    if(!paged&&!dirty_&&r>=regions_.data()&&std::size_t(r-regions_.data())<built_){   // a table piece: the fast path's next hit
+        const auto& pieces=table_->pieces;
+        for(const std::size_t k:{last_,last2_})if(k<pieces.size()&&pieces[k].region==std::size_t(r-regions_.data())&&a>=pieces[k].lo&&std::uint64_t(a)+n<=pieces[k].hi){
+            hits_[hit_slot(a)]={pieces[k].lo,pieces[k].hi,r->base,r->data,r->writable};break;}
+    }
     if(write&&!r->writable)throw std::logic_error(unmapped_text(a,n)+" (read-only)");
     return r->data+(a-r->base);
 }
-std::uint16_t PcRaceMemory::u16(std::uint32_t a) const {std::uint16_t v;std::memcpy(&v,at(a,2),2);return v;}
-std::uint32_t PcRaceMemory::u32(std::uint32_t a) const {std::uint32_t v;std::memcpy(&v,at(a,4),4);return v;}
-float PcRaceMemory::f32(std::uint32_t a) const {float v;std::memcpy(&v,at(a,4),4);return v;}
-void PcRaceMemory::put16(std::uint32_t a,std::uint16_t v) const {std::memcpy(at(a,2,true),&v,2);}
-void PcRaceMemory::put32(std::uint32_t a,std::uint32_t v) const {std::memcpy(at(a,4,true),&v,4);}
-void PcRaceMemory::putf(std::uint32_t a,float v) const {std::memcpy(at(a,4,true),&v,4);}
+void PcRaceMemory::fill_lazy_pages(const Region& r,std::uint32_t a,std::size_t n) const {   // set_lazy_pages
+    auto& f=r.base==lazy_a_?lazy_filled_a_:lazy_filled_b_;
+    const std::uint32_t first=r.base>>PageShift;
+    const std::size_t pages=std::size_t(((std::uint64_t(r.base)+r.size-1u)>>PageShift)-first+1u);
+    if(f.size()!=pages)f.assign(pages,0u);
+    const std::uint32_t p0=a>>PageShift,p1=std::uint32_t((std::uint64_t(a)+(n?n:1u)-1u)>>PageShift);
+    for(std::uint32_t p=p0;p<=p1;++p){
+        const std::size_t k=p-first;if(k>=pages||f[k]==lazy_epoch_)continue;
+        const std::uint64_t lo=std::max<std::uint64_t>(std::uint64_t(p)<<PageShift,r.base);
+        const std::uint64_t hi=std::min<std::uint64_t>((std::uint64_t(p)+1u)<<PageShift,std::uint64_t(r.base)+r.size);
+        lazy_range_(lazy_user_,std::uint32_t(lo),std::uint32_t(hi));
+        f[k]=lazy_epoch_;
+        if(const Page* l2=pages_.l2(p<<PageShift)){   // its page entry, if made in this table, answers from now on
+            auto& e=const_cast<Page&>(l2[p&PageMask]);
+            if(e.gen==pages_.gen&&(e.flags&PageValid)){e.lepoch=lazy_epoch_;e.rtag=pages_.lazy_tag;e.wtag=(e.flags&PageWritable)?pages_.lazy_tag:0u;}}
+    }
+}
+std::uint8_t* PcRaceMemory::at_mid(std::uint32_t a,std::size_t n,bool write) const {
+    if(!dirty_&&!remap_&&(std::uint64_t(a)+n<=overlay_lo_||a>=overlay_hi_))fill_table_page(a);   // the next access on the page: at()
+    return at_mid_inline(a,n,write);
+}
+void PcRaceMemory::fill_table_page(std::uint32_t a) const {   // Built::dir
+    const auto& b=*table_;
+    if(!b.dir)b.dir.reset(new Built::Dir{});
+    auto& l2=(*b.dir)[a>>20];
+    if(!l2)l2.reset(new std::uint16_t[PagesPerMb]());
+    auto& e=l2[(a>>PageShift)&PageMask];
+    if(e)return;
+    const auto& pieces=b.pieces;
+    const std::uint64_t page=std::uint64_t(a)&~std::uint64_t(PageBytes-1u);
+    std::size_t l=0,h=pieces.size();
+    while(l<h){const auto m=(l+h)/2;if(pieces[m].hi<=page)l=m+1;else h=m;}
+    e=l<pieces.size()&&pieces[l].lo<=page&&page+PageBytes<=pieces[l].hi&&pieces[l].region<0xfffeu?std::uint16_t(pieces[l].region+1u):std::uint16_t(0xffffu);
+}
 PcRaceAreaState::PcRaceAreaState():data(RaceAreaDataImage,RaceAreaDataImage+(DataEnd-DataBase)){}
 void race_area_map_tables(PcRaceMemory& m){
     for(std::size_t i=0;i<EmbeddedExeRangeCount;++i){
@@ -155,7 +243,7 @@ struct Port {
         if(!c.draws)throw std::logic_error("race area: display without draw list");
         PcVehicleDrawCall d{};d.pc=pc;d.argc=std::uint32_t(args.size());
         unsigned i=0;for(auto a:args)d.args[i++]=a;
-        const auto cur=c.matrices.current();for(unsigned k=0;k<64;++k)d.matrix[k]=cur.u8(k);
+        vehicle_draw_matrix_capture(d,c.matrices);
         c.draws->push_back(d);
     }
     void obj(std::uint32_t id,std::uint32_t opaque,std::uint32_t nodes,std::uint32_t colour,std::uint32_t byte,std::uint32_t flag){
@@ -260,7 +348,9 @@ struct Port {
             if(v%0xc8==0||v%0x140==0)se(0x8c);
             if(v==0x258)se(0x808c);
             return;
-        case 0x44bcc0u:se(0x808c);return;
+        case 0x44bcc0u:se(0x808c);
+            if(enhancements::tweak_on(enhancements::Tweak::PegasusClopFix))se(0x808d);   // Port: the hoof loop 0x88D too
+            return;
         case 0x44bb90u:if(v==0)se(0x8e);return;
         case 0x44bbb0u:if(v==0)se(0x90);else if(v==0xc8||v==0x12c)se(0x8f);return;
         case 0x44bcd0u:se(0x8090);return;
@@ -291,7 +381,7 @@ std::uint32_t race_area_sky_time_44c610(const PcRaceMemory& m){
     return (p&0xffff0000u)|m.u16(p);
 }
 std::uint32_t race_area_sky_steps_44c640(const PcRaceMemory& m){
-    // Protected entry bridge (jmp 103C630) measured: AL = byte [79FCCE].
+    // 44C640: AL = [79FCCE] & 3; not 2 -> 2 steps.
     if((m.u8(0x79fcceu)&3u)!=2u)return 2u;
     const std::uint32_t p=m.u32(m.u32(m.u32(0x7d3188u)+0x14)+0x58);
     if(!p)return 2u;
@@ -350,7 +440,8 @@ std::uint32_t race_area_ending_44d410(PcRaceContext& c){
     Port p(c);auto& m=c.m;
     const std::uint32_t over=m.u32(0x6368c4u);
     if(over!=None)return over;
-    const std::uint32_t mode=m.u32(0x780258u),car=m.u32(0x799d18u);
+    // Port: random_highway_anim_sets (enhancements/tweaks.hpp) may pick another mode's set (44D429).
+    const std::uint32_t mode=enhancements::tweak_highway_anim_set(m.u32(0x780258u),m.u32(0x7d3088u),m.u32(0x7d3094u)),car=m.u32(0x799d18u);
     const std::uint32_t t=mode*0x1cu+0x6366b8u;
     auto at=[&](std::uint32_t k){return m.u32(t+k);};
     auto ratio=[&](bool num_first){
@@ -579,7 +670,10 @@ void race_area_control_44e590(PcRaceContext& c,std::uint32_t entry_ecx){
         for(unsigned k=0;k<16;++k)m.put32(0x7d3130u+k*4,m.u32(0x7d2da0u+k*4));
         p.push_load(0x7d3190u);
         const std::uint32_t k=m.u32(0x7d2e7cu);
-        if(k==0){p.translate_at(0x636048u);driving::pc_matrix_rotate_y(c.matrices,m.f32(0x636058u));
+        // Port: past an OutRun 2 Xbox bonus junction (enhancements/xbox_stages.hpp), its own end on either side.
+        if(const float* e=enhancements::xbox_junction_end_of(m.u32(m.u32(0x7d31dcu)+0x18))){p.translate(e[0],e[1],e[2]);
+            driving::pc_matrix_rotate_y(c.matrices,e[4]);driving::pc_matrix_rotate_x(c.matrices,e[3]);driving::pc_matrix_rotate_z(c.matrices,e[5]);}
+        else if(k==0){p.translate_at(0x636048u);driving::pc_matrix_rotate_y(c.matrices,m.f32(0x636058u));
             driving::pc_matrix_rotate_x(c.matrices,m.f32(0x636054u));driving::pc_matrix_rotate_z(c.matrices,m.f32(0x63605cu));}
         else if(k==1){p.translate_at(0x636060u);driving::pc_matrix_rotate_y(c.matrices,m.f32(0x636070u));
             driving::pc_matrix_rotate_x(c.matrices,m.f32(0x63606cu));driving::pc_matrix_rotate_z(c.matrices,m.f32(0x636074u));}
@@ -732,7 +826,10 @@ std::uint32_t race_area_stage_44cf00(PcRaceContext& c){
         }
         if(load)p.call(0x46fc30u,{1});
         const std::uint32_t r=m.u32(0x7d3188u);
-        T(m.u32(m.u32(r+0x18)+4)!=0x223u?0x7u:0x14u);
+        // Port: the Xbox bonus goal embeds its scenery in the primary model.
+        // Its absent backdrop must not skip the collision lane and goal objects.
+        const auto secondary=m.u32(r+0x18);
+        T(m.u32(secondary+4)!=0x223u||enhancements::xbox_goal_token(secondary)?0x7u:0x14u);
         break;}
     case 7:{
         p.push_load(0x7d2da0u);
@@ -753,7 +850,10 @@ std::uint32_t race_area_stage_44cf00(PcRaceContext& c){
         T(0xb);break;}
     case 8:{
         std::uint32_t path;
-        if(special()&&m.u8(0x7d33d0u)==0){
+        // Port: a one-way Xbox junction uses its own collision in Time Attack,
+        // rather than the PC's shared two-way Palm Beach fork.
+        const auto secondary=m.u32(m.u32(0x7d3188u)+0x18);
+        if(special()&&m.u8(0x7d33d0u)==0&&!enhancements::xbox_junction_end_of(secondary)){
             const std::uint32_t r=m.u32(0x7d3188u);
             if(p.both_none(r)){m.put8(0x7d33d0u,1);path=m.u32(m.u32(r+0x18)+0xc);}
             else path=0x5a42f4u;
@@ -908,7 +1008,8 @@ void race_area_objects_44f190(PcRaceContext& c){
         if(flags&1u)x=m.f32(in2+0x34);
         if(flags&2u)z=m.f32(0x636bc0u);
         p.translate(x,0.f,z);
-        if(local[0]==Fm1)m.put16(obj+0x90,1);
+        // Port: right_bunki_anim_fix (enhancements/tweaks.hpp) leaves 44F6DC's front-face cull flag unset.
+        if(local[0]==Fm1&&!enhancements::tweak_on(enhancements::Tweak::RightBunkiAnimFix))m.put16(obj+0x90,1);
         m.put32(obj+0x8c,(std::uint32_t(m.u8(m.u32(m.u32(0x7d349cu)+0x20)+off+0x28))>>3)&1u);
         driving::pc_matrix_multiply_current(c.matrices,Bytes(local.data(),64));
         p.get(obj+0xa0);
@@ -924,9 +1025,23 @@ void race_area_objects_44f190(PcRaceContext& c){
     m.put32(0x7d34a0u,m.u32(0x7d34a0u)+1);
 }
 void race_area_control_44f7c0(PcRaceContext& c,std::uint32_t entry_ecx){
+    // Port: the stutter log splits this callback (section-change spikes, Switch 2026-11-02):
+    // "ev<1000+state>:44e590" is 44E590 in the area state it started from ([7D2E80]),
+    // "ev1000:44cf00" and "ev1000:44f190" the two calls after it.
+    namespace rt=outrun::runtime;
+    if(!rt::frame_profile_hitches()){
+        race_area_control_44e590(c,entry_ecx);race_area_stage_44cf00(c);race_area_objects_44f190(c);return;}
+    const std::uint32_t state=c.m.u32(0x7d2e80u);
+    const std::uint64_t t0=OR2_PROFILE_TICK();
     race_area_control_44e590(c,entry_ecx);
+    const std::uint64_t t1=OR2_PROFILE_TICK();
     race_area_stage_44cf00(c);
+    const std::uint64_t t2=OR2_PROFILE_TICK();
     race_area_objects_44f190(c);
+    const std::uint64_t t3=OR2_PROFILE_TICK();
+    rt::hitch_frame().add(rt::profile_key(rt::ProfileEvent,1000u+(state&0xffu),0x44e590u),t1-t0);
+    rt::hitch_frame().add(rt::profile_key(rt::ProfileEvent,1000u,0x44cf00u),t2-t1);
+    rt::hitch_frame().add(rt::profile_key(rt::ProfileEvent,1000u,0x44f190u),t3-t2);
 }
 void race_area_geometry_44de10(PcRaceContext& c,std::uint32_t car,std::uint32_t desc){
     Port p(c);auto& m=c.m;
@@ -962,13 +1077,64 @@ void race_area_geometry_44de10(PcRaceContext& c,std::uint32_t car,std::uint32_t 
         const std::uint32_t base=m.u32(desc+4)<<16;
         const std::uint32_t r=p.call(0x40ecb0u,{});
         const std::uint32_t byte=std::uint32_t(std::int32_t(std::int8_t(std::uint8_t(r%0x28u+1u))));
+        // Port: draw_distance (enhancements/draw_distance.hpp), 43D470(0) the section count.
+        // Port: scenery_behind_fix (draw_distance.hpp scenery_behind_sections), the sections behind.
+        const std::uint32_t behind=enhancements::scenery_behind_sections();
+        const std::uint32_t sections=enhancements::tweak_draw_distance()||behind?p.call(0x43d470u,{0}):0u;
+        // span: the rest of the address' 256-byte page when one mapped piece holds it, so the node
+        // lists are read a page at a time (PS5 120 Hz profile 2026-11-03: per-node reads were the
+        // largest game-thread cost at DRAW DISTANCE Max).
+        const enhancements::DrawDistanceReader reader{[&](std::uint32_t a){return m.u32(a);},[&](std::uint32_t a){return m.u16(a);},
+            [&](std::uint32_t a,std::size_t& available)->const std::uint8_t*{
+                for(std::size_t n=256u-(a&255u);n>=8u;n/=2u)   // the largest piece one region holds
+                    if(m.mapped(a,n)){available=n;return m.at(a,n);}
+                return nullptr;},c.arcade_course_model,
+                c.section_list_revision};
+        const auto stage=m.u32(0x7d2e8cu);
+        const bool arcade_palm=count==10&&stage==0u&&res==0xfu&&c.arcade_course_model;
+        const bool palm_trial_shore=count==10&&stage==60u&&res==0x1f0u&&enhancements::restore_palm_trial_shore(bp);
+        // Port fix (COURSE GEOMETRY FIXES): the PC Palm Beach lists' arcade lead-in nodes (draw_distance.hpp).
+        const std::uint32_t variant=enhancements::variant_lead_ins(res)?res:0u;
+        auto part_of=[&](std::uint32_t object){return m.u32(geo+8u+object*4u)+geo;};
+        auto section_nodes=[&](std::uint32_t part){return part+m.u32(part+bp*4u);};
+        auto extended_nodes=[&](std::uint32_t object,std::uint32_t part){
+            // Palm's two arcade shadow groups contain alternate meshes.
+            // Extending their leaf nodes across sections blends the same
+            // shadow twice. Keep their cabinet schedule and extend the rest.
+            const auto authored=arcade_palm?(object==5u?112u:object==6u?118u:0u):0u;
+            return enhancements::draw_distance_nodes(behind,stage,object,part,bp,sections,reader,authored,palm_trial_shore&&object==1u,variant);};
+        auto submit=[&](std::uint32_t object,std::uint32_t nodes){
+            p.obj(object|base,0,nodes,m.u32(desc+0x70),byte,0);};
+        static thread_local std::vector<std::uint32_t> selected,authored;
+        selected.clear();authored.clear();
         for(std::int32_t i=0;i<count;++i){
-            const std::uint32_t part=m.u32(geo+8+std::uint32_t(i)*4)+geo;
-            const std::uint32_t nodes=m.u32(part+bp*4)+part;
-            p.obj(std::uint32_t(i)|base,0,nodes,m.u32(desc+0x70),byte,0);
+            const auto object=std::uint32_t(i);
+            const auto part=part_of(object);
+            authored.push_back(section_nodes(part));
+            selected.push_back((sections||variant||(palm_trial_shore&&object==1u))?extended_nodes(object,part):authored.back());
         }
+        if(sections&&arcade_palm){
+            const auto city=enhancements::draw_distance_palm_buildings({selected[2],selected[3]},authored[3],reader);
+            selected[2]=city[0];selected[3]=city[1];
+        }
+        if(sections)selected=enhancements::draw_distance_arcade_alternatives(stage,selected,authored,reader);
+        // Port: the nodes of the current and behind sections are never left out by the extended
+        // scenery's occlusion filter (pc_scenery_occlusion.hpp): every node the PC draws stays.
+        if(sections&&scenery_occlusion::enabled())
+            for(std::uint32_t i=0;i<selected.size();++i){
+                if(selected[i]==authored[i]||!enhancements::is_node_list_address(selected[i])||!scenery_occlusion::list_needed(selected[i],part_of(i),bp))continue;
+                std::vector<std::uint8_t> mask;
+                auto keep=[&](std::uint32_t node){if(node>=mask.size())mask.resize(std::size_t(node)+1u,0);mask[node]=1;};
+                const auto part=part_of(i);
+                for(std::uint32_t b=0;b<=behind&&b<=bp;++b)
+                    for(std::uint32_t a=part+m.u32(part+(bp-b)*4u);;a+=2u){const auto node=m.u16(a);if(node==0xffffu)break;keep(node);}
+                if(palm_trial_shore&&i==1u)for(const std::uint32_t node:{0u,24u,25u})keep(node);
+                if(variant)for(std::uint32_t b=0;b<=behind&&b<=bp;++b)enhancements::variant_lead_in_nodes(variant,i,bp-b,keep);
+                scenery_occlusion::protect_list(selected[i],part_of(i),bp,std::move(mask));
+            }
+        for(std::uint32_t i=0;i<selected.size();++i)submit(i,selected[i]);
     }
-    // Protected bridge at 44DFBE (measured): EAX = [5D4DC8 + [desc]*4].
+    // 44DFBE: EAX = [5D4DC8 + [desc]*4].
     const std::uint32_t sky=m.u32(0x5d4dc8u+m.u32(desc)*4u);
     if(sky!=None)p.obj(sky,0,0,0,None,0);
     const std::uint32_t goal=m.u32(m.u32(desc)*0x14u+0x5d5408u);
@@ -1001,7 +1167,11 @@ void race_area_geometry_44de10(PcRaceContext& c,std::uint32_t car,std::uint32_t 
             p.pop();
         }else p.obj(sign,0,0,0,None,0);
     }
-    if(m.u32(desc)==0xbu&&p.call(0x44ff10u,{}))p.obj(0x630001u,0,0,0,None,0);
+    if(m.u32(desc)==0xbu&&p.call(0x44ff10u,{})){
+        if(enhancements::tweak_on(enhancements::Tweak::FireworksFix))   // Port: fireworks_fix (fireworks.hpp)
+            p.obj(enhancements::FireworksObject,0,enhancements::node_list_add(enhancements::FireworksNodes,std::size(enhancements::FireworksNodes)),0,None,0);
+        else p.obj(0x630001u,0,0,0,None,0);
+    }
     if(m.u32(desc)==0x1cu){
         if(p.call(0x43f960u,{})){done();return;}
         if(p.call(0x46c500u,{})||(p.byte_call(0x48b310u)&&p.byte_call(0x48b350u))){m.put32(0x636bb8u,2);done();return;}
@@ -1046,11 +1216,25 @@ void race_area_stage_draw_44e290(PcRaceContext& c,std::uint32_t car,std::uint32_
             if(ok)p.obj(0x670000u,0,0,0x6368b0u,1,0);
         }
     }
-    // Protected bridge at 44E3F1 (measured): ESI = [7D2E78].
+    // 44E3F1: ESI = [7D2E78].
     std::uint32_t obj=m.u32(0x7d2e78u)<<16;
     const std::int16_t sbx=std::int16_t(bx);
-    if((sbx<0xe4&&flag!=0)||(flag==0&&bp==0))
-        p.obj(obj,0,0,0,None,0);
+    if((sbx<0xe4&&flag!=0)||(flag==0&&bp==0)){
+        // The PC Cape endpoint is a separate BK/CAPE model placed at desc+80.
+        // The arcade course already contains that terrain, temple and crowd.
+        // Drawing both superposes slightly displaced geometry. Only the six
+        // leaf meshes of the GOAL gantry, cables and finish marking are unique
+        // to BK/CAPE. Keep those under the same endpoint transform. Connectors
+        // still need the full BK as the course fades away; so do PC models.
+        const bool embedded_endpoint=c.arcade_course_model&&flag==0u&&
+            m.u32(desc)==13u&&m.u32(desc+4u)==0x1cu&&obj==0x300000u;
+        std::uint32_t nodes=0u;
+        if(embedded_endpoint&&!OR2_ENV_ON("OR2_ARCADE_END_BACKGROUND_REFERENCE")){
+            constexpr std::uint16_t finish_nodes[]{429,430,431,432,433,434};
+            nodes=enhancements::node_list_add(finish_nodes,std::size(finish_nodes));
+        }
+        p.obj(obj,0,nodes,0,None,0);
+    }
     if((sbx>0x1c&&flag!=0)||bp==None){
         if(p.net()&&m.u32(0x7f95a8u)&&p.call(0x46c500u,{})){
             p.obj(obj|2u,0,0,0,None,0);obj|=1u;p.obj(obj,0,0,0,None,0);
@@ -1074,7 +1258,7 @@ void race_env_model_44cd30(PcRaceContext& c){
     p.push();
     p.draw(0x4044e0u,{6});
     if(m.u32(car+0x5c)!=0){
-        if(m.u32(0x7d2e88u)==0x14u){                                          // bridge 44CD63
+        if(m.u32(0x7d2e88u)==0x14u){                                          // 44CD63
             const std::uint32_t res=m.u32(0x7d2e60u);
             if(res!=0x223u){
                 const std::uint32_t side=p.call(0x451350u,{p.value(m.u32(car+0x68))});
@@ -1120,11 +1304,11 @@ void race_env_sky_451c20(PcRaceContext& c,std::uint32_t w){
         driving::pc_matrix_load_rotation(c.matrices,m.bytes(r+0x50u,64));    // 40A190
         if(k==0u){
             p.draw(0x4044f0u,{0,0,0,8,0xf});p.draw(0x4044f0u,{1,0,0,8,0xf});
-            p.obj(m.u32(r+0xcu),1,0,0,None,0);
+            p.obj(m.u32(r+0xcu),1,0,0,None,pmt_records::ObjectFlagCubeSky);
         }else{
             const std::uint32_t blend=(1.0f>alpha)?1u:0u;                        // [62806C] = 1.0; comiss / jbe
             p.draw(0x4044f0u,{0,blend,0,8,0xf});p.draw(0x4044f0u,{1,blend,0,8,0xf});
-            p.draw(0x4056d0u,{m.u32(r+0xcu),m.u32(r+0x40u),0,None});
+            p.draw(0x4056d0u,{m.u32(r+0xcu),m.u32(r+0x40u),0,None,pmt_records::ObjectFlagCubeSkyFade});
         }
     }
     p.draw(0x404540u,{});

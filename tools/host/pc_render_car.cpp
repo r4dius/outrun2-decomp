@@ -102,9 +102,9 @@ int main(int argc,char** argv){
         ef.lights_899d78=Bytes(env.lights_899b98.data()+0x1e0,6*0xa0);
         const Bytes none(nullptr,0);
         driving::CourseCollisionTables no_course{driving::CourseRunTables{none,none,none,0,false,false},none,none,none,none,0,false};
-        PcSceneEnvironmentControl ctl{};ctl.mode_78026c=0x20;
-        ctl.update_44a8df=[&]{driving::course_environment_update_44a8df(ef,no_course,driving::PcEnvironmentTransition{},ec);};
-        scene_environment_control_44a890(env,ctl);
+        // 44A890 for mode 0x20 (44A910 gate 1): the 44A8DF update, then 408310
+        driving::course_environment_update_44a8df(ef,no_course,driving::PcEnvironmentTransition{},ec);
+        scene_environment_positions_408310(Bytes(env.lights_899b98.data(),env.lights_899b98.size()));
         env.phase_7d28c8=ec.phase_7d28c8;
         // Events: 8 CAR01 (preview display 49F500), 386 SCN_ENV, 396 EXEC_DRAW.
         driving::PcEventControlState events{};

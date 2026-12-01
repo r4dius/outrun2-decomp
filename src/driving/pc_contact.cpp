@@ -47,6 +47,9 @@ float unit_vector_pc(Vec3& v){
     return static_cast<float>(len);
 }
 void d3dx_normalize(Vec3& v){
+    if(pc_d3dx_cpu_profile()==PcD3dxCpuProfile::ReferenceSse){
+        const auto n=pc_d3dx_vec3_normalize({v.x,v.y,v.z});v.x=n[0];v.y=n[1];v.z=n[2];return;
+    }
     // d3dx9_29 generic D3DXVec3Normalize selected by the original dispatch slot.
     X87 sq=X87(v.x)*v.x;
     sq+=X87(v.y)*v.y;

@@ -26,6 +26,7 @@
 // an unmapped address throws PcRaceUnmapped (nothing is invented).
 // Callees outside the module go through PcRaceContext::service
 // (PcRaceCall), listed in race_particles.cpp (ParticleServices).
+#include "platform/pc_scene_services.hpp"
 #include "platform/race_area.hpp"
 #include <array>
 #include <cstdint>
@@ -88,24 +89,26 @@ public:
     virtual void set_fvf(std::uint32_t fvf)=0;                                               // 89
     virtual void set_vertex_shader(std::uint32_t shader)=0;                                  // 92
     virtual void set_pixel_shader(std::uint32_t shader)=0;                                   // 107
+    virtual void set_particle_texture_program(std::uint32_t compatibility_shader){set_pixel_shader(compatibility_shader);}
     virtual void release(std::uint32_t object)=0;                                            // IUnknown::Release
 };
 // The CRT rand() state (holdrand of the thread data, 585BEC()+0x14) and the
 // display device (display only).
-class PcD3D9Device;
 struct PcParticleContext {
     PcRaceContext& race;
     std::uint32_t& crt_random;
     PcParticleDevice* device{};
-    PcD3D9Device* d3d{};          // the device behind `device`, for the translated draw paths
+    PcSceneServices* d3d{};          // the device behind `device`, for the translated draw paths
+    bool arcade_start_locked{};  // cabinet visuals: no player burnout smoke before GO
 };
 void particles_init_41bbf0(PcParticleContext&);
-// 41FB10 + 41C420 (tire marks, tire smoke) outside the init.
-void particles_tire_reset_41fb10_41c420(PcParticleContext&);
+// 41FB10 (tire marks) and 41C420 (tire smoke) outside the init, each on its own.
+void particles_tire_marks_41fb10(PcParticleContext&);
+void particles_tire_smoke_41c420(PcParticleContext&);
 void particles_control_41bc60(PcParticleContext&);
 void particles_display_41bd10(PcParticleContext&);
 // Parts (exposed for the probes).
-std::uint32_t particles_get_work_418420(PcParticleContext&,std::uint32_t id);   // VM entry, measured
+std::uint32_t particles_get_work_418420(PcParticleContext&,std::uint32_t id);   // 418420
 void particles_born_418350(PcParticleContext&,std::uint32_t particle);
 // 4208A0(count, &pos, colour) with the position words by value (the AUTOSCENE smoke node).
 void particles_smoke_emit_4208a0(PcParticleContext&,std::uint32_t count,std::uint32_t x,std::uint32_t y,std::uint32_t z,std::uint32_t colour);

@@ -1,0 +1,39 @@
+# tools/decomp_stub_services.py: do-nothing service answers accepted, with the EXE evidence.
+# Format: file|PC|answer :: why the original's effect is not needed here (EXE addresses).
+# A new answer that only counts / marks a call and returns a constant must be added here with its
+# evidence, or do what the original does (its port or its translation).
+src/platform/arcade_services.inc|48F970|return 0u; :: 48F970 is `xor al,al; ret`: the constant is the original's result
+src/platform/arcade_services.inc|47F110|return 0u; :: 47F110 is `xor eax,eax; ret`: the constant is the original's result
+src/platform/native_runtime.cpp|47F110|return 0u; :: 47F110 is `xor eax,eax; ret`: the constant is the original's result
+src/platform/native_runtime.cpp|49A650|return 0u; :: 49A650 is a bare `ret` (the shared empty callback)
+src/platform/race_end_runtime.cpp|49A650|return 0u; :: 49A650 is a bare `ret` (the shared empty callback)
+src/platform/race_robots_runtime.cpp|49A650|++r.routed[k.pc];return 0u; :: 49A650 is a bare `ret` (the shared empty callback)
+src/platform/race_traffic_runtime.cpp|49A650|routed(pc);return 0u; :: 49A650 is a bare `ret` (the shared empty callback)
+src/platform/race_traffic_runtime.cpp|44BEA0|routed(pc);return 0x7d2da0u; :: 44BEA0 is `mov eax,0x7D2DA0; ret`
+src/platform/race_traffic_runtime.cpp|44BEC0|routed(pc);return 0x7d3190u; :: 44BEC0 is `mov eax,0x7D3190; ret`
+src/platform/race_end_runtime.cpp|4505E0|return 0u; :: 4505E0 only loads [7D3888] on the x87 stack; its only caller here (453370) pops it unused (fstp st0)
+src/platform/race_end_runtime.cpp|4505F0|return 0u; :: 4505F0 only loads [7D3838+4n] on the x87 stack; 49C9C0 / 453370 pop it unused (fstp st0)
+src/platform/race_end_runtime.cpp|580F92|return 0u; :: 580F92 is CRT printf to the debug console: no game effect
+src/platform/race_traffic_runtime.cpp|580F92|return 0u; :: 580F92 is CRT printf to the debug console: no game effect
+src/platform/race_area_runtime.cpp|448980|routed(pc);return 1u; :: 448980 returns [7CC1D8] == 0 (the model loader idle); the native loader is synchronous, always idle
+src/platform/race_end_runtime.cpp|42DF90|return 1u; :: 42DF90 returns 1 when every 956D9C+0x2C*n resource is state 3 (resident); the native resources load synchronously, always resident
+src/platform/race_end_runtime.cpp|448990|released(k.pc);return 1u; :: 448990 releases model slot 7C2800+0x48*id through 42EB30 (id >= 0x223: returns 1); the native model owner drops the area set at once and START rebuilds it (final-verification.md, 4489F0 family)
+src/platform/race_area_runtime.cpp|4299C0|routed(pc);return 0u; :: 4299C0 releases 2D bank n (956938+4n, 440CD0 on its work); the native 2D owner keeps its banks (memory only)
+src/platform/race_area_runtime.cpp|42DFB0|routed(pc);return 0u; :: 42DFB0 releases resource n (956D88+0x2C*n, 430200); native resources stay loaded (memory only)
+src/platform/race_end_runtime.cpp|451A00|released(k.pc);return 0u; :: 451A00 frees the sky textures [7D3A6C] / [7D3A70] (411A50) and zeroes them; the native sky owner frees its own at the area reset (memory only)
+src/platform/race_robots_runtime.cpp|44FD00|++r.routed[k.pc];return 0u; :: 44FD00 drops the area slots 7D34D0..7D3650 (44FBE0); the robots runtime never owns them: the area runtime's 44FD00 does it (race_end_runtime.cpp)
+src/platform/race_traffic_runtime.cpp|440D10|routed(pc);return 0u; :: 440D10 pushes the heap-A state (7B11A8[7B11BC]); the native heap has no allocator stack (memory placement only)
+src/platform/race_traffic_runtime.cpp|440D30|routed(pc);return 0u; :: 440D30 pops the heap-A state; see 440D10
+src/platform/race_traffic_runtime.cpp|440D50|routed(pc);return 0u; :: 440D50 pushes the heap-B state (7B1194[7B11C0]); see 440D10
+src/platform/race_traffic_runtime.cpp|440D70|routed(pc);return 0u; :: 440D70 pops the heap-B state; see 440D10
+src/platform/pc_input_devices.cpp|5801A7|return 0u; :: 5801A7 is `jmp 580BC2` (CRT free) of a block the native input layer never allocated
+src/platform/pc_input_devices.cpp|443060|return 0u; :: 443060 tests the title owner +218 / +518 / +48C / +494; the Controls screen owner here is not in that state (no title owner object behind ECX)
+src/platform/pc_input_devices.cpp|4035F0|return 0x0fb00000u; :: 4035F0 returns the Event36 singleton [7B17E8] (created by 442B20 on first use); the input module maps its owner view at 0x0FB00000
+src/platform/arcade_services.inc|423BD0|return 0u; :: 423BD0 file-cache close (955A7C / 955ABC, 4243C0): the native store reads synchronously, nothing pending at close (final-verification.md)
+src/platform/race_end_runtime.cpp|42EBF0|released(k.pc);return 0u; :: 42EBF0 starts with an obfuscated sequence (jmp over data bytes): protection-adjacent, not analysed; its listed callees (423BD0 / 423DF0 / 423F90 / 42E9C0 / 42EAC0 / 448810) are the resource close the native owners do themselves
+src/platform/race_robots_runtime.cpp|42EBF0|++r.routed[k.pc];return 0u; :: as race_end_runtime.cpp 42EBF0
+src/platform/race_end_runtime.cpp|465EC0|return 1u; :: 465EC0 opens the launcher's named event (process id xor 19EA3FD3, "v7_%04d"): protection-adjacent, not analysed; answered "present" as 447F60 / 447DC0 / 4480B0
+src/platform/race_end_runtime.cpp|4489C0|released(k.pc);return 0u; :: 4489C0 frees the model resources 7C2800.. (42EB30): the native model banks stay resident (memory only; their 406630 slots go back at 4489F0)
+src/platform/race_end_runtime.cpp|44C3D0|released(k.pc);return 0u; :: 44C3D0 frees the geometry lanes 7D306C/7D3070 (440CD0): AREA allocations, dropped with the owner (44FD00) or by the START lane mirror at its next reset (memory only)
+src/platform/race_end_runtime.cpp|4F2210|released(k.pc);return 0u; :: 4F2210 frees the 84D978.. works (440CD0): AREA-owned, dropped with the native owner (memory only)
+src/platform/race_ghosts_runtime.cpp|465EC0|return 1u; :: 465EC0 opens the launcher's named event (process id xor 19EA3FD3, "v7_%04d"): protection-adjacent, not analysed; answered "present" as in race_end_runtime.cpp (467A50 / 466DD0 now run in the ghost module, C15)

@@ -13,6 +13,7 @@ struct FrontendVehiclePreviewServices {
     bool (*ready_448960)(void*,unsigned resource,bool& ready){};
     unsigned fault{};
     VehicleCreationQueue* creation{};
+    bool extra_car_available{};
 };
 bool frontend_vehicle_preview_construct_48bf00(driving::Bytes);
 bool frontend_vehicle_preview_init_48c170(driving::Bytes,unsigned index,bool unlocked,FrontendVehiclePreviewServices&);

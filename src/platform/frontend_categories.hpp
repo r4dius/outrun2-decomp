@@ -4,7 +4,8 @@
 #include "frontend_text.hpp"
 #include "title_owner.hpp"
 namespace outrun::platform {
-constexpr unsigned PcCategoryOwnerBytes=0x674;
+// 0x674 on the PC; holly_course_2 (tweaks.hpp) adds the Holly 2 box's resource at +0x674.
+constexpr unsigned PcCategoryOwnerPcBytes=0x674,PcCategoryOwnerBytes=0x714;
 struct FrontendCategoryState {
     std::array<std::uint8_t,PcCategoryOwnerBytes> object{};
     // PC process globals, retained when this child is suspended/reconstructed.

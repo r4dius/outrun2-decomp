@@ -35,10 +35,18 @@ run(){   # run NAME [env...]: from a fresh save through the menus into the race 
 run with-exe OR2_EXE="$exe"
 grep -q '^exe-state' with-exe.hash || { echo "the reference run did not reach the race";tail -5 with-exe.txt;exit 1; }
 run first-launch -u OR2_EXE
-[ -f "$work/game/OR2006C2C.cache" ] && [ ! -e "$work/game/Cache" ] || { echo "the first launch wrote no OR2006C2C.cache next to the game";tail -5 first-launch.txt;exit 1; }
+[ -f "$work/game/cache/OR2006C2C.cache" ] && [ ! -e "$work/game/OR2006C2C.cache" ] || { echo "the first launch wrote no OR2006C2C.cache in the game cache folder";tail -5 first-launch.txt;exit 1; }
+# Remove only fixture symlinks, never the original files. The last run must
+# really use its cache; retaining an EXE would allow a silent re-extraction.
+python3 - "$work/game" <<'PY'
+import sys
+from pathlib import Path
+for entry in Path(sys.argv[1]).iterdir():
+    if entry.is_symlink() and entry.suffix.lower()=='.exe':entry.unlink()
+PY
 run cache -u OR2_EXE
 for n in first-launch cache;do
     cmp -s with-exe.hash "$n.hash" || { echo "$n differs from the OR2_EXE run (evidence: $work)";diff with-exe.hash "$n.hash" | grep -v '^[<>] drawhash' | head -4;cmp with-exe.hash "$n.hash" | head -1;exit 1; }
 done
 echo "host_nro: identical EXE tables and draws with OR2_EXE, after the first-launch preparation and from the cache"
-rm -rf "$work"
+if [ -z "${OR2_HOST_TEST_OUTPUT:-}" ];then rm -rf "$work";fi   # an audit retains its evidence

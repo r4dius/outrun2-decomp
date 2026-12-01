@@ -16,7 +16,6 @@ if(only=="rob_motion_engine_probe"){
     const char* game=std::getenv("OR2_GAME_DIR");
     if(!game)throw std::runtime_error("set OR2_GAME_DIR to the retail game directory");
     const bool inject=argc>6&&std::string(argv[6])=="inject-mismatch";
-    map_original_arithmetic_bridge(file);
     init_matrix_oracle_globals();wire_d3dx_imports(map_d3dx29(argv[7]));
     for(std::uint32_t page=0x62f000u;page<0x98d000u;page+=0x1000u)mprotect(reinterpret_cast<void*>(page),4096,PROT_READ|PROT_WRITE);
     constexpr std::uint32_t Data=0x64000000u,DataSize=0x4000000u,Heap=RobotHeap::Base,HeapSize=0x400000u,Stubs=0x3a850000u,NextCell=0x3a851000u;

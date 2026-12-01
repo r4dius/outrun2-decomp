@@ -1,0 +1,12637 @@
+[
+  {
+    "token": 2883589,
+    "rect": [
+      0,
+      30,
+      166,
+      46
+    ],
+    "ink": [
+      0,
+      32
+    ],
+    "capHeight": 11,
+    "color": 4147018,
+    "text": "CONFIGURATION",
+    "inkWidth": 0,
+    "anchor": 0,
+    "lineStep": 18
+  },
+  {
+    "token": 2883589,
+    "rect": [
+      0,
+      46,
+      166,
+      62
+    ],
+    "ink": [
+      0,
+      48
+    ],
+    "capHeight": 11,
+    "color": 4147018,
+    "text": "VOICE OUTPUT",
+    "inkWidth": 0,
+    "anchor": 0,
+    "lineStep": 18
+  },
+  {
+    "token": 2883589,
+    "rect": [
+      0,
+      62,
+      166,
+      78
+    ],
+    "ink": [
+      0,
+      65
+    ],
+    "capHeight": 11,
+    "color": 4147018,
+    "text": "XBOX LIVE",
+    "inkWidth": 0,
+    "anchor": 0,
+    "lineStep": 18
+  },
+  {
+    "token": 2883589,
+    "rect": [
+      0,
+      78,
+      166,
+      94
+    ],
+    "ink": [
+      1,
+      80
+    ],
+    "capHeight": 11,
+    "color": 4147018,
+    "text": "CAMERA",
+    "inkWidth": 0,
+    "anchor": 0,
+    "lineStep": 18
+  },
+  {
+    "token": 2883589,
+    "rect": [
+      0,
+      110,
+      279,
+      126
+    ],
+    "ink": [
+      2,
+      113
+    ],
+    "capHeight": 11,
+    "color": 4147018,
+    "text": "CANCEL FRIEND REQUEST",
+    "inkWidth": 0,
+    "anchor": 0,
+    "lineStep": 18
+  },
+  {
+    "token": 2883589,
+    "rect": [
+      0,
+      126,
+      279,
+      142
+    ],
+    "ink": [
+      0,
+      128
+    ],
+    "capHeight": 11,
+    "color": 4147018,
+    "text": "JOIN FRIEND",
+    "inkWidth": 0,
+    "anchor": 0,
+    "lineStep": 18
+  },
+  {
+    "token": 2883589,
+    "rect": [
+      0,
+      142,
+      279,
+      158
+    ],
+    "ink": [
+      0,
+      144
+    ],
+    "capHeight": 11,
+    "color": 4147018,
+    "text": "OPEN GAME INVITE",
+    "inkWidth": 0,
+    "anchor": 0,
+    "lineStep": 18
+  },
+  {
+    "token": 2883589,
+    "rect": [
+      0,
+      158,
+      279,
+      174
+    ],
+    "ink": [
+      2,
+      160
+    ],
+    "capHeight": 11,
+    "color": 4147018,
+    "text": "SEND FRIEND REQUEST",
+    "inkWidth": 0,
+    "anchor": 0,
+    "lineStep": 18
+  },
+  {
+    "token": 2883589,
+    "rect": [
+      0,
+      174,
+      279,
+      190
+    ],
+    "ink": [
+      0,
+      177
+    ],
+    "capHeight": 11,
+    "color": 4147018,
+    "text": "SKIP MESSAGE",
+    "inkWidth": 0,
+    "anchor": 0,
+    "lineStep": 18
+  },
+  {
+    "token": 2883589,
+    "rect": [
+      162,
+      15,
+      242,
+      30
+    ],
+    "ink": [
+      162,
+      16
+    ],
+    "capHeight": 11,
+    "color": 16248157,
+    "text": "not joinable",
+    "inkWidth": 0,
+    "anchor": 0,
+    "lineStep": 18
+  },
+  {
+    "token": 2883589,
+    "rect": [
+      166,
+      30,
+      332,
+      46
+    ],
+    "ink": [
+      166,
+      32
+    ],
+    "capHeight": 11,
+    "color": 4147018,
+    "text": "DONE",
+    "inkWidth": 0,
+    "anchor": 0,
+    "lineStep": 18
+  },
+  {
+    "token": 2883589,
+    "rect": [
+      166,
+      46,
+      332,
+      62
+    ],
+    "ink": [
+      166,
+      48
+    ],
+    "capHeight": 11,
+    "color": 4147018,
+    "text": "VOICE MASKING",
+    "inkWidth": 0,
+    "anchor": 0,
+    "lineStep": 18
+  },
+  {
+    "token": 2883589,
+    "rect": [
+      166,
+      62,
+      332,
+      78
+    ],
+    "ink": [
+      167,
+      64
+    ],
+    "capHeight": 11,
+    "color": 4147018,
+    "text": "AUDIO OPTIONS",
+    "inkWidth": 0,
+    "anchor": 0,
+    "lineStep": 18
+  },
+  {
+    "token": 2883589,
+    "rect": [
+      166,
+      78,
+      332,
+      94
+    ],
+    "ink": [
+      167,
+      81
+    ],
+    "capHeight": 11,
+    "color": 4147018,
+    "text": "BRIGHTNESS",
+    "inkWidth": 0,
+    "anchor": 0,
+    "lineStep": 18
+  },
+  {
+    "token": 2883589,
+    "rect": [
+      242,
+      15,
+      302,
+      30
+    ],
+    "ink": [
+      245,
+      16
+    ],
+    "capHeight": 11,
+    "color": 16248157,
+    "text": "joinable",
+    "inkWidth": 0,
+    "anchor": 0,
+    "lineStep": 18
+  },
+  {
+    "token": 2883589,
+    "rect": [
+      279,
+      110,
+      558,
+      126
+    ],
+    "ink": [
+      281,
+      112
+    ],
+    "capHeight": 11,
+    "color": 4147018,
+    "text": "BLOCK FRIEND REQUESTS FROM PLAYER",
+    "inkWidth": 0,
+    "anchor": 0,
+    "lineStep": 18
+  },
+  {
+    "token": 2883589,
+    "rect": [
+      279,
+      126,
+      558,
+      142
+    ],
+    "ink": [
+      280,
+      128
+    ],
+    "capHeight": 11,
+    "color": 4147018,
+    "text": "DECLINE FRIEND REQUEST",
+    "inkWidth": 0,
+    "anchor": 0,
+    "lineStep": 18
+  },
+  {
+    "token": 2883589,
+    "rect": [
+      279,
+      142,
+      558,
+      158
+    ],
+    "ink": [
+      280,
+      144
+    ],
+    "capHeight": 11,
+    "color": 4147018,
+    "text": "VOICE: MUTED",
+    "inkWidth": 0,
+    "anchor": 0,
+    "lineStep": 18
+  },
+  {
+    "token": 2883589,
+    "rect": [
+      279,
+      158,
+      558,
+      174
+    ],
+    "ink": [
+      280,
+      161
+    ],
+    "capHeight": 11,
+    "color": 4147018,
+    "text": "SEND FEEDBACK",
+    "inkWidth": 0,
+    "anchor": 0,
+    "lineStep": 18
+  },
+  {
+    "token": 2883589,
+    "rect": [
+      279,
+      174,
+      558,
+      190
+    ],
+    "ink": [
+      279,
+      177
+    ],
+    "capHeight": 11,
+    "color": 4147018,
+    "text": "SEND MESSAGE",
+    "inkWidth": 0,
+    "anchor": 0,
+    "lineStep": 18
+  },
+  {
+    "token": 2883589,
+    "rect": [
+      279,
+      190,
+      558,
+      206
+    ],
+    "ink": [
+      279,
+      192
+    ],
+    "capHeight": 11,
+    "color": 4147018,
+    "text": "VIEW MESSAGE",
+    "inkWidth": 0,
+    "anchor": 0,
+    "lineStep": 18
+  },
+  {
+    "token": 2883589,
+    "rect": [
+      332,
+      46,
+      498,
+      62
+    ],
+    "ink": [
+      333,
+      49
+    ],
+    "capHeight": 11,
+    "color": 4147018,
+    "text": "APPEAR ONLINE",
+    "inkWidth": 0,
+    "anchor": 0,
+    "lineStep": 18
+  },
+  {
+    "token": 2883589,
+    "rect": [
+      332,
+      62,
+      498,
+      78
+    ],
+    "ink": [
+      333,
+      64
+    ],
+    "capHeight": 11,
+    "color": 4147018,
+    "text": "SETTINGS",
+    "inkWidth": 0,
+    "anchor": 0,
+    "lineStep": 18
+  },
+  {
+    "token": 2883589,
+    "rect": [
+      332,
+      78,
+      498,
+      94
+    ],
+    "ink": [
+      333,
+      82
+    ],
+    "capHeight": 11,
+    "color": 4147018,
+    "text": "RETURN TO LOBBY",
+    "inkWidth": 0,
+    "anchor": 0,
+    "lineStep": 18
+  },
+  {
+    "token": 2883589,
+    "rect": [
+      431,
+      94,
+      597,
+      110
+    ],
+    "ink": [
+      432,
+      96
+    ],
+    "capHeight": 11,
+    "color": 4147018,
+    "text": "SOUND VOLUME",
+    "inkWidth": 0,
+    "anchor": 0,
+    "lineStep": 18
+  },
+  {
+    "token": 2883589,
+    "rect": [
+      498,
+      46,
+      664,
+      62
+    ],
+    "ink": [
+      498,
+      49
+    ],
+    "capHeight": 11,
+    "color": 4147018,
+    "text": "ADD FRIEND",
+    "inkWidth": 0,
+    "anchor": 0,
+    "lineStep": 18
+  },
+  {
+    "token": 2883589,
+    "rect": [
+      498,
+      62,
+      664,
+      78
+    ],
+    "ink": [
+      498,
+      65
+    ],
+    "capHeight": 11,
+    "color": 4147018,
+    "text": "NETPLAY",
+    "inkWidth": 0,
+    "anchor": 0,
+    "lineStep": 18
+  },
+  {
+    "token": 2883589,
+    "rect": [
+      498,
+      78,
+      664,
+      94
+    ],
+    "ink": [
+      499,
+      82
+    ],
+    "capHeight": 11,
+    "color": 4147018,
+    "text": "RETURN TO GAME",
+    "inkWidth": 0,
+    "anchor": 0,
+    "lineStep": 18
+  },
+  {
+    "token": 2883589,
+    "rect": [
+      558,
+      110,
+      837,
+      126
+    ],
+    "ink": [
+      560,
+      112
+    ],
+    "capHeight": 11,
+    "color": 4147018,
+    "text": "ACCEPT FRIEND REQUEST",
+    "inkWidth": 0,
+    "anchor": 0,
+    "lineStep": 18
+  },
+  {
+    "token": 2883589,
+    "rect": [
+      558,
+      126,
+      837,
+      142
+    ],
+    "ink": [
+      559,
+      129
+    ],
+    "capHeight": 11,
+    "color": 4147018,
+    "text": "CANCEL GAME INVITE",
+    "inkWidth": 0,
+    "anchor": 0,
+    "lineStep": 18
+  },
+  {
+    "token": 2883589,
+    "rect": [
+      558,
+      142,
+      837,
+      158
+    ],
+    "ink": [
+      560,
+      144
+    ],
+    "capHeight": 11,
+    "color": 4147018,
+    "text": "PLAYER FEEDBACK",
+    "inkWidth": 0,
+    "anchor": 0,
+    "lineStep": 18
+  },
+  {
+    "token": 2883589,
+    "rect": [
+      558,
+      158,
+      837,
+      174
+    ],
+    "ink": [
+      558,
+      161
+    ],
+    "capHeight": 11,
+    "color": 4147018,
+    "text": "REMOVE FRIEND",
+    "inkWidth": 0,
+    "anchor": 0,
+    "lineStep": 18
+  },
+  {
+    "token": 2883589,
+    "rect": [
+      558,
+      174,
+      837,
+      190
+    ],
+    "ink": [
+      558,
+      177
+    ],
+    "capHeight": 11,
+    "color": 4147018,
+    "text": "SEND GAME INVITE",
+    "inkWidth": 0,
+    "anchor": 0,
+    "lineStep": 18
+  },
+  {
+    "token": 2883589,
+    "rect": [
+      558,
+      190,
+      837,
+      206
+    ],
+    "ink": [
+      559,
+      193
+    ],
+    "capHeight": 11,
+    "color": 4147018,
+    "text": "VOICE: ON",
+    "inkWidth": 0,
+    "anchor": 0,
+    "lineStep": 18
+  },
+  {
+    "token": 2883589,
+    "rect": [
+      597,
+      94,
+      763,
+      110
+    ],
+    "ink": [
+      598,
+      96
+    ],
+    "capHeight": 11,
+    "color": 4147018,
+    "text": "PLAYLIST ORDER",
+    "inkWidth": 0,
+    "anchor": 0,
+    "lineStep": 18
+  },
+  {
+    "token": 2883589,
+    "rect": [
+      664,
+      46,
+      830,
+      62
+    ],
+    "ink": [
+      664,
+      48
+    ],
+    "capHeight": 11,
+    "color": 4147018,
+    "text": "VIBRATION",
+    "inkWidth": 0,
+    "anchor": 0,
+    "lineStep": 18
+  },
+  {
+    "token": 2883589,
+    "rect": [
+      664,
+      62,
+      830,
+      78
+    ],
+    "ink": [
+      665,
+      64
+    ],
+    "capHeight": 11,
+    "color": 4147018,
+    "text": "CREDITS",
+    "inkWidth": 0,
+    "anchor": 0,
+    "lineStep": 18
+  },
+  {
+    "token": 2883589,
+    "rect": [
+      664,
+      78,
+      830,
+      94
+    ],
+    "ink": [
+      664,
+      81
+    ],
+    "capHeight": 11,
+    "color": 4147018,
+    "text": "RETRY",
+    "inkWidth": 0,
+    "anchor": 0,
+    "lineStep": 18
+  },
+  {
+    "token": 2883589,
+    "rect": [
+      763,
+      94,
+      929,
+      110
+    ],
+    "ink": [
+      764,
+      96
+    ],
+    "capHeight": 11,
+    "color": 4147018,
+    "text": "MUSIC VOLUME",
+    "inkWidth": 0,
+    "anchor": 0,
+    "lineStep": 18
+  },
+  {
+    "token": 2883589,
+    "rect": [
+      830,
+      46,
+      996,
+      62
+    ],
+    "ink": [
+      831,
+      46
+    ],
+    "capHeight": 11,
+    "color": 4147018,
+    "text": "SENSITIVITY",
+    "inkWidth": 0,
+    "anchor": 0,
+    "lineStep": 18
+  },
+  {
+    "token": 2883589,
+    "rect": [
+      830,
+      62,
+      996,
+      78
+    ],
+    "ink": [
+      832,
+      66
+    ],
+    "capHeight": 11,
+    "color": 4147018,
+    "text": "CONTROLS",
+    "inkWidth": 0,
+    "anchor": 0,
+    "lineStep": 18
+  },
+  {
+    "token": 2883589,
+    "rect": [
+      830,
+      78,
+      996,
+      94
+    ],
+    "ink": [
+      830,
+      81
+    ],
+    "capHeight": 11,
+    "color": 4147018,
+    "text": "QUIT",
+    "inkWidth": 0,
+    "anchor": 0,
+    "lineStep": 18
+  },
+  {
+    "token": 2883589,
+    "rect": [
+      837,
+      110,
+      1003,
+      126
+    ],
+    "ink": [
+      837,
+      113
+    ],
+    "capHeight": 11,
+    "color": 4147018,
+    "text": "MENU MUSIC",
+    "inkWidth": 0,
+    "anchor": 0,
+    "lineStep": 18
+  },
+  {
+    "token": 2883589,
+    "rect": [
+      837,
+      126,
+      1003,
+      142
+    ],
+    "ink": [
+      838,
+      128
+    ],
+    "capHeight": 11,
+    "color": 4147018,
+    "text": "SPEEDOMETER",
+    "inkWidth": 0,
+    "anchor": 0,
+    "lineStep": 18
+  },
+  {
+    "token": 2883589,
+    "rect": [
+      837,
+      142,
+      1003,
+      158
+    ],
+    "ink": [
+      838,
+      144
+    ],
+    "capHeight": 11,
+    "color": 4147018,
+    "text": "OUTRUN2SP DIFF.",
+    "inkWidth": 0,
+    "anchor": 0,
+    "lineStep": 18
+  },
+  {
+    "token": 2883589,
+    "rect": [
+      837,
+      158,
+      1003,
+      174
+    ],
+    "ink": [
+      837,
+      160
+    ],
+    "capHeight": 11,
+    "color": 4147018,
+    "text": "SCREEN RATIO",
+    "inkWidth": 0,
+    "anchor": 0,
+    "lineStep": 18
+  },
+  {
+    "token": 2883589,
+    "rect": [
+      837,
+      174,
+      1003,
+      190
+    ],
+    "ink": [
+      838,
+      176
+    ],
+    "capHeight": 11,
+    "color": 4147018,
+    "text": "SCREEN POSITION",
+    "inkWidth": 0,
+    "anchor": 0,
+    "lineStep": 18
+  },
+  {
+    "token": 2883589,
+    "rect": [
+      837,
+      190,
+      1003,
+      206
+    ],
+    "ink": [
+      838,
+      192
+    ],
+    "capHeight": 11,
+    "color": 4147018,
+    "text": "AUTO LOAD GHOST",
+    "inkWidth": 0,
+    "anchor": 0,
+    "lineStep": 18
+  },
+  {
+    "token": 4456449,
+    "rect": [
+      0,
+      47,
+      401,
+      90
+    ],
+    "ink": [
+      4,
+      51
+    ],
+    "capHeight": 36,
+    "inkWidth": 302,
+    "anchor": 0,
+    "lineStep": 58,
+    "color": 12189696,
+    "text": "MULTIPLAYER"
+  },
+  {
+    "token": 4456449,
+    "rect": [
+      0,
+      90,
+      440,
+      133
+    ],
+    "ink": [
+      3,
+      94
+    ],
+    "capHeight": 36,
+    "inkWidth": 343,
+    "anchor": 0,
+    "lineStep": 58,
+    "color": 12189696,
+    "text": "SINGLE PLAYER"
+  },
+  {
+    "token": 4456449,
+    "rect": [
+      0,
+      133,
+      500,
+      176
+    ],
+    "ink": [
+      3,
+      138
+    ],
+    "capHeight": 36,
+    "inkWidth": 484,
+    "anchor": 0,
+    "lineStep": 58,
+    "color": 12189696,
+    "text": "CREATE NEW LICENSE"
+  },
+  {
+    "token": 4456449,
+    "rect": [
+      401,
+      68,
+      665,
+      90
+    ],
+    "ink": [
+      403,
+      72
+    ],
+    "capHeight": 16,
+    "inkWidth": 146,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "SINGLE PLAYER"
+  },
+  {
+    "token": 4456449,
+    "rect": [
+      440,
+      90,
+      862,
+      133
+    ],
+    "ink": [
+      445,
+      94
+    ],
+    "capHeight": 36,
+    "inkWidth": 382,
+    "anchor": 0,
+    "lineStep": 58,
+    "color": 12189696,
+    "text": "DEFAULT LICENSE"
+  },
+  {
+    "token": 4456449,
+    "rect": [
+      500,
+      133,
+      986,
+      176
+    ],
+    "ink": [
+      503,
+      136
+    ],
+    "capHeight": 36,
+    "inkWidth": 361,
+    "anchor": 0,
+    "lineStep": 58,
+    "color": 12189696,
+    "text": "SELECT LICENSE"
+  },
+  {
+    "token": 4456449,
+    "rect": [
+      640,
+      234,
+      843,
+      256
+    ],
+    "ink": [
+      642,
+      238
+    ],
+    "capHeight": 16,
+    "inkWidth": 129,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "MULTIPLAYER"
+  },
+  {
+    "token": 4456449,
+    "rect": [
+      665,
+      68,
+      868,
+      90
+    ],
+    "ink": [
+      670,
+      73
+    ],
+    "capHeight": 16,
+    "inkWidth": 107,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "SHOWROOM"
+  },
+  {
+    "token": 4456450,
+    "rect": [
+      140,
+      133,
+      432,
+      174
+    ],
+    "ink": [
+      147,
+      141
+    ],
+    "capHeight": 23,
+    "inkWidth": 231,
+    "anchor": 0,
+    "lineStep": 37,
+    "color": 16777215,
+    "text": "SELECT LICENSE"
+  },
+  {
+    "token": 4456453,
+    "rect": [
+      0,
+      38,
+      292,
+      60
+    ],
+    "ink": [
+      5,
+      42
+    ],
+    "capHeight": 16,
+    "inkWidth": 207,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "CREATE NEW LICENSE"
+  },
+  {
+    "token": 4456453,
+    "rect": [
+      0,
+      60,
+      292,
+      82
+    ],
+    "ink": [
+      5,
+      64
+    ],
+    "capHeight": 16,
+    "inkWidth": 163,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "DEFAULT LICENSE"
+  },
+  {
+    "token": 4456453,
+    "rect": [
+      33,
+      106,
+      325,
+      128
+    ],
+    "ink": [
+      37,
+      110
+    ],
+    "capHeight": 16,
+    "inkWidth": 154,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "SELECT LICENSE"
+  },
+  {
+    "token": 4456455,
+    "rect": [
+      0,
+      6,
+      360,
+      22
+    ],
+    "ink": [
+      0,
+      6
+    ],
+    "capHeight": 12,
+    "inkWidth": 116,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "GAME LOBBY"
+  },
+  {
+    "token": 4456455,
+    "rect": [
+      240,
+      34,
+      503,
+      50
+    ],
+    "ink": [
+      240,
+      34
+    ],
+    "capHeight": 12,
+    "inkWidth": 96,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "GAME LIST"
+  },
+  {
+    "token": 4456455,
+    "rect": [
+      240,
+      160,
+      350,
+      256
+    ],
+    "ink": [
+      240,
+      178
+    ],
+    "capHeight": 9,
+    "inkWidth": 75,
+    "anchor": 0,
+    "lineStep": 13,
+    "color": 4147018,
+    "text": "COURSE TYPE\nCOURSE\nCAR TYPE\nCATCH-UP\nCOLLISION\nPLAYERS"
+  },
+  {
+    "token": 4456457,
+    "rect": [
+      0,
+      40,
+      77,
+      62
+    ],
+    "ink": [
+      5,
+      43
+    ],
+    "capHeight": 16,
+    "inkWidth": 60,
+    "anchor": 1,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "512 BB"
+  },
+  {
+    "token": 4456457,
+    "rect": [
+      0,
+      62,
+      142,
+      84
+    ],
+    "ink": [
+      5,
+      65
+    ],
+    "capHeight": 16,
+    "inkWidth": 117,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "TESTAROSSA"
+  },
+  {
+    "token": 4456457,
+    "rect": [
+      0,
+      84,
+      194,
+      106
+    ],
+    "ink": [
+      5,
+      87
+    ],
+    "capHeight": 16,
+    "inkWidth": 147,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "SUPERAMERICA"
+  },
+  {
+    "token": 4456457,
+    "rect": [
+      0,
+      106,
+      194,
+      128
+    ],
+    "ink": [
+      5,
+      109
+    ],
+    "capHeight": 16,
+    "inkWidth": 120,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "DINO 246 GTS"
+  },
+  {
+    "token": 4456457,
+    "rect": [
+      77,
+      40,
+      131,
+      62
+    ],
+    "ink": [
+      82,
+      43
+    ],
+    "capHeight": 16,
+    "inkWidth": 30,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "F40"
+  },
+  {
+    "token": 4456457,
+    "rect": [
+      131,
+      40,
+      182,
+      62
+    ],
+    "ink": [
+      136,
+      43
+    ],
+    "capHeight": 16,
+    "inkWidth": 30,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "F50"
+  },
+  {
+    "token": 4456457,
+    "rect": [
+      142,
+      62,
+      278,
+      84
+    ],
+    "ink": [
+      147,
+      65
+    ],
+    "capHeight": 16,
+    "inkWidth": 114,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "F355 SPIDER"
+  },
+  {
+    "token": 4456457,
+    "rect": [
+      194,
+      84,
+      340,
+      106
+    ],
+    "ink": [
+      199,
+      87
+    ],
+    "capHeight": 16,
+    "inkWidth": 74,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "288 GTO"
+  },
+  {
+    "token": 4456457,
+    "rect": [
+      194,
+      106,
+      388,
+      128
+    ],
+    "ink": [
+      199,
+      109
+    ],
+    "capHeight": 16,
+    "inkWidth": 171,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "365 GTS/4 DAYTONA"
+  },
+  {
+    "token": 4456457,
+    "rect": [
+      278,
+      62,
+      406,
+      84
+    ],
+    "ink": [
+      283,
+      65
+    ],
+    "capHeight": 16,
+    "inkWidth": 103,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "360 SPIDER"
+  },
+  {
+    "token": 4456457,
+    "rect": [
+      340,
+      84,
+      485,
+      106
+    ],
+    "ink": [
+      346,
+      87
+    ],
+    "capHeight": 16,
+    "inkWidth": 135,
+    "anchor": 1,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "ENZO FERRARI"
+  },
+  {
+    "token": 4456457,
+    "rect": [
+      388,
+      106,
+      476,
+      128
+    ],
+    "ink": [
+      393,
+      109
+    ],
+    "capHeight": 16,
+    "inkWidth": 69,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "250 GTO"
+  },
+  {
+    "token": 4456457,
+    "rect": [
+      406,
+      62,
+      502,
+      84
+    ],
+    "ink": [
+      411,
+      65
+    ],
+    "capHeight": 16,
+    "inkWidth": 70,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "328 GTS"
+  },
+  {
+    "token": 4456458,
+    "rect": [
+      0,
+      14,
+      319,
+      34
+    ],
+    "ink": [
+      1,
+      17
+    ],
+    "capHeight": 16,
+    "color": 16777215,
+    "text": "SELECT TRANSMISSION",
+    "inkWidth": 216,
+    "anchor": 0,
+    "lineStep": 26
+  },
+  {
+    "token": 4456458,
+    "rect": [
+      0,
+      34,
+      202,
+      55
+    ],
+    "ink": [
+      4,
+      38
+    ],
+    "capHeight": 16,
+    "inkWidth": 80,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 14606302,
+    "text": "MANUAL"
+  },
+  {
+    "token": 4456458,
+    "rect": [
+      0,
+      55,
+      222,
+      79
+    ],
+    "ink": [
+      3,
+      58
+    ],
+    "capHeight": 18,
+    "color": 16777215,
+    "text": "MANUAL",
+    "inkWidth": 94,
+    "anchor": 0,
+    "lineStep": 29
+  },
+  {
+    "token": 4456458,
+    "rect": [
+      202,
+      34,
+      404,
+      55
+    ],
+    "ink": [
+      206,
+      36
+    ],
+    "capHeight": 16,
+    "inkWidth": 112,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 14803425,
+    "text": "AUTOMATIC"
+  },
+  {
+    "token": 4456458,
+    "rect": [
+      222,
+      55,
+      444,
+      79
+    ],
+    "ink": [
+      224,
+      58
+    ],
+    "capHeight": 18,
+    "color": 16777215,
+    "text": "AUTOMATIC",
+    "inkWidth": 128,
+    "anchor": 0,
+    "lineStep": 29
+  },
+  {
+    "token": 4456458,
+    "rect": [
+      319,
+      22,
+      446,
+      34
+    ],
+    "ink": [
+      322,
+      24
+    ],
+    "capHeight": 8,
+    "inkWidth": 71,
+    "anchor": 0,
+    "lineStep": 13,
+    "color": 13882323,
+    "text": "TRANSMISSION"
+  },
+  {
+    "token": 4456460,
+    "rect": [
+      0,
+      208,
+      179,
+      224
+    ],
+    "ink": [
+      1,
+      210
+    ],
+    "capHeight": 12,
+    "inkWidth": 84,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "AUSTRALIA"
+  },
+  {
+    "token": 4456460,
+    "rect": [
+      0,
+      224,
+      179,
+      240
+    ],
+    "ink": [
+      1,
+      226
+    ],
+    "capHeight": 12,
+    "inkWidth": 65,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "BELGIUM"
+  },
+  {
+    "token": 4456460,
+    "rect": [
+      0,
+      240,
+      179,
+      256
+    ],
+    "ink": [
+      1,
+      242
+    ],
+    "capHeight": 12,
+    "inkWidth": 59,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "CANADA"
+  },
+  {
+    "token": 4456460,
+    "rect": [
+      0,
+      256,
+      179,
+      272
+    ],
+    "ink": [
+      1,
+      258
+    ],
+    "capHeight": 12,
+    "inkWidth": 72,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "DENMARK"
+  },
+  {
+    "token": 4456460,
+    "rect": [
+      0,
+      272,
+      179,
+      288
+    ],
+    "ink": [
+      1,
+      274
+    ],
+    "capHeight": 12,
+    "inkWidth": 63,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "FINLAND"
+  },
+  {
+    "token": 4456460,
+    "rect": [
+      0,
+      288,
+      179,
+      304
+    ],
+    "ink": [
+      1,
+      290
+    ],
+    "capHeight": 12,
+    "inkWidth": 73,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "GERMANY"
+  },
+  {
+    "token": 4456460,
+    "rect": [
+      0,
+      304,
+      179,
+      320
+    ],
+    "ink": [
+      2,
+      306
+    ],
+    "capHeight": 12,
+    "inkWidth": 41,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "ITALY"
+  },
+  {
+    "token": 4456460,
+    "rect": [
+      0,
+      320,
+      179,
+      336
+    ],
+    "ink": [
+      1,
+      322
+    ],
+    "capHeight": 12,
+    "inkWidth": 58,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "MEXICO"
+  },
+  {
+    "token": 4456460,
+    "rect": [
+      0,
+      336,
+      179,
+      352
+    ],
+    "ink": [
+      1,
+      338
+    ],
+    "capHeight": 12,
+    "inkWidth": 102,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "NORTH KOREA"
+  },
+  {
+    "token": 4456460,
+    "rect": [
+      0,
+      352,
+      179,
+      368
+    ],
+    "ink": [
+      2,
+      354
+    ],
+    "capHeight": 12,
+    "inkWidth": 46,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "OTHER"
+  },
+  {
+    "token": 4456460,
+    "rect": [
+      0,
+      368,
+      179,
+      384
+    ],
+    "ink": [
+      1,
+      370
+    ],
+    "capHeight": 12,
+    "inkWidth": 102,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "SOUTH KOREA"
+  },
+  {
+    "token": 4456460,
+    "rect": [
+      0,
+      384,
+      179,
+      400
+    ],
+    "ink": [
+      1,
+      386
+    ],
+    "capHeight": 12,
+    "inkWidth": 64,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "SWEDEN"
+  },
+  {
+    "token": 4456460,
+    "rect": [
+      0,
+      400,
+      179,
+      416
+    ],
+    "ink": [
+      1,
+      402
+    ],
+    "capHeight": 12,
+    "inkWidth": 73,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "THAILAND"
+  },
+  {
+    "token": 4456460,
+    "rect": [
+      0,
+      416,
+      179,
+      432
+    ],
+    "ink": [
+      1,
+      418
+    ],
+    "capHeight": 12,
+    "inkWidth": 44,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "ARIES"
+  },
+  {
+    "token": 4456460,
+    "rect": [
+      0,
+      432,
+      179,
+      448
+    ],
+    "ink": [
+      2,
+      434
+    ],
+    "capHeight": 12,
+    "inkWidth": 81,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "CAPRICORN"
+  },
+  {
+    "token": 4456460,
+    "rect": [
+      0,
+      448,
+      179,
+      464
+    ],
+    "ink": [
+      2,
+      450
+    ],
+    "capHeight": 12,
+    "inkWidth": 26,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "LEO"
+  },
+  {
+    "token": 4456460,
+    "rect": [
+      0,
+      464,
+      179,
+      480
+    ],
+    "ink": [
+      2,
+      466
+    ],
+    "capHeight": 12,
+    "inkWidth": 52,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "PISCES"
+  },
+  {
+    "token": 4456460,
+    "rect": [
+      0,
+      480,
+      179,
+      496
+    ],
+    "ink": [
+      2,
+      482
+    ],
+    "capHeight": 12,
+    "inkWidth": 60,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "SCORPIO"
+  },
+  {
+    "token": 4456460,
+    "rect": [
+      0,
+      496,
+      179,
+      512
+    ],
+    "ink": [
+      2,
+      498
+    ],
+    "capHeight": 12,
+    "inkWidth": 43,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "VIRGO"
+  },
+  {
+    "token": 4456460,
+    "rect": [
+      179,
+      208,
+      358,
+      224
+    ],
+    "ink": [
+      180,
+      210
+    ],
+    "capHeight": 12,
+    "inkWidth": 30,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "USA"
+  },
+  {
+    "token": 4456460,
+    "rect": [
+      179,
+      224,
+      358,
+      240
+    ],
+    "ink": [
+      180,
+      226
+    ],
+    "capHeight": 12,
+    "inkWidth": 65,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "AUSTRIA"
+  },
+  {
+    "token": 4456460,
+    "rect": [
+      179,
+      240,
+      358,
+      256
+    ],
+    "ink": [
+      180,
+      242
+    ],
+    "capHeight": 12,
+    "inkWidth": 59,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "BRITAIN"
+  },
+  {
+    "token": 4456460,
+    "rect": [
+      179,
+      256,
+      358,
+      272
+    ],
+    "ink": [
+      180,
+      258
+    ],
+    "capHeight": 12,
+    "inkWidth": 45,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "CHINA"
+  },
+  {
+    "token": 4456460,
+    "rect": [
+      179,
+      272,
+      358,
+      288
+    ],
+    "ink": [
+      180,
+      274
+    ],
+    "capHeight": 12,
+    "inkWidth": 107,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "NETHERLANDS"
+  },
+  {
+    "token": 4456460,
+    "rect": [
+      179,
+      288,
+      358,
+      304
+    ],
+    "ink": [
+      180,
+      290
+    ],
+    "capHeight": 12,
+    "inkWidth": 58,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "FRANCE"
+  },
+  {
+    "token": 4456460,
+    "rect": [
+      179,
+      304,
+      358,
+      320
+    ],
+    "ink": [
+      180,
+      306
+    ],
+    "capHeight": 12,
+    "inkWidth": 82,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "HONG KONG"
+  },
+  {
+    "token": 4456460,
+    "rect": [
+      179,
+      320,
+      358,
+      336
+    ],
+    "ink": [
+      179,
+      322
+    ],
+    "capHeight": 12,
+    "inkWidth": 46,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "JAPAN"
+  },
+  {
+    "token": 4456460,
+    "rect": [
+      179,
+      336,
+      358,
+      352
+    ],
+    "ink": [
+      180,
+      338
+    ],
+    "capHeight": 12,
+    "inkWidth": 108,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "NEW ZEALAND"
+  },
+  {
+    "token": 4456460,
+    "rect": [
+      179,
+      352,
+      358,
+      368
+    ],
+    "ink": [
+      180,
+      354
+    ],
+    "capHeight": 12,
+    "inkWidth": 64,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "NORWAY"
+  },
+  {
+    "token": 4456460,
+    "rect": [
+      179,
+      368,
+      358,
+      384
+    ],
+    "ink": [
+      180,
+      370
+    ],
+    "capHeight": 12,
+    "inkWidth": 84,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "SINGAPORE"
+  },
+  {
+    "token": 4456460,
+    "rect": [
+      179,
+      384,
+      358,
+      400
+    ],
+    "ink": [
+      180,
+      386
+    ],
+    "capHeight": 12,
+    "inkWidth": 43,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "SPAIN"
+  },
+  {
+    "token": 4456460,
+    "rect": [
+      179,
+      400,
+      358,
+      416
+    ],
+    "ink": [
+      180,
+      402
+    ],
+    "capHeight": 12,
+    "inkWidth": 107,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "SWITZERLAND"
+  },
+  {
+    "token": 4456460,
+    "rect": [
+      179,
+      416,
+      358,
+      432
+    ],
+    "ink": [
+      180,
+      418
+    ],
+    "capHeight": 12,
+    "inkWidth": 74,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "AQUARIUS"
+  },
+  {
+    "token": 4456460,
+    "rect": [
+      179,
+      432,
+      358,
+      448
+    ],
+    "ink": [
+      180,
+      434
+    ],
+    "capHeight": 12,
+    "inkWidth": 56,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "CANCER"
+  },
+  {
+    "token": 4456460,
+    "rect": [
+      179,
+      448,
+      358,
+      464
+    ],
+    "ink": [
+      181,
+      450
+    ],
+    "capHeight": 12,
+    "inkWidth": 52,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "GEMINI"
+  },
+  {
+    "token": 4456460,
+    "rect": [
+      179,
+      464,
+      358,
+      480
+    ],
+    "ink": [
+      181,
+      467
+    ],
+    "capHeight": 12,
+    "inkWidth": 42,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "LIBRA"
+  },
+  {
+    "token": 4456460,
+    "rect": [
+      179,
+      480,
+      358,
+      496
+    ],
+    "ink": [
+      180,
+      482
+    ],
+    "capHeight": 12,
+    "inkWidth": 95,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "SAGITTARIUS"
+  },
+  {
+    "token": 4456460,
+    "rect": [
+      179,
+      496,
+      358,
+      512
+    ],
+    "ink": [
+      181,
+      498
+    ],
+    "capHeight": 12,
+    "inkWidth": 57,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "TAURUS"
+  },
+  {
+    "token": 4456462,
+    "rect": [
+      0,
+      45,
+      318,
+      67
+    ],
+    "ink": [
+      5,
+      48
+    ],
+    "capHeight": 16,
+    "inkWidth": 110,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "OUTRUN2SP"
+  },
+  {
+    "token": 4456462,
+    "rect": [
+      44,
+      97,
+      345,
+      128
+    ],
+    "ink": [
+      48,
+      101
+    ],
+    "capHeight": 13,
+    "inkWidth": 288,
+    "anchor": 1,
+    "lineStep": 21,
+    "color": 4147018,
+    "text": "Please select your license configuration"
+  },
+  {
+    "token": 4456463,
+    "rect": [
+      81,
+      33,
+      373,
+      64
+    ],
+    "ink": [
+      86,
+      38
+    ],
+    "capHeight": 13,
+    "inkWidth": 136,
+    "anchor": 0,
+    "lineStep": 21,
+    "color": 4147018,
+    "text": "Use default license"
+  },
+  {
+    "token": 4456464,
+    "rect": [
+      0,
+      33,
+      292,
+      64
+    ],
+    "ink": [
+      4,
+      37
+    ],
+    "capHeight": 13,
+    "inkWidth": 114,
+    "anchor": 0,
+    "lineStep": 21,
+    "color": 4147018,
+    "text": "Select a license"
+  },
+  {
+    "token": 4456465,
+    "rect": [
+      0,
+      9,
+      279,
+      25
+    ],
+    "ink": [
+      1,
+      12
+    ],
+    "capHeight": 12,
+    "inkWidth": 98,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "REMOVE FRIEND"
+  },
+  {
+    "token": 4456465,
+    "rect": [
+      0,
+      25,
+      279,
+      41
+    ],
+    "ink": [
+      0,
+      28
+    ],
+    "capHeight": 12,
+    "inkWidth": 115,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "SEND GAME INVITE"
+  },
+  {
+    "token": 4456465,
+    "rect": [
+      0,
+      41,
+      197,
+      63
+    ],
+    "ink": [
+      4,
+      45
+    ],
+    "capHeight": 16,
+    "inkWidth": 120,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "TIME ATTACK"
+  },
+  {
+    "token": 4456465,
+    "rect": [
+      0,
+      63,
+      251,
+      85
+    ],
+    "ink": [
+      5,
+      66
+    ],
+    "capHeight": 16,
+    "inkWidth": 152,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "COAST 2 COAST"
+  },
+  {
+    "token": 4456465,
+    "rect": [
+      0,
+      85,
+      445,
+      128
+    ],
+    "ink": [
+      3,
+      89
+    ],
+    "capHeight": 36,
+    "inkWidth": 287,
+    "anchor": 0,
+    "lineStep": 58,
+    "color": 12189696,
+    "text": "TIME ATTACK"
+  },
+  {
+    "token": 4456465,
+    "rect": [
+      197,
+      41,
+      364,
+      63
+    ],
+    "ink": [
+      202,
+      45
+    ],
+    "capHeight": 16,
+    "inkWidth": 72,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "OUTRUN"
+  },
+  {
+    "token": 4456465,
+    "rect": [
+      251,
+      63,
+      451,
+      85
+    ],
+    "ink": [
+      256,
+      67
+    ],
+    "capHeight": 16,
+    "inkWidth": 134,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "HEART ATTACK"
+  },
+  {
+    "token": 4456466,
+    "rect": [
+      0,
+      72,
+      37,
+      85
+    ],
+    "ink": [
+      0,
+      74
+    ],
+    "capHeight": 9,
+    "inkWidth": 24,
+    "anchor": 0,
+    "lineStep": 14,
+    "color": 4147018,
+    "text": "ANY"
+  },
+  {
+    "token": 4456466,
+    "rect": [
+      0,
+      85,
+      91,
+      98
+    ],
+    "ink": [
+      0,
+      86
+    ],
+    "capHeight": 9,
+    "inkWidth": 75,
+    "anchor": 0,
+    "lineStep": 14,
+    "color": 4147018,
+    "text": "FREE SELECT"
+  },
+  {
+    "token": 4456466,
+    "rect": [
+      0,
+      98,
+      104,
+      111
+    ],
+    "ink": [
+      1,
+      99
+    ],
+    "capHeight": 9,
+    "inkWidth": 95,
+    "anchor": 1,
+    "lineStep": 14,
+    "color": 4147018,
+    "text": "OUTRUN COURSE"
+  },
+  {
+    "token": 4456466,
+    "rect": [
+      0,
+      111,
+      115,
+      124
+    ],
+    "ink": [
+      0,
+      112
+    ],
+    "capHeight": 9,
+    "inkWidth": 100,
+    "anchor": 0,
+    "lineStep": 14,
+    "color": 4147018,
+    "text": "OR2 STAGES ONLY"
+  },
+  {
+    "token": 4456466,
+    "rect": [
+      0,
+      124,
+      131,
+      137
+    ],
+    "ink": [
+      0,
+      125
+    ],
+    "capHeight": 9,
+    "inkWidth": 119,
+    "anchor": 0,
+    "lineStep": 14,
+    "color": 4147018,
+    "text": "PROFESSIONAL ONLY"
+  },
+  {
+    "token": 4456466,
+    "rect": [
+      0,
+      137,
+      136,
+      150
+    ],
+    "ink": [
+      0,
+      138
+    ],
+    "capHeight": 9,
+    "inkWidth": 122,
+    "anchor": 0,
+    "lineStep": 14,
+    "color": 4147018,
+    "text": "MAX SPEED CONTEST"
+  },
+  {
+    "token": 4456466,
+    "rect": [
+      0,
+      150,
+      172,
+      163
+    ],
+    "ink": [
+      0,
+      151
+    ],
+    "capHeight": 9,
+    "inkWidth": 166,
+    "anchor": 1,
+    "lineStep": 14,
+    "color": 4147018,
+    "text": "OR2 STAGES ONLY (REVERSE)"
+  },
+  {
+    "token": 4456466,
+    "rect": [
+      0,
+      163,
+      180,
+      176
+    ],
+    "ink": [
+      1,
+      164
+    ],
+    "capHeight": 9,
+    "inkWidth": 167,
+    "anchor": 0,
+    "lineStep": 14,
+    "color": 4147018,
+    "text": "OR2SP STAGES 1-15 (REVERSE)"
+  },
+  {
+    "token": 4456466,
+    "rect": [
+      0,
+      176,
+      279,
+      192
+    ],
+    "ink": [
+      2,
+      179
+    ],
+    "capHeight": 12,
+    "inkWidth": 155,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "CANCEL FRIEND REQUEST"
+  },
+  {
+    "token": 4456466,
+    "rect": [
+      0,
+      192,
+      279,
+      208
+    ],
+    "ink": [
+      1,
+      195
+    ],
+    "capHeight": 12,
+    "inkWidth": 131,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "CANCEL GAME INVITE"
+  },
+  {
+    "token": 4456466,
+    "rect": [
+      0,
+      208,
+      279,
+      224
+    ],
+    "ink": [
+      1,
+      211
+    ],
+    "capHeight": 12,
+    "inkWidth": 83,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "VOICE: MUTED"
+  },
+  {
+    "token": 4456466,
+    "rect": [
+      0,
+      224,
+      279,
+      240
+    ],
+    "ink": [
+      0,
+      227
+    ],
+    "capHeight": 12,
+    "inkWidth": 81,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "KICK PLAYER"
+  },
+  {
+    "token": 4456466,
+    "rect": [
+      0,
+      240,
+      279,
+      256
+    ],
+    "ink": [
+      1,
+      244
+    ],
+    "capHeight": 12,
+    "inkWidth": 88,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "VIEW LICENSE"
+  },
+  {
+    "token": 4456466,
+    "rect": [
+      37,
+      72,
+      72,
+      85
+    ],
+    "ink": [
+      37,
+      74
+    ],
+    "capHeight": 9,
+    "inkWidth": 21,
+    "anchor": 0,
+    "lineStep": 14,
+    "color": 4147018,
+    "text": "OFF"
+  },
+  {
+    "token": 4456466,
+    "rect": [
+      72,
+      72,
+      106,
+      85
+    ],
+    "ink": [
+      72,
+      73
+    ],
+    "capHeight": 9,
+    "inkWidth": 22,
+    "anchor": 0,
+    "lineStep": 14,
+    "color": 4147018,
+    "text": "MIX"
+  },
+  {
+    "token": 4456466,
+    "rect": [
+      91,
+      85,
+      179,
+      98
+    ],
+    "ink": [
+      92,
+      87
+    ],
+    "capHeight": 9,
+    "inkWidth": 69,
+    "anchor": 0,
+    "lineStep": 14,
+    "color": 4147018,
+    "text": "TUNED ONLY"
+  },
+  {
+    "token": 4456466,
+    "rect": [
+      104,
+      98,
+      207,
+      111
+    ],
+    "ink": [
+      104,
+      99
+    ],
+    "capHeight": 9,
+    "inkWidth": 93,
+    "anchor": 0,
+    "lineStep": 14,
+    "color": 4147018,
+    "text": "OR2 STAGES 1-15"
+  },
+  {
+    "token": 4456466,
+    "rect": [
+      106,
+      72,
+      138,
+      85
+    ],
+    "ink": [
+      106,
+      74
+    ],
+    "capHeight": 9,
+    "inkWidth": 21,
+    "anchor": 0,
+    "lineStep": 14,
+    "color": 4147018,
+    "text": "OFF"
+  },
+  {
+    "token": 4456466,
+    "rect": [
+      115,
+      111,
+      228,
+      124
+    ],
+    "ink": [
+      116,
+      112
+    ],
+    "capHeight": 9,
+    "inkWidth": 102,
+    "anchor": 0,
+    "lineStep": 14,
+    "color": 4147018,
+    "text": "OR2 15 STAGE MIX"
+  },
+  {
+    "token": 4456466,
+    "rect": [
+      131,
+      124,
+      261,
+      137
+    ],
+    "ink": [
+      131,
+      125
+    ],
+    "capHeight": 9,
+    "inkWidth": 116,
+    "anchor": 0,
+    "lineStep": 14,
+    "color": 4147018,
+    "text": "OR2SP 15 STAGE MIX"
+  },
+  {
+    "token": 4456466,
+    "rect": [
+      136,
+      137,
+      271,
+      150
+    ],
+    "ink": [
+      137,
+      139
+    ],
+    "capHeight": 9,
+    "inkWidth": 117,
+    "anchor": 0,
+    "lineStep": 14,
+    "color": 4147018,
+    "text": "INTERMEDIATE ONLY"
+  },
+  {
+    "token": 4456466,
+    "rect": [
+      138,
+      72,
+      169,
+      85
+    ],
+    "ink": [
+      141,
+      75
+    ],
+    "capHeight": 9,
+    "color": 4147018,
+    "text": "ON",
+    "inkWidth": 15,
+    "anchor": 0,
+    "lineStep": 14
+  },
+  {
+    "token": 4456466,
+    "rect": [
+      169,
+      72,
+      198,
+      85
+    ],
+    "ink": [
+      169,
+      74
+    ],
+    "capHeight": 9,
+    "inkWidth": 15,
+    "anchor": 0,
+    "lineStep": 14,
+    "color": 4147018,
+    "text": "ON"
+  },
+  {
+    "token": 4456466,
+    "rect": [
+      172,
+      150,
+      339,
+      163
+    ],
+    "ink": [
+      173,
+      152
+    ],
+    "capHeight": 9,
+    "inkWidth": 158,
+    "anchor": 1,
+    "lineStep": 14,
+    "color": 4147018,
+    "text": "OR2 STAGES 1-15 (REVERSE)"
+  },
+  {
+    "token": 4456466,
+    "rect": [
+      179,
+      85,
+      264,
+      98
+    ],
+    "ink": [
+      179,
+      87
+    ],
+    "capHeight": 9,
+    "inkWidth": 73,
+    "anchor": 0,
+    "lineStep": 14,
+    "color": 4147018,
+    "text": "NOVICE ONLY"
+  },
+  {
+    "token": 4456466,
+    "rect": [
+      180,
+      163,
+      354,
+      176
+    ],
+    "ink": [
+      180,
+      164
+    ],
+    "capHeight": 9,
+    "inkWidth": 165,
+    "anchor": 0,
+    "lineStep": 14,
+    "color": 4147018,
+    "text": "OR2 MIX (NORMAL/REVERSE)"
+  },
+  {
+    "token": 4456466,
+    "rect": [
+      198,
+      72,
+      224,
+      85
+    ],
+    "ink": [
+      198,
+      74
+    ],
+    "capHeight": 9,
+    "inkWidth": 15,
+    "anchor": 0,
+    "lineStep": 14,
+    "color": 4147018,
+    "text": "ON"
+  },
+  {
+    "token": 4456466,
+    "rect": [
+      207,
+      98,
+      309,
+      111
+    ],
+    "ink": [
+      207,
+      100
+    ],
+    "capHeight": 9,
+    "inkWidth": 96,
+    "anchor": 1,
+    "lineStep": 14,
+    "color": 4147018,
+    "text": "CIRCUIT COURSE"
+  },
+  {
+    "token": 4456466,
+    "rect": [
+      228,
+      111,
+      341,
+      124
+    ],
+    "ink": [
+      229,
+      113
+    ],
+    "capHeight": 9,
+    "inkWidth": 99,
+    "anchor": 0,
+    "lineStep": 14,
+    "color": 4147018,
+    "text": "OR2SP STAGE 1-15"
+  },
+  {
+    "token": 4456466,
+    "rect": [
+      261,
+      124,
+      386,
+      137
+    ],
+    "ink": [
+      261,
+      125
+    ],
+    "capHeight": 9,
+    "inkWidth": 114,
+    "anchor": 0,
+    "lineStep": 14,
+    "color": 4147018,
+    "text": "OR2SP STAGES ONLY"
+  },
+  {
+    "token": 4456466,
+    "rect": [
+      264,
+      85,
+      344,
+      98
+    ],
+    "ink": [
+      264,
+      85
+    ],
+    "capHeight": 9,
+    "inkWidth": 69,
+    "anchor": 0,
+    "lineStep": 14,
+    "color": 4147018,
+    "text": "OUTRUN2SP"
+  },
+  {
+    "token": 4456466,
+    "rect": [
+      271,
+      137,
+      406,
+      150
+    ],
+    "ink": [
+      271,
+      138
+    ],
+    "capHeight": 9,
+    "inkWidth": 127,
+    "anchor": 0,
+    "lineStep": 14,
+    "color": 4147018,
+    "text": "SLIPSTREAM CONTEST"
+  },
+  {
+    "token": 4456466,
+    "rect": [
+      279,
+      179,
+      459,
+      192
+    ],
+    "ink": [
+      279,
+      181
+    ],
+    "capHeight": 9,
+    "inkWidth": 159,
+    "anchor": 0,
+    "lineStep": 14,
+    "color": 4147018,
+    "text": "OR2SP STAGE 15-1 (REVERSE)"
+  },
+  {
+    "token": 4456466,
+    "rect": [
+      279,
+      195,
+      459,
+      208
+    ],
+    "ink": [
+      279,
+      196
+    ],
+    "capHeight": 9,
+    "inkWidth": 168,
+    "anchor": 0,
+    "lineStep": 14,
+    "color": 4147018,
+    "text": "OR2 15 STAGE MIX (REVERSE)"
+  },
+  {
+    "token": 4456466,
+    "rect": [
+      279,
+      211,
+      464,
+      224
+    ],
+    "ink": [
+      279,
+      212
+    ],
+    "capHeight": 9,
+    "inkWidth": 176,
+    "anchor": 0,
+    "lineStep": 14,
+    "color": 4147018,
+    "text": "OR2SP STAGES ONLY (REVERSE)"
+  },
+  {
+    "token": 4456466,
+    "rect": [
+      279,
+      227,
+      468,
+      240
+    ],
+    "ink": [
+      279,
+      228
+    ],
+    "capHeight": 9,
+    "inkWidth": 174,
+    "anchor": 0,
+    "lineStep": 14,
+    "color": 4147018,
+    "text": "OR2SP MIX (NORMAL/REVERSE)"
+  },
+  {
+    "token": 4456466,
+    "rect": [
+      279,
+      243,
+      471,
+      256
+    ],
+    "ink": [
+      280,
+      244
+    ],
+    "capHeight": 9,
+    "inkWidth": 177,
+    "anchor": 0,
+    "lineStep": 14,
+    "color": 4147018,
+    "text": "OR2SP 15 STAGE MIX (REVERSE)"
+  },
+  {
+    "token": 4456466,
+    "rect": [
+      309,
+      98,
+      406,
+      111
+    ],
+    "ink": [
+      309,
+      99
+    ],
+    "capHeight": 9,
+    "inkWidth": 86,
+    "anchor": 0,
+    "lineStep": 14,
+    "color": 4147018,
+    "text": "DRIFT CONTEST"
+  },
+  {
+    "token": 4456466,
+    "rect": [
+      339,
+      150,
+      501,
+      163
+    ],
+    "ink": [
+      339,
+      152
+    ],
+    "capHeight": 9,
+    "inkWidth": 151,
+    "anchor": 0,
+    "lineStep": 14,
+    "color": 4147018,
+    "text": "OR2 STAGE 15-1 (REVERSE)"
+  },
+  {
+    "token": 4456466,
+    "rect": [
+      341,
+      111,
+      452,
+      124
+    ],
+    "ink": [
+      341,
+      112
+    ],
+    "capHeight": 9,
+    "inkWidth": 99,
+    "anchor": 0,
+    "lineStep": 14,
+    "color": 4147018,
+    "text": "SPECIAL COURSE"
+  },
+  {
+    "token": 4456466,
+    "rect": [
+      344,
+      85,
+      421,
+      98
+    ],
+    "ink": [
+      344,
+      87
+    ],
+    "capHeight": 9,
+    "inkWidth": 70,
+    "anchor": 1,
+    "lineStep": 14,
+    "color": 4147018,
+    "text": "MIX COURSE"
+  },
+  {
+    "token": 4456466,
+    "rect": [
+      354,
+      163,
+      492,
+      176
+    ],
+    "ink": [
+      355,
+      165
+    ],
+    "capHeight": 9,
+    "inkWidth": 126,
+    "anchor": 0,
+    "lineStep": 14,
+    "color": 4147018,
+    "text": "GHOST (NO COLLISION)"
+  },
+  {
+    "token": 4456466,
+    "rect": [
+      386,
+      124,
+      507,
+      137
+    ],
+    "ink": [
+      387,
+      126
+    ],
+    "capHeight": 9,
+    "inkWidth": 107,
+    "anchor": 0,
+    "lineStep": 14,
+    "color": 4147018,
+    "text": "OR2SP STAGES 1-15"
+  },
+  {
+    "token": 4456466,
+    "rect": [
+      406,
+      98,
+      501,
+      111
+    ],
+    "ink": [
+      407,
+      100
+    ],
+    "capHeight": 9,
+    "inkWidth": 85,
+    "anchor": 0,
+    "lineStep": 14,
+    "color": 4147018,
+    "text": "OR2 STAGE 1-15"
+  },
+  {
+    "token": 4456466,
+    "rect": [
+      406,
+      137,
+      511,
+      150
+    ],
+    "ink": [
+      406,
+      139
+    ],
+    "capHeight": 9,
+    "inkWidth": 97,
+    "anchor": 0,
+    "lineStep": 14,
+    "color": 4147018,
+    "text": "15 COURSE CONT."
+  },
+  {
+    "token": 4456466,
+    "rect": [
+      421,
+      85,
+      483,
+      98
+    ],
+    "ink": [
+      422,
+      86
+    ],
+    "capHeight": 9,
+    "inkWidth": 54,
+    "anchor": 1,
+    "lineStep": 14,
+    "color": 4147018,
+    "text": "OUTRUN2"
+  },
+  {
+    "token": 4456466,
+    "rect": [
+      452,
+      111,
+      510,
+      124
+    ],
+    "ink": [
+      453,
+      113
+    ],
+    "capHeight": 9,
+    "inkWidth": 26,
+    "anchor": 0,
+    "lineStep": 14,
+    "color": 4147018,
+    "text": "HIGH"
+  },
+  {
+    "token": 4456466,
+    "rect": [
+      459,
+      179,
+      498,
+      192
+    ],
+    "ink": [
+      459,
+      180
+    ],
+    "capHeight": 9,
+    "inkWidth": 25,
+    "anchor": 0,
+    "lineStep": 14,
+    "color": 4147018,
+    "text": "LOW"
+  },
+  {
+    "token": 4456466,
+    "rect": [
+      459,
+      195,
+      511,
+      208
+    ],
+    "ink": [
+      460,
+      196
+    ],
+    "capHeight": 9,
+    "inkWidth": 37,
+    "anchor": 0,
+    "lineStep": 14,
+    "color": 4147018,
+    "text": "MIXED"
+  },
+  {
+    "token": 4456466,
+    "rect": [
+      464,
+      211,
+      510,
+      224
+    ],
+    "ink": [
+      464,
+      212
+    ],
+    "capHeight": 9,
+    "inkWidth": 30,
+    "anchor": 0,
+    "lineStep": 14,
+    "color": 4147018,
+    "text": "NONE"
+  },
+  {
+    "token": 4456466,
+    "rect": [
+      468,
+      227,
+      510,
+      240
+    ],
+    "ink": [
+      468,
+      228
+    ],
+    "capHeight": 9,
+    "inkWidth": 30,
+    "anchor": 0,
+    "lineStep": 14,
+    "color": 4147018,
+    "text": "RACE"
+  },
+  {
+    "token": 4456466,
+    "rect": [
+      471,
+      243,
+      512,
+      256
+    ],
+    "ink": [
+      472,
+      245
+    ],
+    "capHeight": 9,
+    "inkWidth": 20,
+    "anchor": 0,
+    "lineStep": 14,
+    "color": 4147018,
+    "text": "TBD"
+  },
+  {
+    "token": 4456467,
+    "rect": [
+      0,
+      209,
+      128,
+      226
+    ],
+    "ink": [
+      0,
+      212
+    ],
+    "capHeight": 12,
+    "inkWidth": 91,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 3971644,
+    "text": "REMIX 2 BGM"
+  },
+  {
+    "token": 4456467,
+    "rect": [
+      0,
+      226,
+      131,
+      244
+    ],
+    "ink": [
+      0,
+      230
+    ],
+    "capHeight": 12,
+    "inkWidth": 124,
+    "anchor": 1,
+    "lineStep": 19,
+    "color": 16018977,
+    "text": "NORMAL BALANCE"
+  },
+  {
+    "token": 4456467,
+    "rect": [
+      0,
+      244,
+      272,
+      266
+    ],
+    "ink": [
+      0,
+      248
+    ],
+    "capHeight": 16,
+    "inkWidth": 239,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "NIGHT FLIGHT - PROTOTYPE -"
+  },
+  {
+    "token": 4456467,
+    "rect": [
+      0,
+      266,
+      274,
+      288
+    ],
+    "ink": [
+      1,
+      270
+    ],
+    "capHeight": 16,
+    "inkWidth": 237,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "SHINY WORLD - PROTOTYPE -"
+  },
+  {
+    "token": 4456467,
+    "rect": [
+      0,
+      288,
+      279,
+      310
+    ],
+    "ink": [
+      1,
+      292
+    ],
+    "capHeight": 16,
+    "inkWidth": 247,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "SPLASH WAVE - EURO REMIX -"
+  },
+  {
+    "token": 4456467,
+    "rect": [
+      0,
+      310,
+      297,
+      332
+    ],
+    "ink": [
+      0,
+      313
+    ],
+    "capHeight": 16,
+    "inkWidth": 274,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "PASSING BREEZE - EURO REMIX -"
+  },
+  {
+    "token": 4456467,
+    "rect": [
+      0,
+      332,
+      304,
+      354
+    ],
+    "ink": [
+      0,
+      336
+    ],
+    "capHeight": 16,
+    "inkWidth": 270,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "NIGHT FLIGHT - INSTRUMENTAL -"
+  },
+  {
+    "token": 4456467,
+    "rect": [
+      0,
+      354,
+      332,
+      376
+    ],
+    "ink": [
+      1,
+      358
+    ],
+    "capHeight": 16,
+    "inkWidth": 299,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "LIFE WAS A BORE - INSTRUMENTAL -"
+  },
+  {
+    "token": 4456467,
+    "rect": [
+      0,
+      376,
+      360,
+      398
+    ],
+    "ink": [
+      0,
+      380
+    ],
+    "capHeight": 16,
+    "inkWidth": 354,
+    "anchor": 1,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "MAGICAL SOUND SHOWER - EURO REMIX -"
+  },
+  {
+    "token": 4456467,
+    "rect": [
+      128,
+      209,
+      254,
+      226
+    ],
+    "ink": [
+      128,
+      212
+    ],
+    "capHeight": 12,
+    "inkWidth": 80,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 8786536,
+    "text": "REMIX BGM"
+  },
+  {
+    "token": 4456467,
+    "rect": [
+      131,
+      226,
+      244,
+      244
+    ],
+    "ink": [
+      131,
+      230
+    ],
+    "capHeight": 12,
+    "inkWidth": 71,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 35005,
+    "text": "MORE BGM"
+  },
+  {
+    "token": 4456467,
+    "rect": [
+      244,
+      227,
+      378,
+      244
+    ],
+    "ink": [
+      244,
+      230
+    ],
+    "capHeight": 12,
+    "inkWidth": 99,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 35005,
+    "text": "OUTRUN2 BGM"
+  },
+  {
+    "token": 4456467,
+    "rect": [
+      254,
+      209,
+      369,
+      226
+    ],
+    "ink": [
+      255,
+      212
+    ],
+    "capHeight": 12,
+    "inkWidth": 109,
+    "anchor": 1,
+    "lineStep": 19,
+    "color": 12189696,
+    "text": "SOUND BALANCE"
+  },
+  {
+    "token": 4456467,
+    "rect": [
+      272,
+      248,
+      434,
+      266
+    ],
+    "ink": [
+      273,
+      252
+    ],
+    "capHeight": 12,
+    "inkWidth": 142,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 3971644,
+    "text": "MORE ENGINE SOUND"
+  },
+  {
+    "token": 4456467,
+    "rect": [
+      274,
+      266,
+      512,
+      288
+    ],
+    "ink": [
+      275,
+      270
+    ],
+    "capHeight": 16,
+    "inkWidth": 218,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "RISKY RIDE - GUITAR MIX -"
+  },
+  {
+    "token": 4456467,
+    "rect": [
+      360,
+      376,
+      500,
+      398
+    ],
+    "ink": [
+      361,
+      380
+    ],
+    "capHeight": 16,
+    "inkWidth": 77,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "RANDOM"
+  },
+  {
+    "token": 4456467,
+    "rect": [
+      369,
+      209,
+      455,
+      226
+    ],
+    "ink": [
+      370,
+      213
+    ],
+    "capHeight": 12,
+    "inkWidth": 80,
+    "anchor": 1,
+    "lineStep": 19,
+    "color": 12189696,
+    "text": "MUSIC TYPE"
+  },
+  {
+    "token": 4456467,
+    "rect": [
+      378,
+      227,
+      511,
+      244
+    ],
+    "ink": [
+      378,
+      230
+    ],
+    "capHeight": 12,
+    "inkWidth": 101,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 16018977,
+    "text": "ORIGINAL BGM"
+  },
+  {
+    "token": 4456468,
+    "rect": [
+      0,
+      110,
+      189,
+      126
+    ],
+    "ink": [
+      1,
+      114
+    ],
+    "capHeight": 10,
+    "color": 16777215,
+    "text": "288 GTO",
+    "inkWidth": 44,
+    "anchor": 0,
+    "lineStep": 16
+  },
+  {
+    "token": 4456468,
+    "rect": [
+      0,
+      126,
+      189,
+      142
+    ],
+    "ink": [
+      1,
+      130
+    ],
+    "capHeight": 10,
+    "color": 16777215,
+    "text": "360 SPIDER",
+    "inkWidth": 64,
+    "anchor": 0,
+    "lineStep": 16
+  },
+  {
+    "token": 4456468,
+    "rect": [
+      0,
+      142,
+      189,
+      158
+    ],
+    "ink": [
+      1,
+      146
+    ],
+    "capHeight": 10,
+    "color": 16777215,
+    "text": "550 BARCHETTA",
+    "inkWidth": 90,
+    "anchor": 0,
+    "lineStep": 16
+  },
+  {
+    "token": 4456468,
+    "rect": [
+      0,
+      158,
+      189,
+      174
+    ],
+    "ink": [
+      1,
+      162
+    ],
+    "capHeight": 10,
+    "color": 16777215,
+    "text": "365 GTS/4 DAYTONA",
+    "inkWidth": 111,
+    "anchor": 0,
+    "lineStep": 16
+  },
+  {
+    "token": 4456468,
+    "rect": [
+      0,
+      174,
+      189,
+      190
+    ],
+    "ink": [
+      1,
+      178
+    ],
+    "capHeight": 10,
+    "color": 16777215,
+    "text": "ENZO FERRARI",
+    "inkWidth": 81,
+    "anchor": 0,
+    "lineStep": 16
+  },
+  {
+    "token": 4456468,
+    "rect": [
+      0,
+      190,
+      189,
+      206
+    ],
+    "ink": [
+      1,
+      194
+    ],
+    "capHeight": 10,
+    "color": 16777215,
+    "text": "F40",
+    "inkWidth": 19,
+    "anchor": 0,
+    "lineStep": 16
+  },
+  {
+    "token": 4456468,
+    "rect": [
+      0,
+      206,
+      189,
+      222
+    ],
+    "ink": [
+      1,
+      210
+    ],
+    "capHeight": 10,
+    "color": 16777215,
+    "text": "F50",
+    "inkWidth": 19,
+    "anchor": 0,
+    "lineStep": 16
+  },
+  {
+    "token": 4456468,
+    "rect": [
+      189,
+      110,
+      378,
+      126
+    ],
+    "ink": [
+      190,
+      114
+    ],
+    "capHeight": 10,
+    "color": 16777215,
+    "text": "250 GTO",
+    "inkWidth": 44,
+    "anchor": 0,
+    "lineStep": 16
+  },
+  {
+    "token": 4456468,
+    "rect": [
+      189,
+      126,
+      378,
+      142
+    ],
+    "ink": [
+      190,
+      130
+    ],
+    "capHeight": 10,
+    "color": 16777215,
+    "text": "328 GTS",
+    "inkWidth": 44,
+    "anchor": 0,
+    "lineStep": 16
+  },
+  {
+    "token": 4456468,
+    "rect": [
+      189,
+      142,
+      378,
+      158
+    ],
+    "ink": [
+      190,
+      146
+    ],
+    "capHeight": 10,
+    "color": 16777215,
+    "text": "512 BB",
+    "inkWidth": 37,
+    "anchor": 0,
+    "lineStep": 16
+  },
+  {
+    "token": 4456468,
+    "rect": [
+      189,
+      158,
+      378,
+      174
+    ],
+    "ink": [
+      190,
+      162
+    ],
+    "capHeight": 10,
+    "color": 16777215,
+    "text": "SUPERAMERICA",
+    "inkWidth": 91,
+    "anchor": 0,
+    "lineStep": 16
+  },
+  {
+    "token": 4456468,
+    "rect": [
+      189,
+      174,
+      378,
+      190
+    ],
+    "ink": [
+      189,
+      178
+    ],
+    "capHeight": 10,
+    "color": 16777215,
+    "text": "DINO 246 GTS",
+    "inkWidth": 75,
+    "anchor": 0,
+    "lineStep": 16
+  },
+  {
+    "token": 4456468,
+    "rect": [
+      189,
+      190,
+      378,
+      206
+    ],
+    "ink": [
+      190,
+      194
+    ],
+    "capHeight": 10,
+    "color": 16777215,
+    "text": "F355 SPIDER",
+    "inkWidth": 71,
+    "anchor": 0,
+    "lineStep": 16
+  },
+  {
+    "token": 4456468,
+    "rect": [
+      189,
+      206,
+      378,
+      222
+    ],
+    "ink": [
+      190,
+      210
+    ],
+    "capHeight": 10,
+    "color": 16777215,
+    "text": "F430",
+    "inkWidth": 26,
+    "anchor": 0,
+    "lineStep": 16
+  },
+  {
+    "token": 4456468,
+    "rect": [
+      351,
+      242,
+      431,
+      256
+    ],
+    "ink": [
+      352,
+      246
+    ],
+    "capHeight": 10,
+    "color": 16777215,
+    "text": "TUNED",
+    "inkWidth": 34,
+    "anchor": 0,
+    "lineStep": 16
+  },
+  {
+    "token": 4456468,
+    "rect": [
+      431,
+      242,
+      511,
+      256
+    ],
+    "ink": [
+      432,
+      245
+    ],
+    "capHeight": 10,
+    "color": 16777215,
+    "text": "NORMAL",
+    "inkWidth": 44,
+    "anchor": 0,
+    "lineStep": 16
+  },
+  {
+    "token": 4456469,
+    "rect": [
+      0,
+      46,
+      245,
+      68
+    ],
+    "ink": [
+      1,
+      49
+    ],
+    "capHeight": 16,
+    "inkWidth": 67,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "ALPINE"
+  },
+  {
+    "token": 4456469,
+    "rect": [
+      0,
+      68,
+      245,
+      90
+    ],
+    "ink": [
+      0,
+      72
+    ],
+    "capHeight": 16,
+    "inkWidth": 95,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "CAPE WAY"
+  },
+  {
+    "token": 4456469,
+    "rect": [
+      0,
+      90,
+      245,
+      112
+    ],
+    "ink": [
+      1,
+      93
+    ],
+    "capHeight": 16,
+    "inkWidth": 170,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "CLOUDY HIGHLAND"
+  },
+  {
+    "token": 4456469,
+    "rect": [
+      0,
+      112,
+      245,
+      134
+    ],
+    "ink": [
+      1,
+      116
+    ],
+    "capHeight": 16,
+    "inkWidth": 101,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "DEEP LAKE"
+  },
+  {
+    "token": 4456469,
+    "rect": [
+      0,
+      134,
+      245,
+      156
+    ],
+    "ink": [
+      2,
+      137
+    ],
+    "capHeight": 16,
+    "inkWidth": 138,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "GHOST FOREST"
+  },
+  {
+    "token": 4456469,
+    "rect": [
+      0,
+      156,
+      245,
+      178
+    ],
+    "ink": [
+      2,
+      159
+    ],
+    "capHeight": 16,
+    "inkWidth": 205,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "INDUSTRIAL COMPLEX"
+  },
+  {
+    "token": 4456469,
+    "rect": [
+      0,
+      178,
+      245,
+      200
+    ],
+    "ink": [
+      0,
+      181
+    ],
+    "capHeight": 16,
+    "inkWidth": 116,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "PALM BEACH"
+  },
+  {
+    "token": 4456469,
+    "rect": [
+      0,
+      200,
+      245,
+      222
+    ],
+    "ink": [
+      1,
+      203
+    ],
+    "capHeight": 16,
+    "inkWidth": 133,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "TULIP GARDEN"
+  },
+  {
+    "token": 4456469,
+    "rect": [
+      245,
+      68,
+      490,
+      90
+    ],
+    "ink": [
+      246,
+      71
+    ],
+    "capHeight": 16,
+    "inkWidth": 144,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "ANCIENT RUINS"
+  },
+  {
+    "token": 4456469,
+    "rect": [
+      245,
+      90,
+      490,
+      112
+    ],
+    "ink": [
+      245,
+      93
+    ],
+    "capHeight": 16,
+    "inkWidth": 128,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "CASTLE WALL"
+  },
+  {
+    "token": 4456469,
+    "rect": [
+      245,
+      112,
+      490,
+      134
+    ],
+    "ink": [
+      245,
+      114
+    ],
+    "capHeight": 16,
+    "inkWidth": 195,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "CONIFEROUS FOREST"
+  },
+  {
+    "token": 4456469,
+    "rect": [
+      245,
+      134,
+      490,
+      156
+    ],
+    "ink": [
+      245,
+      136
+    ],
+    "capHeight": 16,
+    "inkWidth": 72,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "DESERT"
+  },
+  {
+    "token": 4456469,
+    "rect": [
+      245,
+      156,
+      490,
+      178
+    ],
+    "ink": [
+      246,
+      159
+    ],
+    "capHeight": 16,
+    "inkWidth": 171,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "IMPERIAL AVENUE"
+  },
+  {
+    "token": 4456469,
+    "rect": [
+      245,
+      178,
+      490,
+      200
+    ],
+    "ink": [
+      246,
+      181
+    ],
+    "capHeight": 16,
+    "inkWidth": 117,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "METROPOLIS"
+  },
+  {
+    "token": 4456469,
+    "rect": [
+      245,
+      200,
+      490,
+      222
+    ],
+    "ink": [
+      246,
+      203
+    ],
+    "capHeight": 16,
+    "inkWidth": 158,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "SNOW MOUNTAIN"
+  },
+  {
+    "token": 4456474,
+    "rect": [
+      0,
+      18,
+      245,
+      40
+    ],
+    "ink": [
+      1,
+      22
+    ],
+    "capHeight": 16,
+    "inkWidth": 47,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "GOAL"
+  },
+  {
+    "token": 4456474,
+    "rect": [
+      0,
+      40,
+      245,
+      62
+    ],
+    "ink": [
+      0,
+      43
+    ],
+    "capHeight": 16,
+    "inkWidth": 64,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "GOAL B"
+  },
+  {
+    "token": 4456474,
+    "rect": [
+      0,
+      62,
+      245,
+      84
+    ],
+    "ink": [
+      0,
+      66
+    ],
+    "capHeight": 16,
+    "inkWidth": 64,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "GOAL D"
+  },
+  {
+    "token": 4456474,
+    "rect": [
+      0,
+      84,
+      245,
+      106
+    ],
+    "ink": [
+      1,
+      87
+    ],
+    "capHeight": 16,
+    "inkWidth": 87,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "OUTRUN2"
+  },
+  {
+    "token": 4456474,
+    "rect": [
+      0,
+      106,
+      245,
+      128
+    ],
+    "ink": [
+      0,
+      109
+    ],
+    "capHeight": 16,
+    "inkWidth": 59,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "STAGE"
+  },
+  {
+    "token": 4456474,
+    "rect": [
+      245,
+      18,
+      490,
+      40
+    ],
+    "ink": [
+      245,
+      22
+    ],
+    "capHeight": 16,
+    "inkWidth": 208,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "15 STAGE CONTINUOUS"
+  },
+  {
+    "token": 4456474,
+    "rect": [
+      245,
+      40,
+      490,
+      62
+    ],
+    "ink": [
+      245,
+      43
+    ],
+    "capHeight": 16,
+    "inkWidth": 65,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "GOAL A"
+  },
+  {
+    "token": 4456474,
+    "rect": [
+      245,
+      62,
+      490,
+      84
+    ],
+    "ink": [
+      245,
+      66
+    ],
+    "capHeight": 16,
+    "inkWidth": 64,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "GOAL C"
+  },
+  {
+    "token": 4456474,
+    "rect": [
+      245,
+      84,
+      490,
+      106
+    ],
+    "ink": [
+      245,
+      88
+    ],
+    "capHeight": 16,
+    "inkWidth": 64,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "GOAL E"
+  },
+  {
+    "token": 4456474,
+    "rect": [
+      245,
+      106,
+      490,
+      128
+    ],
+    "ink": [
+      246,
+      108
+    ],
+    "capHeight": 16,
+    "inkWidth": 110,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "OUTRUN2SP"
+  },
+  {
+    "token": 4456477,
+    "rect": [
+      0,
+      80,
+      245,
+      102
+    ],
+    "ink": [
+      1,
+      84
+    ],
+    "capHeight": 16,
+    "inkWidth": 93,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "BAY AREA"
+  },
+  {
+    "token": 4456477,
+    "rect": [
+      0,
+      102,
+      245,
+      124
+    ],
+    "ink": [
+      1,
+      106
+    ],
+    "capHeight": 16,
+    "inkWidth": 75,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "CANYON"
+  },
+  {
+    "token": 4456477,
+    "rect": [
+      0,
+      124,
+      245,
+      146
+    ],
+    "ink": [
+      1,
+      128
+    ],
+    "capHeight": 16,
+    "inkWidth": 154,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "FLORAL VILLAGE"
+  },
+  {
+    "token": 4456477,
+    "rect": [
+      0,
+      146,
+      245,
+      168
+    ],
+    "ink": [
+      0,
+      149
+    ],
+    "capHeight": 16,
+    "inkWidth": 98,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "ICE SCAPE"
+  },
+  {
+    "token": 4456477,
+    "rect": [
+      0,
+      168,
+      245,
+      190
+    ],
+    "ink": [
+      1,
+      172
+    ],
+    "capHeight": 16,
+    "inkWidth": 73,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "LEGEND"
+  },
+  {
+    "token": 4456477,
+    "rect": [
+      0,
+      190,
+      245,
+      212
+    ],
+    "ink": [
+      1,
+      195
+    ],
+    "capHeight": 16,
+    "inkWidth": 105,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "MILKY WAY"
+  },
+  {
+    "token": 4456477,
+    "rect": [
+      0,
+      212,
+      245,
+      234
+    ],
+    "ink": [
+      1,
+      216
+    ],
+    "capHeight": 16,
+    "inkWidth": 134,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "SKYSCRAPERS"
+  },
+  {
+    "token": 4456477,
+    "rect": [
+      0,
+      234,
+      245,
+      256
+    ],
+    "ink": [
+      1,
+      237
+    ],
+    "capHeight": 16,
+    "inkWidth": 122,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "WATERFALLS"
+  },
+  {
+    "token": 4456477,
+    "rect": [
+      245,
+      102,
+      490,
+      124
+    ],
+    "ink": [
+      246,
+      104
+    ],
+    "capHeight": 16,
+    "inkWidth": 108,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "BIG FOREST"
+  },
+  {
+    "token": 4456477,
+    "rect": [
+      245,
+      124,
+      490,
+      146
+    ],
+    "ink": [
+      246,
+      128
+    ],
+    "capHeight": 16,
+    "inkWidth": 127,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "CASINO TOWN"
+  },
+  {
+    "token": 4456477,
+    "rect": [
+      245,
+      146,
+      490,
+      168
+    ],
+    "ink": [
+      246,
+      150
+    ],
+    "capHeight": 16,
+    "inkWidth": 143,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "GIANT STATUES"
+  },
+  {
+    "token": 4456477,
+    "rect": [
+      245,
+      168,
+      490,
+      190
+    ],
+    "ink": [
+      245,
+      172
+    ],
+    "capHeight": 16,
+    "inkWidth": 72,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "JUNGLE"
+  },
+  {
+    "token": 4456477,
+    "rect": [
+      245,
+      190,
+      490,
+      212
+    ],
+    "ink": [
+      246,
+      193
+    ],
+    "capHeight": 16,
+    "inkWidth": 94,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "LOST CITY"
+  },
+  {
+    "token": 4456477,
+    "rect": [
+      245,
+      212,
+      490,
+      234
+    ],
+    "ink": [
+      245,
+      216
+    ],
+    "capHeight": 16,
+    "inkWidth": 145,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "NATIONAL PARK"
+  },
+  {
+    "token": 4456477,
+    "rect": [
+      245,
+      234,
+      490,
+      256
+    ],
+    "ink": [
+      246,
+      238
+    ],
+    "capHeight": 16,
+    "inkWidth": 131,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "SUNNY BEACH"
+  },
+  {
+    "token": 4456482,
+    "rect": [
+      0,
+      41,
+      216,
+      60
+    ],
+    "ink": [
+      1,
+      46
+    ],
+    "capHeight": 11,
+    "inkWidth": 156,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "You cannot buy this item yet"
+  },
+  {
+    "token": 4456482,
+    "rect": [
+      0,
+      60,
+      239,
+      79
+    ],
+    "ink": [
+      1,
+      63
+    ],
+    "capHeight": 13,
+    "color": 16777215,
+    "text": "BONUS MATERIAL",
+    "inkWidth": 0,
+    "anchor": 0,
+    "lineStep": 21
+  },
+  {
+    "token": 4456482,
+    "rect": [
+      0,
+      79,
+      239,
+      98
+    ],
+    "ink": [
+      0,
+      82
+    ],
+    "capHeight": 13,
+    "color": 16777215,
+    "text": "COURSES",
+    "inkWidth": 0,
+    "anchor": 0,
+    "lineStep": 21
+  },
+  {
+    "token": 4456482,
+    "rect": [
+      0,
+      98,
+      239,
+      117
+    ],
+    "ink": [
+      1,
+      101
+    ],
+    "capHeight": 13,
+    "color": 16777215,
+    "text": "GAME MODES",
+    "inkWidth": 0,
+    "anchor": 0,
+    "lineStep": 21
+  },
+  {
+    "token": 4456482,
+    "rect": [
+      0,
+      117,
+      240,
+      136
+    ],
+    "ink": [
+      1,
+      121
+    ],
+    "capHeight": 11,
+    "inkWidth": 140,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "Alberto's Antics Vol.1"
+  },
+  {
+    "token": 4456482,
+    "rect": [
+      0,
+      136,
+      240,
+      155
+    ],
+    "ink": [
+      1,
+      140
+    ],
+    "capHeight": 11,
+    "inkWidth": 140,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "Alberto's Antics Vol.3"
+  },
+  {
+    "token": 4456482,
+    "rect": [
+      0,
+      155,
+      240,
+      174
+    ],
+    "ink": [
+      1,
+      159
+    ],
+    "capHeight": 11,
+    "inkWidth": 140,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "Alberto's Antics Vol.5"
+  },
+  {
+    "token": 4456482,
+    "rect": [
+      0,
+      174,
+      240,
+      193
+    ],
+    "ink": [
+      0,
+      178
+    ],
+    "capHeight": 11,
+    "inkWidth": 88,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "CAR COLORS"
+  },
+  {
+    "token": 4456482,
+    "rect": [
+      0,
+      193,
+      240,
+      212
+    ],
+    "ink": [
+      2,
+      196
+    ],
+    "capHeight": 11,
+    "inkWidth": 104,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "Keep Your Heart"
+  },
+  {
+    "token": 4456482,
+    "rect": [
+      0,
+      212,
+      240,
+      231
+    ],
+    "ink": [
+      2,
+      216
+    ],
+    "capHeight": 11,
+    "inkWidth": 149,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "Magical Sound Shower"
+  },
+  {
+    "token": 4456482,
+    "rect": [
+      207,
+      237,
+      447,
+      256
+    ],
+    "ink": [
+      209,
+      242
+    ],
+    "capHeight": 11,
+    "inkWidth": 77,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "Night Flight"
+  },
+  {
+    "token": 4456482,
+    "rect": [
+      216,
+      41,
+      432,
+      60
+    ],
+    "ink": [
+      216,
+      46
+    ],
+    "capHeight": 11,
+    "inkWidth": 142,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "You already own this item"
+  },
+  {
+    "token": 4456482,
+    "rect": [
+      239,
+      60,
+      478,
+      79
+    ],
+    "ink": [
+      240,
+      63
+    ],
+    "capHeight": 13,
+    "color": 16777215,
+    "text": "BGMUSIC",
+    "inkWidth": 0,
+    "anchor": 0,
+    "lineStep": 21
+  },
+  {
+    "token": 4456482,
+    "rect": [
+      239,
+      79,
+      478,
+      98
+    ],
+    "ink": [
+      240,
+      80
+    ],
+    "capHeight": 16,
+    "color": 16777215,
+    "text": "CAR COLOURS",
+    "inkWidth": 0,
+    "anchor": 0,
+    "lineStep": 26
+  },
+  {
+    "token": 4456482,
+    "rect": [
+      239,
+      98,
+      478,
+      117
+    ],
+    "ink": [
+      240,
+      101
+    ],
+    "capHeight": 13,
+    "color": 16777215,
+    "text": "FERRARI'S",
+    "inkWidth": 0,
+    "anchor": 0,
+    "lineStep": 21
+  },
+  {
+    "token": 4456482,
+    "rect": [
+      240,
+      117,
+      479,
+      136
+    ],
+    "ink": [
+      241,
+      121
+    ],
+    "capHeight": 13,
+    "color": 16777215,
+    "text": "SHOWROOM ITEMS",
+    "inkWidth": 0,
+    "anchor": 0,
+    "lineStep": 21
+  },
+  {
+    "token": 4456482,
+    "rect": [
+      240,
+      136,
+      480,
+      155
+    ],
+    "ink": [
+      241,
+      140
+    ],
+    "capHeight": 11,
+    "inkWidth": 140,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "Alberto's Antics Vol.2"
+  },
+  {
+    "token": 4456482,
+    "rect": [
+      240,
+      155,
+      480,
+      174
+    ],
+    "ink": [
+      241,
+      159
+    ],
+    "capHeight": 11,
+    "inkWidth": 140,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "Alberto's Antics Vol.4"
+  },
+  {
+    "token": 4456482,
+    "rect": [
+      240,
+      174,
+      480,
+      193
+    ],
+    "ink": [
+      241,
+      178
+    ],
+    "capHeight": 11,
+    "inkWidth": 30,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "BGM"
+  },
+  {
+    "token": 4456482,
+    "rect": [
+      240,
+      193,
+      480,
+      212
+    ],
+    "ink": [
+      241,
+      197
+    ],
+    "capHeight": 11,
+    "inkWidth": 109,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "FERRARI CARS"
+  },
+  {
+    "token": 4456482,
+    "rect": [
+      240,
+      212,
+      480,
+      231
+    ],
+    "ink": [
+      242,
+      216
+    ],
+    "capHeight": 11,
+    "inkWidth": 104,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "Life Was A Bore"
+  },
+  {
+    "token": 4456483,
+    "rect": [
+      0,
+      37,
+      240,
+      56
+    ],
+    "ink": [
+      1,
+      41
+    ],
+    "capHeight": 11,
+    "inkWidth": 57,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "250 GTO"
+  },
+  {
+    "token": 4456483,
+    "rect": [
+      0,
+      56,
+      240,
+      75
+    ],
+    "ink": [
+      1,
+      59
+    ],
+    "capHeight": 11,
+    "inkWidth": 57,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "288 GTO"
+  },
+  {
+    "token": 4456483,
+    "rect": [
+      0,
+      75,
+      240,
+      94
+    ],
+    "ink": [
+      1,
+      78
+    ],
+    "capHeight": 11,
+    "inkWidth": 57,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "328 GTS"
+  },
+  {
+    "token": 4456483,
+    "rect": [
+      0,
+      94,
+      240,
+      113
+    ],
+    "ink": [
+      0,
+      98
+    ],
+    "capHeight": 11,
+    "inkWidth": 83,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "360 SPIDER"
+  },
+  {
+    "token": 4456483,
+    "rect": [
+      0,
+      113,
+      240,
+      132
+    ],
+    "ink": [
+      1,
+      117
+    ],
+    "capHeight": 11,
+    "inkWidth": 127,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "365 GTS/4 DAYTONA"
+  },
+  {
+    "token": 4456483,
+    "rect": [
+      0,
+      132,
+      240,
+      151
+    ],
+    "ink": [
+      2,
+      136
+    ],
+    "capHeight": 11,
+    "inkWidth": 48,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "512 BB"
+  },
+  {
+    "token": 4456483,
+    "rect": [
+      0,
+      151,
+      240,
+      170
+    ],
+    "ink": [
+      1,
+      155
+    ],
+    "capHeight": 11,
+    "inkWidth": 112,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "550 BARCHETTA"
+  },
+  {
+    "token": 4456483,
+    "rect": [
+      0,
+      170,
+      240,
+      189
+    ],
+    "ink": [
+      1,
+      174
+    ],
+    "capHeight": 11,
+    "inkWidth": 114,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "SUPERAMERICA"
+  },
+  {
+    "token": 4456483,
+    "rect": [
+      0,
+      189,
+      240,
+      208
+    ],
+    "ink": [
+      1,
+      193
+    ],
+    "capHeight": 11,
+    "inkWidth": 97,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "DINO 246 GTS"
+  },
+  {
+    "token": 4456483,
+    "rect": [
+      0,
+      208,
+      240,
+      227
+    ],
+    "ink": [
+      2,
+      211
+    ],
+    "capHeight": 11,
+    "inkWidth": 103,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "ENZO FERRARI"
+  },
+  {
+    "token": 4456483,
+    "rect": [
+      0,
+      227,
+      240,
+      246
+    ],
+    "ink": [
+      2,
+      231
+    ],
+    "capHeight": 11,
+    "inkWidth": 91,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "F355 SPIDER"
+  },
+  {
+    "token": 4456483,
+    "rect": [
+      0,
+      246,
+      240,
+      265
+    ],
+    "ink": [
+      2,
+      250
+    ],
+    "capHeight": 11,
+    "inkWidth": 25,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "F40"
+  },
+  {
+    "token": 4456483,
+    "rect": [
+      0,
+      265,
+      240,
+      284
+    ],
+    "ink": [
+      2,
+      269
+    ],
+    "capHeight": 11,
+    "inkWidth": 33,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "F430"
+  },
+  {
+    "token": 4456483,
+    "rect": [
+      0,
+      284,
+      240,
+      303
+    ],
+    "ink": [
+      1,
+      288
+    ],
+    "capHeight": 11,
+    "inkWidth": 25,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "F50"
+  },
+  {
+    "token": 4456483,
+    "rect": [
+      0,
+      303,
+      240,
+      322
+    ],
+    "ink": [
+      2,
+      307
+    ],
+    "capHeight": 11,
+    "inkWidth": 95,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "TESTAROSSA"
+  },
+  {
+    "token": 4456483,
+    "rect": [
+      0,
+      322,
+      240,
+      341
+    ],
+    "ink": [
+      2,
+      326
+    ],
+    "capHeight": 11,
+    "inkWidth": 98,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "Passing Breeze"
+  },
+  {
+    "token": 4456483,
+    "rect": [
+      0,
+      341,
+      240,
+      360
+    ],
+    "ink": [
+      1,
+      344
+    ],
+    "capHeight": 11,
+    "inkWidth": 68,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "Risky Ride"
+  },
+  {
+    "token": 4456483,
+    "rect": [
+      0,
+      360,
+      240,
+      379
+    ],
+    "ink": [
+      2,
+      364
+    ],
+    "capHeight": 11,
+    "inkWidth": 110,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "Rush A Difficulty"
+  },
+  {
+    "token": 4456483,
+    "rect": [
+      0,
+      379,
+      240,
+      398
+    ],
+    "ink": [
+      2,
+      382
+    ],
+    "capHeight": 11,
+    "inkWidth": 110,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "Shake The Street"
+  },
+  {
+    "token": 4456483,
+    "rect": [
+      0,
+      398,
+      240,
+      417
+    ],
+    "ink": [
+      1,
+      402
+    ],
+    "capHeight": 11,
+    "inkWidth": 78,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "Shiny World"
+  },
+  {
+    "token": 4456483,
+    "rect": [
+      0,
+      417,
+      240,
+      436
+    ],
+    "ink": [
+      1,
+      421
+    ],
+    "capHeight": 11,
+    "inkWidth": 82,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "Splash Wave"
+  },
+  {
+    "token": 4456483,
+    "rect": [
+      0,
+      436,
+      240,
+      455
+    ],
+    "ink": [
+      1,
+      440
+    ],
+    "capHeight": 11,
+    "inkWidth": 92,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "Who Are You?"
+  },
+  {
+    "token": 4456483,
+    "rect": [
+      0,
+      455,
+      240,
+      474
+    ],
+    "ink": [
+      0,
+      459
+    ],
+    "capHeight": 11,
+    "inkWidth": 159,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "Journey Mode / Random"
+  },
+  {
+    "token": 4456483,
+    "rect": [
+      0,
+      474,
+      240,
+      493
+    ],
+    "ink": [
+      1,
+      477
+    ],
+    "capHeight": 11,
+    "inkWidth": 84,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "OutRun 1986"
+  },
+  {
+    "token": 4456483,
+    "rect": [
+      0,
+      493,
+      240,
+      512
+    ],
+    "ink": [
+      1,
+      496
+    ],
+    "capHeight": 11,
+    "inkWidth": 133,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "OutRun Mode / 15 C."
+  },
+  {
+    "token": 4456484,
+    "rect": [
+      0,
+      56,
+      240,
+      75
+    ],
+    "ink": [
+      1,
+      60
+    ],
+    "capHeight": 11,
+    "inkWidth": 72,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "Castle Wall"
+  },
+  {
+    "token": 4456484,
+    "rect": [
+      0,
+      75,
+      240,
+      94
+    ],
+    "ink": [
+      0,
+      79
+    ],
+    "capHeight": 11,
+    "inkWidth": 82,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "Casino Town"
+  },
+  {
+    "token": 4456484,
+    "rect": [
+      0,
+      94,
+      240,
+      113
+    ],
+    "ink": [
+      1,
+      98
+    ],
+    "capHeight": 11,
+    "inkWidth": 105,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "Cloudy Highland"
+  },
+  {
+    "token": 4456484,
+    "rect": [
+      0,
+      113,
+      240,
+      132
+    ],
+    "ink": [
+      1,
+      116
+    ],
+    "capHeight": 11,
+    "inkWidth": 115,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "Coniferous Forest"
+  },
+  {
+    "token": 4456484,
+    "rect": [
+      0,
+      132,
+      240,
+      151
+    ],
+    "ink": [
+      0,
+      135
+    ],
+    "capHeight": 11,
+    "inkWidth": 65,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "Deep Lake"
+  },
+  {
+    "token": 4456484,
+    "rect": [
+      0,
+      151,
+      240,
+      170
+    ],
+    "ink": [
+      2,
+      155
+    ],
+    "capHeight": 11,
+    "inkWidth": 41,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "Desert"
+  },
+  {
+    "token": 4456484,
+    "rect": [
+      0,
+      170,
+      240,
+      189
+    ],
+    "ink": [
+      1,
+      173
+    ],
+    "capHeight": 11,
+    "inkWidth": 86,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "Floral Village"
+  },
+  {
+    "token": 4456484,
+    "rect": [
+      0,
+      189,
+      240,
+      208
+    ],
+    "ink": [
+      1,
+      192
+    ],
+    "capHeight": 11,
+    "inkWidth": 81,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "Ghost Forest"
+  },
+  {
+    "token": 4456484,
+    "rect": [
+      0,
+      208,
+      240,
+      227
+    ],
+    "ink": [
+      0,
+      212
+    ],
+    "capHeight": 11,
+    "inkWidth": 90,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "Giant Statues"
+  },
+  {
+    "token": 4456484,
+    "rect": [
+      0,
+      227,
+      240,
+      246
+    ],
+    "ink": [
+      0,
+      231
+    ],
+    "capHeight": 11,
+    "inkWidth": 64,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "Ice Scape"
+  },
+  {
+    "token": 4456484,
+    "rect": [
+      0,
+      246,
+      240,
+      265
+    ],
+    "ink": [
+      2,
+      249
+    ],
+    "capHeight": 11,
+    "inkWidth": 104,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "Imperial Avenue"
+  },
+  {
+    "token": 4456484,
+    "rect": [
+      0,
+      265,
+      240,
+      284
+    ],
+    "ink": [
+      1,
+      270
+    ],
+    "capHeight": 11,
+    "inkWidth": 123,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "Industrial Complex"
+  },
+  {
+    "token": 4456484,
+    "rect": [
+      0,
+      284,
+      240,
+      303
+    ],
+    "ink": [
+      1,
+      288
+    ],
+    "capHeight": 11,
+    "inkWidth": 41,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "Jungle"
+  },
+  {
+    "token": 4456484,
+    "rect": [
+      0,
+      303,
+      240,
+      322
+    ],
+    "ink": [
+      2,
+      306
+    ],
+    "capHeight": 11,
+    "inkWidth": 45,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "Legend"
+  },
+  {
+    "token": 4456484,
+    "rect": [
+      0,
+      322,
+      240,
+      341
+    ],
+    "ink": [
+      0,
+      326
+    ],
+    "capHeight": 11,
+    "inkWidth": 59,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "Lost City"
+  },
+  {
+    "token": 4456484,
+    "rect": [
+      0,
+      341,
+      240,
+      360
+    ],
+    "ink": [
+      0,
+      345
+    ],
+    "capHeight": 11,
+    "inkWidth": 70,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "Metropolis"
+  },
+  {
+    "token": 4456484,
+    "rect": [
+      0,
+      360,
+      240,
+      379
+    ],
+    "ink": [
+      2,
+      363
+    ],
+    "capHeight": 11,
+    "inkWidth": 68,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "Milky Way"
+  },
+  {
+    "token": 4456484,
+    "rect": [
+      0,
+      379,
+      240,
+      398
+    ],
+    "ink": [
+      1,
+      383
+    ],
+    "capHeight": 11,
+    "inkWidth": 89,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "National Park"
+  },
+  {
+    "token": 4456484,
+    "rect": [
+      0,
+      398,
+      240,
+      417
+    ],
+    "ink": [
+      1,
+      402
+    ],
+    "capHeight": 11,
+    "inkWidth": 75,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "Palm Beach"
+  },
+  {
+    "token": 4456484,
+    "rect": [
+      0,
+      417,
+      240,
+      436
+    ],
+    "ink": [
+      0,
+      421
+    ],
+    "capHeight": 11,
+    "inkWidth": 78,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "Skyscrapers"
+  },
+  {
+    "token": 4456484,
+    "rect": [
+      0,
+      436,
+      240,
+      455
+    ],
+    "ink": [
+      2,
+      439
+    ],
+    "capHeight": 11,
+    "inkWidth": 101,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "Snow Mountain"
+  },
+  {
+    "token": 4456484,
+    "rect": [
+      0,
+      455,
+      240,
+      474
+    ],
+    "ink": [
+      0,
+      459
+    ],
+    "capHeight": 11,
+    "inkWidth": 84,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "Sunny Beach"
+  },
+  {
+    "token": 4456484,
+    "rect": [
+      0,
+      474,
+      240,
+      493
+    ],
+    "ink": [
+      1,
+      477
+    ],
+    "capHeight": 11,
+    "inkWidth": 86,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "Tulip Garden"
+  },
+  {
+    "token": 4456484,
+    "rect": [
+      0,
+      493,
+      240,
+      512
+    ],
+    "ink": [
+      0,
+      497
+    ],
+    "capHeight": 11,
+    "inkWidth": 69,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "Waterfalls"
+  },
+  {
+    "token": 4456485,
+    "rect": [
+      0,
+      123,
+      240,
+      142
+    ],
+    "ink": [
+      1,
+      127
+    ],
+    "capHeight": 11,
+    "inkWidth": 164,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "Time Attack Mode / 15 C."
+  },
+  {
+    "token": 4456485,
+    "rect": [
+      0,
+      142,
+      240,
+      161
+    ],
+    "ink": [
+      1,
+      146
+    ],
+    "capHeight": 11,
+    "inkWidth": 41,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "Alpine"
+  },
+  {
+    "token": 4456485,
+    "rect": [
+      0,
+      161,
+      240,
+      180
+    ],
+    "ink": [
+      0,
+      165
+    ],
+    "capHeight": 11,
+    "inkWidth": 91,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "Ancient Ruins"
+  },
+  {
+    "token": 4456485,
+    "rect": [
+      0,
+      180,
+      240,
+      199
+    ],
+    "ink": [
+      0,
+      184
+    ],
+    "capHeight": 11,
+    "inkWidth": 58,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "Bay Area"
+  },
+  {
+    "token": 4456485,
+    "rect": [
+      0,
+      199,
+      240,
+      218
+    ],
+    "ink": [
+      1,
+      203
+    ],
+    "capHeight": 11,
+    "inkWidth": 66,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "Big Forest"
+  },
+  {
+    "token": 4456485,
+    "rect": [
+      0,
+      218,
+      240,
+      237
+    ],
+    "ink": [
+      0,
+      222
+    ],
+    "capHeight": 11,
+    "inkWidth": 47,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "Canyon"
+  },
+  {
+    "token": 4456485,
+    "rect": [
+      0,
+      237,
+      240,
+      256
+    ],
+    "ink": [
+      1,
+      241
+    ],
+    "capHeight": 11,
+    "inkWidth": 63,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "Cape Way"
+  },
+  {
+    "token": 4456486,
+    "rect": [
+      0,
+      96,
+      440,
+      136
+    ],
+    "ink": [
+      2,
+      108
+    ],
+    "capHeight": 23,
+    "inkWidth": 161,
+    "anchor": 0,
+    "lineStep": 37,
+    "color": 16777215,
+    "text": "SHOWROOM"
+  },
+  {
+    "token": 4456486,
+    "rect": [
+      0,
+      136,
+      440,
+      176
+    ],
+    "ink": [
+      2,
+      147
+    ],
+    "capHeight": 23,
+    "inkWidth": 213,
+    "anchor": 0,
+    "lineStep": 37,
+    "color": 16777215,
+    "text": "SELECT MODE"
+  },
+  {
+    "token": 4456486,
+    "rect": [
+      0,
+      176,
+      440,
+      216
+    ],
+    "ink": [
+      2,
+      187
+    ],
+    "capHeight": 23,
+    "inkWidth": 205,
+    "anchor": 0,
+    "lineStep": 37,
+    "color": 16777215,
+    "text": "SELECT RACE"
+  },
+  {
+    "token": 4456486,
+    "rect": [
+      0,
+      216,
+      440,
+      256
+    ],
+    "ink": [
+      1,
+      226
+    ],
+    "capHeight": 23,
+    "inkWidth": 223,
+    "anchor": 0,
+    "lineStep": 37,
+    "color": 16777215,
+    "text": "SELECT STAGE"
+  },
+  {
+    "token": 4456487,
+    "rect": [
+      0,
+      10,
+      235,
+      32
+    ],
+    "ink": [
+      6,
+      13
+    ],
+    "capHeight": 16,
+    "inkWidth": 147,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "550 BARCHETTA"
+  },
+  {
+    "token": 4456487,
+    "rect": [
+      235,
+      10,
+      312,
+      32
+    ],
+    "ink": [
+      240,
+      13
+    ],
+    "capHeight": 16,
+    "inkWidth": 43,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "F430"
+  },
+  {
+    "token": 4456488,
+    "rect": [
+      0,
+      4,
+      61,
+      24
+    ],
+    "ink": [
+      0,
+      8
+    ],
+    "capHeight": 13,
+    "inkWidth": 43,
+    "anchor": 0,
+    "lineStep": 21,
+    "color": 16768256,
+    "text": "GOAL A"
+  },
+  {
+    "token": 4456488,
+    "rect": [
+      0,
+      24,
+      61,
+      44
+    ],
+    "ink": [
+      0,
+      28
+    ],
+    "capHeight": 13,
+    "inkWidth": 42,
+    "anchor": 0,
+    "lineStep": 21,
+    "color": 16768256,
+    "text": "GOAL C"
+  },
+  {
+    "token": 4456488,
+    "rect": [
+      0,
+      44,
+      61,
+      64
+    ],
+    "ink": [
+      0,
+      49
+    ],
+    "capHeight": 13,
+    "inkWidth": 43,
+    "anchor": 0,
+    "lineStep": 21,
+    "color": 16768256,
+    "text": "GOAL E"
+  },
+  {
+    "token": 4456488,
+    "rect": [
+      61,
+      4,
+      122,
+      24
+    ],
+    "ink": [
+      61,
+      9
+    ],
+    "capHeight": 13,
+    "inkWidth": 47,
+    "anchor": 0,
+    "lineStep": 21,
+    "color": 16768256,
+    "text": "15 CON."
+  },
+  {
+    "token": 4456488,
+    "rect": [
+      61,
+      24,
+      122,
+      44
+    ],
+    "ink": [
+      61,
+      28
+    ],
+    "capHeight": 13,
+    "inkWidth": 43,
+    "anchor": 0,
+    "lineStep": 21,
+    "color": 16768256,
+    "text": "GOAL B"
+  },
+  {
+    "token": 4456488,
+    "rect": [
+      61,
+      44,
+      122,
+      64
+    ],
+    "ink": [
+      61,
+      49
+    ],
+    "capHeight": 13,
+    "inkWidth": 42,
+    "anchor": 0,
+    "lineStep": 21,
+    "color": 16768256,
+    "text": "GOAL D"
+  },
+  {
+    "token": 4456497,
+    "rect": [
+      0,
+      223,
+      236,
+      240
+    ],
+    "ink": [
+      123,
+      226
+    ],
+    "capHeight": 12,
+    "inkWidth": 111,
+    "anchor": 2,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "BLU MIRABEAU"
+  },
+  {
+    "token": 4456497,
+    "rect": [
+      0,
+      240,
+      236,
+      257
+    ],
+    "ink": [
+      54,
+      243
+    ],
+    "capHeight": 12,
+    "inkWidth": 179,
+    "anchor": 2,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "ARGENTO NURBURGRING"
+  },
+  {
+    "token": 4456497,
+    "rect": [
+      0,
+      257,
+      236,
+      274
+    ],
+    "ink": [
+      136,
+      260
+    ],
+    "capHeight": 12,
+    "inkWidth": 99,
+    "anchor": 2,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "BIANCO AVUS"
+  },
+  {
+    "token": 4456497,
+    "rect": [
+      0,
+      274,
+      268,
+      302
+    ],
+    "ink": [
+      167,
+      276
+    ],
+    "capHeight": 21,
+    "inkWidth": 99,
+    "anchor": 2,
+    "lineStep": 34,
+    "color": 4147018,
+    "text": "ALPINE"
+  },
+  {
+    "token": 4456497,
+    "rect": [
+      0,
+      302,
+      83,
+      332
+    ],
+    "ink": [
+      24,
+      307
+    ],
+    "capHeight": 23,
+    "inkWidth": 59,
+    "anchor": 0,
+    "lineStep": 37,
+    "color": 4147018,
+    "text": "F430"
+  },
+  {
+    "token": 4456497,
+    "rect": [
+      0,
+      332,
+      133,
+      362
+    ],
+    "ink": [
+      47,
+      336
+    ],
+    "capHeight": 23,
+    "inkWidth": 85,
+    "anchor": 2,
+    "lineStep": 37,
+    "color": 4147018,
+    "text": "512 BB"
+  },
+  {
+    "token": 4456497,
+    "rect": [
+      0,
+      362,
+      198,
+      392
+    ],
+    "ink": [
+      25,
+      367
+    ],
+    "capHeight": 23,
+    "inkWidth": 173,
+    "anchor": 0,
+    "lineStep": 37,
+    "color": 4147018,
+    "text": "DINO 246 GTS"
+  },
+  {
+    "token": 4456497,
+    "rect": [
+      0,
+      392,
+      290,
+      422
+    ],
+    "ink": [
+      25,
+      396
+    ],
+    "capHeight": 23,
+    "inkWidth": 262,
+    "anchor": 0,
+    "lineStep": 37,
+    "color": 4147018,
+    "text": "365 GTS/4 DAYTONA"
+  },
+  {
+    "token": 4456497,
+    "rect": [
+      0,
+      422,
+      290,
+      452
+    ],
+    "ink": [
+      75,
+      426
+    ],
+    "capHeight": 23,
+    "inkWidth": 214,
+    "anchor": 2,
+    "lineStep": 37,
+    "color": 4147018,
+    "text": "SUPERAMERICA"
+  },
+  {
+    "token": 4456497,
+    "rect": [
+      0,
+      452,
+      292,
+      512
+    ],
+    "ink": [
+      79,
+      458
+    ],
+    "capHeight": 21,
+    "inkWidth": 211,
+    "anchor": 2,
+    "lineStep": 34,
+    "color": 4147018,
+    "text": "550 BARCHETTA"
+  },
+  {
+    "token": 4456497,
+    "rect": [
+      83,
+      304,
+      351,
+      332
+    ],
+    "ink": [
+      137,
+      305
+    ],
+    "capHeight": 21,
+    "inkWidth": 211,
+    "anchor": 2,
+    "lineStep": 34,
+    "color": 4147018,
+    "text": "ANCIENT RUINS"
+  },
+  {
+    "token": 4456497,
+    "rect": [
+      133,
+      332,
+      262,
+      362
+    ],
+    "ink": [
+      160,
+      336
+    ],
+    "capHeight": 23,
+    "inkWidth": 102,
+    "anchor": 0,
+    "lineStep": 37,
+    "color": 4147018,
+    "text": "328 GTS"
+  },
+  {
+    "token": 4456497,
+    "rect": [
+      198,
+      362,
+      340,
+      392
+    ],
+    "ink": [
+      236,
+      366
+    ],
+    "capHeight": 23,
+    "inkWidth": 103,
+    "anchor": 2,
+    "lineStep": 37,
+    "color": 4147018,
+    "text": "250 GTO"
+  },
+  {
+    "token": 4456497,
+    "rect": [
+      236,
+      223,
+      472,
+      240
+    ],
+    "ink": [
+      432,
+      226
+    ],
+    "capHeight": 12,
+    "inkWidth": 38,
+    "anchor": 2,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "NERO"
+  },
+  {
+    "token": 4456497,
+    "rect": [
+      236,
+      240,
+      472,
+      257
+    ],
+    "ink": [
+      342,
+      243
+    ],
+    "capHeight": 12,
+    "inkWidth": 129,
+    "anchor": 2,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "ROSSO SCUDERIA"
+  },
+  {
+    "token": 4456497,
+    "rect": [
+      236,
+      257,
+      472,
+      274
+    ],
+    "ink": [
+      370,
+      260
+    ],
+    "capHeight": 12,
+    "inkWidth": 101,
+    "anchor": 2,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "GRIGIO ALLOY"
+  },
+  {
+    "token": 4456497,
+    "rect": [
+      262,
+      332,
+      353,
+      362
+    ],
+    "ink": [
+      308,
+      337
+    ],
+    "capHeight": 23,
+    "inkWidth": 44,
+    "anchor": 2,
+    "lineStep": 37,
+    "color": 4147018,
+    "text": "F50"
+  },
+  {
+    "token": 4456497,
+    "rect": [
+      268,
+      285,
+      504,
+      302
+    ],
+    "ink": [
+      383,
+      288
+    ],
+    "capHeight": 12,
+    "inkWidth": 120,
+    "anchor": 2,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "GIALLO MODENA"
+  },
+  {
+    "token": 4456497,
+    "rect": [
+      290,
+      392,
+      490,
+      422
+    ],
+    "ink": [
+      339,
+      396
+    ],
+    "capHeight": 23,
+    "inkWidth": 149,
+    "anchor": 2,
+    "lineStep": 37,
+    "color": 4147018,
+    "text": "360 SPIDER"
+  },
+  {
+    "token": 4456497,
+    "rect": [
+      290,
+      422,
+      490,
+      452
+    ],
+    "ink": [
+      293,
+      426
+    ],
+    "capHeight": 23,
+    "inkWidth": 196,
+    "anchor": 1,
+    "lineStep": 37,
+    "color": 4147018,
+    "text": "ENZO FERRARI"
+  },
+  {
+    "token": 4456497,
+    "rect": [
+      292,
+      452,
+      490,
+      482
+    ],
+    "ink": [
+      324,
+      456
+    ],
+    "capHeight": 23,
+    "inkWidth": 165,
+    "anchor": 2,
+    "lineStep": 37,
+    "color": 4147018,
+    "text": "F355 SPIDER"
+  },
+  {
+    "token": 4456497,
+    "rect": [
+      292,
+      482,
+      496,
+      512
+    ],
+    "ink": [
+      323,
+      486
+    ],
+    "capHeight": 23,
+    "inkWidth": 173,
+    "anchor": 2,
+    "lineStep": 37,
+    "color": 4147018,
+    "text": "TESTAROSSA"
+  },
+  {
+    "token": 4456497,
+    "rect": [
+      340,
+      362,
+      478,
+      392
+    ],
+    "ink": [
+      374,
+      366
+    ],
+    "capHeight": 23,
+    "inkWidth": 103,
+    "anchor": 2,
+    "lineStep": 37,
+    "color": 4147018,
+    "text": "288 GTO"
+  },
+  {
+    "token": 4456497,
+    "rect": [
+      353,
+      332,
+      441,
+      362
+    ],
+    "ink": [
+      397,
+      336
+    ],
+    "capHeight": 23,
+    "inkWidth": 44,
+    "anchor": 2,
+    "lineStep": 37,
+    "color": 4147018,
+    "text": "F40"
+  },
+  {
+    "token": 4456499,
+    "rect": [
+      0,
+      113,
+      268,
+      141
+    ],
+    "ink": [
+      129,
+      117
+    ],
+    "capHeight": 21,
+    "inkWidth": 138,
+    "anchor": 2,
+    "lineStep": 34,
+    "color": 4147018,
+    "text": "BAY AREA"
+  },
+  {
+    "token": 4456499,
+    "rect": [
+      0,
+      141,
+      268,
+      169
+    ],
+    "ink": [
+      110,
+      142
+    ],
+    "capHeight": 21,
+    "inkWidth": 157,
+    "anchor": 2,
+    "lineStep": 34,
+    "color": 4147018,
+    "text": "BIG FOREST"
+  },
+  {
+    "token": 4456499,
+    "rect": [
+      0,
+      169,
+      268,
+      197
+    ],
+    "ink": [
+      155,
+      171
+    ],
+    "capHeight": 21,
+    "inkWidth": 111,
+    "anchor": 2,
+    "lineStep": 34,
+    "color": 4147018,
+    "text": "CANYON"
+  },
+  {
+    "token": 4456499,
+    "rect": [
+      0,
+      197,
+      268,
+      225
+    ],
+    "ink": [
+      120,
+      200
+    ],
+    "capHeight": 21,
+    "inkWidth": 146,
+    "anchor": 2,
+    "lineStep": 34,
+    "color": 4147018,
+    "text": "CAPE WAY"
+  },
+  {
+    "token": 4456499,
+    "rect": [
+      0,
+      225,
+      268,
+      253
+    ],
+    "ink": [
+      76,
+      227
+    ],
+    "capHeight": 21,
+    "inkWidth": 190,
+    "anchor": 2,
+    "lineStep": 34,
+    "color": 4147018,
+    "text": "CASINO TOWN"
+  },
+  {
+    "token": 4456499,
+    "rect": [
+      0,
+      253,
+      268,
+      281
+    ],
+    "ink": [
+      79,
+      254
+    ],
+    "capHeight": 21,
+    "inkWidth": 189,
+    "anchor": 2,
+    "lineStep": 34,
+    "color": 4147018,
+    "text": "CASTLE WALL"
+  },
+  {
+    "token": 4456499,
+    "rect": [
+      0,
+      281,
+      268,
+      309
+    ],
+    "ink": [
+      11,
+      283
+    ],
+    "capHeight": 21,
+    "inkWidth": 253,
+    "anchor": 1,
+    "lineStep": 34,
+    "color": 4147018,
+    "text": "CLOUDY HIGHLAND"
+  },
+  {
+    "token": 4456499,
+    "rect": [
+      0,
+      309,
+      268,
+      337
+    ],
+    "ink": [
+      119,
+      311
+    ],
+    "capHeight": 21,
+    "inkWidth": 147,
+    "anchor": 2,
+    "lineStep": 34,
+    "color": 4147018,
+    "text": "DEEP LAKE"
+  },
+  {
+    "token": 4456499,
+    "rect": [
+      0,
+      337,
+      268,
+      365
+    ],
+    "ink": [
+      160,
+      339
+    ],
+    "capHeight": 21,
+    "inkWidth": 104,
+    "anchor": 2,
+    "lineStep": 34,
+    "color": 4147018,
+    "text": "DESERT"
+  },
+  {
+    "token": 4456499,
+    "rect": [
+      0,
+      365,
+      268,
+      393
+    ],
+    "ink": [
+      42,
+      368
+    ],
+    "capHeight": 21,
+    "inkWidth": 225,
+    "anchor": 2,
+    "lineStep": 34,
+    "color": 4147018,
+    "text": "FLORAL VILLAGE"
+  },
+  {
+    "token": 4456499,
+    "rect": [
+      0,
+      393,
+      268,
+      421
+    ],
+    "ink": [
+      65,
+      395
+    ],
+    "capHeight": 21,
+    "inkWidth": 199,
+    "anchor": 2,
+    "lineStep": 34,
+    "color": 4147018,
+    "text": "GHOST FOREST"
+  },
+  {
+    "token": 4456499,
+    "rect": [
+      0,
+      421,
+      268,
+      449
+    ],
+    "ink": [
+      54,
+      423
+    ],
+    "capHeight": 21,
+    "inkWidth": 213,
+    "anchor": 2,
+    "lineStep": 34,
+    "color": 4147018,
+    "text": "GIANT STATUES"
+  },
+  {
+    "token": 4456499,
+    "rect": [
+      0,
+      449,
+      268,
+      477
+    ],
+    "ink": [
+      126,
+      451
+    ],
+    "capHeight": 21,
+    "inkWidth": 140,
+    "anchor": 2,
+    "lineStep": 34,
+    "color": 4147018,
+    "text": "ICE SCAPE"
+  },
+  {
+    "token": 4456499,
+    "rect": [
+      0,
+      477,
+      292,
+      512
+    ],
+    "ink": [
+      24,
+      485
+    ],
+    "capHeight": 21,
+    "inkWidth": 268,
+    "anchor": 0,
+    "lineStep": 34,
+    "color": 4147018,
+    "text": "CONIFEROUS FOREST"
+  },
+  {
+    "token": 4456499,
+    "rect": [
+      268,
+      402,
+      399,
+      421
+    ],
+    "ink": [
+      269,
+      406
+    ],
+    "capHeight": 11,
+    "inkWidth": 66,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "Night Bird"
+  },
+  {
+    "token": 4456499,
+    "rect": [
+      268,
+      430,
+      421,
+      449
+    ],
+    "ink": [
+      269,
+      434
+    ],
+    "capHeight": 11,
+    "inkWidth": 47,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "GOALS"
+  },
+  {
+    "token": 4456499,
+    "rect": [
+      268,
+      458,
+      507,
+      477
+    ],
+    "ink": [
+      272,
+      461
+    ],
+    "capHeight": 11,
+    "inkWidth": 47,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "Special"
+  },
+  {
+    "token": 4456499,
+    "rect": [
+      292,
+      493,
+      445,
+      512
+    ],
+    "ink": [
+      292,
+      497
+    ],
+    "capHeight": 11,
+    "inkWidth": 57,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "STAGES"
+  },
+  {
+    "token": 4456499,
+    "rect": [
+      399,
+      402,
+      500,
+      421
+    ],
+    "ink": [
+      400,
+      406
+    ],
+    "capHeight": 11,
+    "inkWidth": 62,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "Radiation"
+  },
+  {
+    "token": 4456501,
+    "rect": [
+      0,
+      113,
+      268,
+      141
+    ],
+    "ink": [
+      13,
+      117
+    ],
+    "capHeight": 21,
+    "inkWidth": 251,
+    "anchor": 0,
+    "lineStep": 34,
+    "color": 4147018,
+    "text": "IMPERIAL AVENUE"
+  },
+  {
+    "token": 4456501,
+    "rect": [
+      0,
+      141,
+      268,
+      169
+    ],
+    "ink": [
+      163,
+      144
+    ],
+    "capHeight": 21,
+    "inkWidth": 104,
+    "anchor": 2,
+    "lineStep": 34,
+    "color": 4147018,
+    "text": "JUNGLE"
+  },
+  {
+    "token": 4456501,
+    "rect": [
+      0,
+      169,
+      268,
+      197
+    ],
+    "ink": [
+      162,
+      171
+    ],
+    "capHeight": 21,
+    "inkWidth": 104,
+    "anchor": 2,
+    "lineStep": 34,
+    "color": 4147018,
+    "text": "LEGEND"
+  },
+  {
+    "token": 4456501,
+    "rect": [
+      0,
+      197,
+      268,
+      225
+    ],
+    "ink": [
+      130,
+      199
+    ],
+    "capHeight": 21,
+    "inkWidth": 138,
+    "anchor": 2,
+    "lineStep": 34,
+    "color": 4147018,
+    "text": "LOST CITY"
+  },
+  {
+    "token": 4456501,
+    "rect": [
+      0,
+      225,
+      268,
+      253
+    ],
+    "ink": [
+      93,
+      227
+    ],
+    "capHeight": 21,
+    "inkWidth": 172,
+    "anchor": 2,
+    "lineStep": 34,
+    "color": 4147018,
+    "text": "METROPOLIS"
+  },
+  {
+    "token": 4456501,
+    "rect": [
+      0,
+      253,
+      268,
+      281
+    ],
+    "ink": [
+      105,
+      256
+    ],
+    "capHeight": 21,
+    "inkWidth": 163,
+    "anchor": 2,
+    "lineStep": 34,
+    "color": 4147018,
+    "text": "MILKY WAY"
+  },
+  {
+    "token": 4456501,
+    "rect": [
+      0,
+      281,
+      268,
+      309
+    ],
+    "ink": [
+      52,
+      284
+    ],
+    "capHeight": 21,
+    "inkWidth": 214,
+    "anchor": 2,
+    "lineStep": 34,
+    "color": 4147018,
+    "text": "NATIONAL PARK"
+  },
+  {
+    "token": 4456501,
+    "rect": [
+      0,
+      309,
+      268,
+      337
+    ],
+    "ink": [
+      93,
+      311
+    ],
+    "capHeight": 21,
+    "inkWidth": 173,
+    "anchor": 2,
+    "lineStep": 34,
+    "color": 4147018,
+    "text": "PALM BEACH"
+  },
+  {
+    "token": 4456501,
+    "rect": [
+      0,
+      337,
+      268,
+      365
+    ],
+    "ink": [
+      67,
+      339
+    ],
+    "capHeight": 21,
+    "inkWidth": 200,
+    "anchor": 2,
+    "lineStep": 34,
+    "color": 4147018,
+    "text": "SKYSCRAPERS"
+  },
+  {
+    "token": 4456501,
+    "rect": [
+      0,
+      365,
+      268,
+      393
+    ],
+    "ink": [
+      30,
+      366
+    ],
+    "capHeight": 21,
+    "inkWidth": 234,
+    "anchor": 0,
+    "lineStep": 34,
+    "color": 4147018,
+    "text": "SNOW MOUNTAIN"
+  },
+  {
+    "token": 4456501,
+    "rect": [
+      0,
+      393,
+      268,
+      421
+    ],
+    "ink": [
+      75,
+      395
+    ],
+    "capHeight": 21,
+    "inkWidth": 192,
+    "anchor": 2,
+    "lineStep": 34,
+    "color": 4147018,
+    "text": "SUNNY BEACH"
+  },
+  {
+    "token": 4456501,
+    "rect": [
+      0,
+      421,
+      268,
+      449
+    ],
+    "ink": [
+      72,
+      424
+    ],
+    "capHeight": 21,
+    "inkWidth": 193,
+    "anchor": 2,
+    "lineStep": 34,
+    "color": 4147018,
+    "text": "TULIP GARDEN"
+  },
+  {
+    "token": 4456501,
+    "rect": [
+      0,
+      449,
+      268,
+      477
+    ],
+    "ink": [
+      77,
+      451
+    ],
+    "capHeight": 21,
+    "inkWidth": 184,
+    "anchor": 2,
+    "lineStep": 34,
+    "color": 4147018,
+    "text": "WATERFALLS"
+  },
+  {
+    "token": 4456501,
+    "rect": [
+      0,
+      477,
+      292,
+      512
+    ],
+    "ink": [
+      18,
+      485
+    ],
+    "capHeight": 21,
+    "inkWidth": 274,
+    "anchor": 0,
+    "lineStep": 34,
+    "color": 4147018,
+    "text": "INDUSTRIAL COMPLEX"
+  },
+  {
+    "token": 4456501,
+    "rect": [
+      268,
+      460,
+      504,
+      477
+    ],
+    "ink": [
+      424,
+      462
+    ],
+    "capHeight": 12,
+    "inkWidth": 78,
+    "anchor": 2,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "REVERSED"
+  },
+  {
+    "token": 4456512,
+    "rect": [
+      0,
+      17,
+      166,
+      33
+    ],
+    "ink": [
+      1,
+      20
+    ],
+    "capHeight": 12,
+    "inkWidth": 33,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "DONE"
+  },
+  {
+    "token": 4456512,
+    "rect": [
+      0,
+      33,
+      179,
+      49
+    ],
+    "ink": [
+      0,
+      35
+    ],
+    "capHeight": 12,
+    "inkWidth": 72,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "CLARISSA"
+  },
+  {
+    "token": 4456512,
+    "rect": [
+      0,
+      49,
+      179,
+      65
+    ],
+    "ink": [
+      1,
+      52
+    ],
+    "capHeight": 12,
+    "inkWidth": 70,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "JENNIFER"
+  },
+  {
+    "token": 4456512,
+    "rect": [
+      0,
+      65,
+      179,
+      81
+    ],
+    "ink": [
+      0,
+      67
+    ],
+    "capHeight": 12,
+    "inkWidth": 40,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "WOLF"
+  },
+  {
+    "token": 4456512,
+    "rect": [
+      0,
+      81,
+      160,
+      101
+    ],
+    "ink": [
+      60,
+      85
+    ],
+    "capHeight": 13,
+    "inkWidth": 100,
+    "anchor": 2,
+    "lineStep": 21,
+    "color": 15831857,
+    "text": "PROFESSIONAL"
+  },
+  {
+    "token": 4456512,
+    "rect": [
+      0,
+      124,
+      353,
+      147
+    ],
+    "ink": [
+      2,
+      128
+    ],
+    "capHeight": 16,
+    "inkWidth": 124,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "ENTER NAME"
+  },
+  {
+    "token": 4456512,
+    "rect": [
+      0,
+      147,
+      353,
+      170
+    ],
+    "ink": [
+      1,
+      151
+    ],
+    "capHeight": 16,
+    "inkWidth": 210,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "SELECT NATIONALITY"
+  },
+  {
+    "token": 4456512,
+    "rect": [
+      0,
+      170,
+      353,
+      193
+    ],
+    "ink": [
+      2,
+      173
+    ],
+    "capHeight": 16,
+    "inkWidth": 141,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "SELECT PHOTO"
+  },
+  {
+    "token": 4456512,
+    "rect": [
+      0,
+      193,
+      353,
+      216
+    ],
+    "ink": [
+      2,
+      197
+    ],
+    "capHeight": 16,
+    "inkWidth": 180,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "SELECT STAR SIGN"
+  },
+  {
+    "token": 4456512,
+    "rect": [
+      0,
+      241,
+      440,
+      284
+    ],
+    "ink": [
+      2,
+      244
+    ],
+    "capHeight": 36,
+    "inkWidth": 354,
+    "anchor": 0,
+    "lineStep": 58,
+    "color": 12189696,
+    "text": "COAST 2 COAST"
+  },
+  {
+    "token": 4456512,
+    "rect": [
+      0,
+      284,
+      440,
+      327
+    ],
+    "ink": [
+      4,
+      288
+    ],
+    "capHeight": 36,
+    "inkWidth": 255,
+    "anchor": 0,
+    "lineStep": 58,
+    "color": 12189696,
+    "text": "SHOWROOM"
+  },
+  {
+    "token": 4456512,
+    "rect": [
+      0,
+      327,
+      445,
+      370
+    ],
+    "ink": [
+      5,
+      330
+    ],
+    "capHeight": 36,
+    "inkWidth": 322,
+    "anchor": 0,
+    "lineStep": 58,
+    "color": 12189696,
+    "text": "HEART ATTACK"
+  },
+  {
+    "token": 4456512,
+    "rect": [
+      147,
+      374,
+      420,
+      417
+    ],
+    "ink": [
+      151,
+      378
+    ],
+    "capHeight": 36,
+    "inkWidth": 179,
+    "anchor": 0,
+    "lineStep": 58,
+    "color": 12189696,
+    "text": "OUTRUN"
+  },
+  {
+    "token": 4456512,
+    "rect": [
+      160,
+      84,
+      396,
+      101
+    ],
+    "ink": [
+      272,
+      87
+    ],
+    "capHeight": 12,
+    "inkWidth": 123,
+    "anchor": 2,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "VERDE MUGELLO"
+  },
+  {
+    "token": 4456512,
+    "rect": [
+      179,
+      33,
+      358,
+      49
+    ],
+    "ink": [
+      179,
+      35
+    ],
+    "capHeight": 12,
+    "inkWidth": 64,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "ALBERTO"
+  },
+  {
+    "token": 4456512,
+    "rect": [
+      179,
+      49,
+      358,
+      65
+    ],
+    "ink": [
+      179,
+      51
+    ],
+    "capHeight": 12,
+    "inkWidth": 43,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "HOLLY"
+  },
+  {
+    "token": 4456512,
+    "rect": [
+      179,
+      65,
+      358,
+      81
+    ],
+    "ink": [
+      179,
+      67
+    ],
+    "capHeight": 12,
+    "inkWidth": 31,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "SAM"
+  },
+  {
+    "token": 4456512,
+    "rect": [
+      270,
+      101,
+      452,
+      124
+    ],
+    "ink": [
+      272,
+      105
+    ],
+    "capHeight": 16,
+    "inkWidth": 46,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "DONE"
+  },
+  {
+    "token": 4456512,
+    "rect": [
+      353,
+      127,
+      460,
+      147
+    ],
+    "ink": [
+      406,
+      131
+    ],
+    "capHeight": 13,
+    "inkWidth": 53,
+    "anchor": 2,
+    "lineStep": 21,
+    "color": 12189696,
+    "text": "OUTRUN"
+  },
+  {
+    "token": 4456514,
+    "rect": [
+      0,
+      68,
+      220,
+      90
+    ],
+    "ink": [
+      3,
+      72
+    ],
+    "capHeight": 16,
+    "inkWidth": 101,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "JOIN GAME"
+  },
+  {
+    "token": 4456514,
+    "rect": [
+      0,
+      90,
+      450,
+      130
+    ],
+    "ink": [
+      2,
+      93
+    ],
+    "capHeight": 13,
+    "inkWidth": 276,
+    "anchor": 0,
+    "lineStep": 21,
+    "color": 4147018,
+    "text": "Create a game and invite your friends!"
+  },
+  {
+    "token": 4456514,
+    "rect": [
+      0,
+      130,
+      450,
+      170
+    ],
+    "ink": [
+      1,
+      133
+    ],
+    "capHeight": 13,
+    "inkWidth": 282,
+    "anchor": 0,
+    "lineStep": 21,
+    "color": 4147018,
+    "text": "Join your friends in a game of OutRun!"
+  },
+  {
+    "token": 4456514,
+    "rect": [
+      0,
+      170,
+      440,
+      213
+    ],
+    "ink": [
+      6,
+      174
+    ],
+    "capHeight": 36,
+    "inkWidth": 314,
+    "anchor": 0,
+    "lineStep": 58,
+    "color": 12189696,
+    "text": "CREATE GAME"
+  },
+  {
+    "token": 4456514,
+    "rect": [
+      0,
+      213,
+      440,
+      256
+    ],
+    "ink": [
+      1,
+      218
+    ],
+    "capHeight": 36,
+    "inkWidth": 243,
+    "anchor": 0,
+    "lineStep": 58,
+    "color": 12189696,
+    "text": "JOIN GAME"
+  },
+  {
+    "token": 4456514,
+    "rect": [
+      220,
+      68,
+      412,
+      90
+    ],
+    "ink": [
+      225,
+      73
+    ],
+    "capHeight": 16,
+    "inkWidth": 128,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "CREATE GAME"
+  },
+  {
+    "token": 4456517,
+    "rect": [
+      0,
+      3,
+      23,
+      17
+    ],
+    "ink": [
+      2,
+      4
+    ],
+    "capHeight": 12,
+    "inkWidth": 19,
+    "anchor": 1,
+    "lineStep": 19,
+    "color": 16777215,
+    "text": "AA"
+  },
+  {
+    "token": 4456517,
+    "rect": [
+      0,
+      17,
+      11,
+      32
+    ],
+    "ink": [
+      2,
+      19
+    ],
+    "capHeight": 12,
+    "inkWidth": 7,
+    "anchor": 1,
+    "lineStep": 19,
+    "color": 16777215,
+    "text": "C"
+  },
+  {
+    "token": 4456517,
+    "rect": [
+      11,
+      17,
+      22,
+      32
+    ],
+    "ink": [
+      12,
+      19
+    ],
+    "capHeight": 12,
+    "inkWidth": 8,
+    "anchor": 1,
+    "lineStep": 19,
+    "color": 16777215,
+    "text": "B"
+  },
+  {
+    "token": 4456517,
+    "rect": [
+      22,
+      18,
+      54,
+      32
+    ],
+    "ink": [
+      24,
+      19
+    ],
+    "capHeight": 12,
+    "inkWidth": 29,
+    "anchor": 1,
+    "lineStep": 19,
+    "color": 16777215,
+    "text": "AAA"
+  },
+  {
+    "token": 4456517,
+    "rect": [
+      23,
+      3,
+      35,
+      17
+    ],
+    "ink": [
+      24,
+      4
+    ],
+    "capHeight": 12,
+    "inkWidth": 9,
+    "anchor": 1,
+    "lineStep": 19,
+    "color": 16777215,
+    "text": "A"
+  },
+  {
+    "token": 4456517,
+    "rect": [
+      35,
+      3,
+      46,
+      17
+    ],
+    "ink": [
+      37,
+      4
+    ],
+    "capHeight": 12,
+    "inkWidth": 7,
+    "anchor": 1,
+    "lineStep": 19,
+    "color": 16777215,
+    "text": "D"
+  },
+  {
+    "token": 4456517,
+    "rect": [
+      46,
+      3,
+      56,
+      17
+    ],
+    "ink": [
+      47,
+      4
+    ],
+    "capHeight": 12,
+    "inkWidth": 8,
+    "anchor": 1,
+    "lineStep": 19,
+    "color": 16777215,
+    "text": "E"
+  },
+  {
+    "token": 4456518,
+    "rect": [
+      0,
+      272,
+      450,
+      312
+    ],
+    "ink": [
+      2,
+      275
+    ],
+    "capHeight": 13,
+    "inkWidth": 311,
+    "anchor": 0,
+    "lineStep": 21,
+    "color": 4147018,
+    "text": "Online and LAN OutRun for up to 6 players"
+  },
+  {
+    "token": 4456518,
+    "rect": [
+      0,
+      312,
+      450,
+      352
+    ],
+    "ink": [
+      2,
+      315
+    ],
+    "capHeight": 13,
+    "inkWidth": 432,
+    "anchor": 0,
+    "lineStep": 21,
+    "color": 4147018,
+    "text": "Complete Race and Heart Attack missions to win OR Miles!"
+  },
+  {
+    "token": 4456518,
+    "rect": [
+      0,
+      352,
+      450,
+      392
+    ],
+    "ink": [
+      1,
+      356
+    ],
+    "capHeight": 13,
+    "inkWidth": 405,
+    "anchor": 0,
+    "lineStep": 21,
+    "color": 4147018,
+    "text": "Try to win Hearts by meeting your girlfriend's demands!"
+  },
+  {
+    "token": 4456518,
+    "rect": [
+      0,
+      392,
+      450,
+      432
+    ],
+    "ink": [
+      2,
+      396
+    ],
+    "capHeight": 13,
+    "inkWidth": 299,
+    "anchor": 0,
+    "lineStep": 21,
+    "color": 4147018,
+    "text": "Try to reach the goal with your girlfriend!"
+  },
+  {
+    "token": 4456518,
+    "rect": [
+      0,
+      432,
+      450,
+      472
+    ],
+    "ink": [
+      1,
+      436
+    ],
+    "capHeight": 13,
+    "inkWidth": 209,
+    "anchor": 0,
+    "lineStep": 21,
+    "color": 4147018,
+    "text": "Buy your OutRun items here!"
+  },
+  {
+    "token": 4456518,
+    "rect": [
+      0,
+      472,
+      450,
+      512
+    ],
+    "ink": [
+      1,
+      476
+    ],
+    "capHeight": 13,
+    "inkWidth": 429,
+    "anchor": 0,
+    "lineStep": 21,
+    "color": 4147018,
+    "text": "Drive against the Ghost Cars and go for the course records!"
+  },
+  {
+    "token": 4456520,
+    "rect": [
+      0,
+      28,
+      236,
+      46
+    ],
+    "ink": [
+      194,
+      31
+    ],
+    "capHeight": 12,
+    "inkWidth": 40,
+    "anchor": 2,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "DUSK"
+  },
+  {
+    "token": 4456520,
+    "rect": [
+      0,
+      46,
+      236,
+      64
+    ],
+    "ink": [
+      153,
+      49
+    ],
+    "capHeight": 12,
+    "inkWidth": 81,
+    "anchor": 2,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "NIGHTTIME"
+  },
+  {
+    "token": 4456523,
+    "rect": [
+      343,
+      6,
+      503,
+      26
+    ],
+    "ink": [
+      391,
+      10
+    ],
+    "capHeight": 13,
+    "inkWidth": 111,
+    "anchor": 2,
+    "lineStep": 21,
+    "color": 37835,
+    "text": "INTERMEDIATE B"
+  },
+  {
+    "token": 4456523,
+    "rect": [
+      503,
+      6,
+      663,
+      26
+    ],
+    "ink": [
+      551,
+      10
+    ],
+    "capHeight": 13,
+    "inkWidth": 111,
+    "anchor": 2,
+    "lineStep": 21,
+    "color": 37835,
+    "text": "INTERMEDIATE A"
+  },
+  {
+    "token": 4456525,
+    "rect": [
+      0,
+      33,
+      240,
+      52
+    ],
+    "ink": [
+      2,
+      37
+    ],
+    "capHeight": 11,
+    "inkWidth": 102,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "Goal A Reverse"
+  },
+  {
+    "token": 4456525,
+    "rect": [
+      0,
+      52,
+      240,
+      71
+    ],
+    "ink": [
+      2,
+      55
+    ],
+    "capHeight": 11,
+    "inkWidth": 101,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "Goal B Reverse"
+  },
+  {
+    "token": 4456525,
+    "rect": [
+      0,
+      71,
+      240,
+      90
+    ],
+    "ink": [
+      1,
+      74
+    ],
+    "capHeight": 11,
+    "inkWidth": 101,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "Goal C Reverse"
+  },
+  {
+    "token": 4456525,
+    "rect": [
+      0,
+      90,
+      240,
+      109
+    ],
+    "ink": [
+      1,
+      93
+    ],
+    "capHeight": 11,
+    "inkWidth": 101,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "Goal D Reverse"
+  },
+  {
+    "token": 4456525,
+    "rect": [
+      0,
+      109,
+      240,
+      128
+    ],
+    "ink": [
+      0,
+      112
+    ],
+    "capHeight": 11,
+    "inkWidth": 101,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "Goal E Reverse"
+  },
+  {
+    "token": 4456528,
+    "rect": [
+      0,
+      249,
+      259,
+      271
+    ],
+    "ink": [
+      1,
+      253
+    ],
+    "capHeight": 16,
+    "inkWidth": 172,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "KEEP YOUR HEART"
+  },
+  {
+    "token": 4456528,
+    "rect": [
+      0,
+      271,
+      259,
+      293
+    ],
+    "ink": [
+      1,
+      275
+    ],
+    "capHeight": 16,
+    "inkWidth": 223,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "KEEP YOUR HEART - 1989 -"
+  },
+  {
+    "token": 4456528,
+    "rect": [
+      0,
+      293,
+      261,
+      315
+    ],
+    "ink": [
+      1,
+      297
+    ],
+    "capHeight": 16,
+    "inkWidth": 241,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "SHAKE THE STREET - 1989 -"
+  },
+  {
+    "token": 4456528,
+    "rect": [
+      0,
+      315,
+      264,
+      337
+    ],
+    "ink": [
+      1,
+      319
+    ],
+    "capHeight": 16,
+    "inkWidth": 179,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "RUSH A DIFFICULTY"
+  },
+  {
+    "token": 4456528,
+    "rect": [
+      0,
+      337,
+      264,
+      359
+    ],
+    "ink": [
+      1,
+      341
+    ],
+    "capHeight": 16,
+    "inkWidth": 241,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "RUSH A DIFFICULTY - 1989 -"
+  },
+  {
+    "token": 4456528,
+    "rect": [
+      0,
+      359,
+      324,
+      381
+    ],
+    "ink": [
+      0,
+      363
+    ],
+    "capHeight": 16,
+    "inkWidth": 292,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "MAGICAL SOUND SHOWER - 1986 -"
+  },
+  {
+    "token": 4456528,
+    "rect": [
+      0,
+      381,
+      177,
+      409
+    ],
+    "ink": [
+      89,
+      384
+    ],
+    "capHeight": 21,
+    "inkWidth": 87,
+    "anchor": 2,
+    "lineStep": 34,
+    "color": 4147018,
+    "text": "GOAL B"
+  },
+  {
+    "token": 4456528,
+    "rect": [
+      0,
+      409,
+      177,
+      437
+    ],
+    "ink": [
+      89,
+      412
+    ],
+    "capHeight": 21,
+    "inkWidth": 87,
+    "anchor": 2,
+    "lineStep": 34,
+    "color": 4147018,
+    "text": "GOAL D"
+  },
+  {
+    "token": 4456528,
+    "rect": [
+      0,
+      437,
+      145,
+      472
+    ],
+    "ink": [
+      45,
+      446
+    ],
+    "capHeight": 22,
+    "inkWidth": 99,
+    "anchor": 2,
+    "lineStep": 35,
+    "color": 4147018,
+    "text": "15 CONT."
+  },
+  {
+    "token": 4456528,
+    "rect": [
+      0,
+      472,
+      488,
+      512
+    ],
+    "ink": [
+      3,
+      478
+    ],
+    "capHeight": 13,
+    "inkWidth": 313,
+    "anchor": 0,
+    "lineStep": 21,
+    "color": 4147018,
+    "text": "KEEP YOUR HEART"
+  },
+  {
+    "token": 4456528,
+    "rect": [
+      145,
+      440,
+      188,
+      472
+    ],
+    "ink": [
+      151,
+      446
+    ],
+    "capHeight": 22,
+    "inkWidth": 32,
+    "anchor": 1,
+    "lineStep": 35,
+    "color": 4147018,
+    "text": "SP"
+  },
+  {
+    "token": 4456528,
+    "rect": [
+      177,
+      381,
+      354,
+      409
+    ],
+    "ink": [
+      265,
+      384
+    ],
+    "capHeight": 21,
+    "inkWidth": 89,
+    "anchor": 2,
+    "lineStep": 34,
+    "color": 4147018,
+    "text": "GOAL A"
+  },
+  {
+    "token": 4456528,
+    "rect": [
+      177,
+      409,
+      354,
+      437
+    ],
+    "ink": [
+      267,
+      412
+    ],
+    "capHeight": 21,
+    "inkWidth": 86,
+    "anchor": 2,
+    "lineStep": 34,
+    "color": 4147018,
+    "text": "GOAL C"
+  },
+  {
+    "token": 4456528,
+    "rect": [
+      188,
+      440,
+      231,
+      472
+    ],
+    "ink": [
+      190,
+      447
+    ],
+    "capHeight": 22,
+    "inkWidth": 32,
+    "anchor": 1,
+    "lineStep": 35,
+    "color": 4147018,
+    "text": "OR"
+  },
+  {
+    "token": 4456528,
+    "rect": [
+      231,
+      444,
+      408,
+      472
+    ],
+    "ink": [
+      321,
+      447
+    ],
+    "capHeight": 21,
+    "inkWidth": 87,
+    "anchor": 2,
+    "lineStep": 34,
+    "color": 4147018,
+    "text": "GOAL E"
+  },
+  {
+    "token": 4456528,
+    "rect": [
+      259,
+      271,
+      464,
+      293
+    ],
+    "ink": [
+      259,
+      275
+    ],
+    "capHeight": 16,
+    "inkWidth": 190,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "SPLASH WAVE - 1986 -"
+  },
+  {
+    "token": 4456528,
+    "rect": [
+      261,
+      293,
+      469,
+      315
+    ],
+    "ink": [
+      262,
+      298
+    ],
+    "capHeight": 16,
+    "inkWidth": 183,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "WHO ARE YOU - 1989 -"
+  },
+  {
+    "token": 4456528,
+    "rect": [
+      264,
+      315,
+      497,
+      337
+    ],
+    "ink": [
+      264,
+      319
+    ],
+    "capHeight": 16,
+    "inkWidth": 182,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "SHAKE THE STREET"
+  },
+  {
+    "token": 4456528,
+    "rect": [
+      264,
+      337,
+      499,
+      359
+    ],
+    "ink": [
+      264,
+      341
+    ],
+    "capHeight": 16,
+    "inkWidth": 207,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "PASSING BREEZE - 1986 -"
+  },
+  {
+    "token": 4456528,
+    "rect": [
+      324,
+      359,
+      511,
+      381
+    ],
+    "ink": [
+      325,
+      364
+    ],
+    "capHeight": 16,
+    "inkWidth": 127,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "WHO ARE YOU"
+  },
+  {
+    "token": 4456529,
+    "rect": [
+      0,
+      8,
+      488,
+      48
+    ],
+    "ink": [
+      1,
+      14
+    ],
+    "capHeight": 13,
+    "inkWidth": 332,
+    "anchor": 0,
+    "lineStep": 21,
+    "color": 4147018,
+    "text": "RUSH A DIFFICULTY"
+  },
+  {
+    "token": 4456529,
+    "rect": [
+      0,
+      48,
+      488,
+      88
+    ],
+    "ink": [
+      0,
+      54
+    ],
+    "capHeight": 13,
+    "inkWidth": 332,
+    "anchor": 0,
+    "lineStep": 21,
+    "color": 4147018,
+    "text": "SHAKE THE STREET"
+  },
+  {
+    "token": 4456529,
+    "rect": [
+      0,
+      88,
+      488,
+      128
+    ],
+    "ink": [
+      1,
+      94
+    ],
+    "capHeight": 13,
+    "inkWidth": 236,
+    "anchor": 0,
+    "lineStep": 21,
+    "color": 4147018,
+    "text": "WHO ARE YOU"
+  },
+  {
+    "token": 4456530,
+    "rect": [
+      0,
+      172,
+      268,
+      200
+    ],
+    "ink": [
+      39,
+      174
+    ],
+    "capHeight": 21,
+    "inkWidth": 227,
+    "anchor": 2,
+    "lineStep": 34,
+    "color": 4147018,
+    "text": "PASSING BREEZE"
+  },
+  {
+    "token": 4456530,
+    "rect": [
+      0,
+      200,
+      268,
+      228
+    ],
+    "ink": [
+      75,
+      201
+    ],
+    "capHeight": 21,
+    "inkWidth": 191,
+    "anchor": 2,
+    "lineStep": 34,
+    "color": 4147018,
+    "text": "SPLASH WAVE"
+  },
+  {
+    "token": 4456530,
+    "rect": [
+      0,
+      228,
+      288,
+      256
+    ],
+    "ink": [
+      36,
+      231
+    ],
+    "capHeight": 21,
+    "inkWidth": 250,
+    "anchor": 2,
+    "lineStep": 34,
+    "color": 4147018,
+    "text": "KEEP YOUR HEART"
+  },
+  {
+    "token": 4456530,
+    "rect": [
+      0,
+      256,
+      288,
+      284
+    ],
+    "ink": [
+      55,
+      258
+    ],
+    "capHeight": 21,
+    "inkWidth": 232,
+    "anchor": 2,
+    "lineStep": 34,
+    "color": 4147018,
+    "text": "LIFE WAS A BORE"
+  },
+  {
+    "token": 4456530,
+    "rect": [
+      0,
+      284,
+      288,
+      312
+    ],
+    "ink": [
+      102,
+      287
+    ],
+    "capHeight": 21,
+    "inkWidth": 184,
+    "anchor": 2,
+    "lineStep": 34,
+    "color": 4147018,
+    "text": "NIGHT FLIGHT"
+  },
+  {
+    "token": 4456530,
+    "rect": [
+      0,
+      312,
+      288,
+      340
+    ],
+    "ink": [
+      132,
+      314
+    ],
+    "capHeight": 21,
+    "inkWidth": 154,
+    "anchor": 2,
+    "lineStep": 34,
+    "color": 4147018,
+    "text": "RISKY RIDE"
+  },
+  {
+    "token": 4456530,
+    "rect": [
+      0,
+      340,
+      288,
+      368
+    ],
+    "ink": [
+      23,
+      342
+    ],
+    "capHeight": 21,
+    "inkWidth": 265,
+    "anchor": 0,
+    "lineStep": 34,
+    "color": 4147018,
+    "text": "RUSH A DIFFICULTY"
+  },
+  {
+    "token": 4456530,
+    "rect": [
+      0,
+      368,
+      288,
+      396
+    ],
+    "ink": [
+      25,
+      370
+    ],
+    "capHeight": 21,
+    "inkWidth": 262,
+    "anchor": 0,
+    "lineStep": 34,
+    "color": 4147018,
+    "text": "SHAKE THE STREET"
+  },
+  {
+    "token": 4456530,
+    "rect": [
+      0,
+      396,
+      288,
+      424
+    ],
+    "ink": [
+      97,
+      398
+    ],
+    "capHeight": 21,
+    "inkWidth": 189,
+    "anchor": 2,
+    "lineStep": 34,
+    "color": 4147018,
+    "text": "SHINY WORLD"
+  },
+  {
+    "token": 4456530,
+    "rect": [
+      0,
+      424,
+      288,
+      452
+    ],
+    "ink": [
+      84,
+      426
+    ],
+    "capHeight": 21,
+    "inkWidth": 203,
+    "anchor": 2,
+    "lineStep": 34,
+    "color": 4147018,
+    "text": "WHO ARE YOU?"
+  },
+  {
+    "token": 4456530,
+    "rect": [
+      0,
+      452,
+      292,
+      512
+    ],
+    "ink": [
+      75,
+      458
+    ],
+    "capHeight": 21,
+    "inkWidth": 216,
+    "anchor": 2,
+    "lineStep": 30,
+    "color": 4147018,
+    "text": "MAGICAL SOUND\nSHOWER"
+  },
+  {
+    "token": 4456545,
+    "rect": [
+      0,
+      34,
+      224,
+      52
+    ],
+    "ink": [
+      1,
+      38
+    ],
+    "capHeight": 12,
+    "inkWidth": 117,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "WELCOME TO THE"
+  },
+  {
+    "token": 4456545,
+    "rect": [
+      0,
+      52,
+      115,
+      71
+    ],
+    "ink": [
+      7,
+      56
+    ],
+    "capHeight": 11,
+    "inkWidth": 40,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "Goal C"
+  },
+  {
+    "token": 4456545,
+    "rect": [
+      0,
+      71,
+      245,
+      93
+    ],
+    "ink": [
+      1,
+      75
+    ],
+    "capHeight": 16,
+    "inkWidth": 134,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "MULTIPLAYER"
+  },
+  {
+    "token": 4456545,
+    "rect": [
+      0,
+      93,
+      450,
+      133
+    ],
+    "ink": [
+      1,
+      97
+    ],
+    "capHeight": 13,
+    "inkWidth": 288,
+    "anchor": 0,
+    "lineStep": 21,
+    "color": 4147018,
+    "text": "View the online multiplayer rankings!"
+  },
+  {
+    "token": 4456545,
+    "rect": [
+      0,
+      133,
+      450,
+      173
+    ],
+    "ink": [
+      1,
+      136
+    ],
+    "capHeight": 13,
+    "inkWidth": 265,
+    "anchor": 0,
+    "lineStep": 21,
+    "color": 4147018,
+    "text": "View OutRun2SP arcade rankings!"
+  },
+  {
+    "token": 4456545,
+    "rect": [
+      0,
+      173,
+      450,
+      213
+    ],
+    "ink": [
+      1,
+      177
+    ],
+    "capHeight": 13,
+    "inkWidth": 265,
+    "anchor": 0,
+    "lineStep": 21,
+    "color": 4147018,
+    "text": "View OutRun single player rankings!"
+  },
+  {
+    "token": 4456545,
+    "rect": [
+      0,
+      213,
+      300,
+      256
+    ],
+    "ink": [
+      4,
+      216
+    ],
+    "capHeight": 36,
+    "inkWidth": 259,
+    "anchor": 0,
+    "lineStep": 58,
+    "color": 12189696,
+    "text": "OUTRUN2SP"
+  },
+  {
+    "token": 4456545,
+    "rect": [
+      115,
+      52,
+      230,
+      71
+    ],
+    "ink": [
+      122,
+      56
+    ],
+    "capHeight": 11,
+    "inkWidth": 40,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "Goal B"
+  },
+  {
+    "token": 4456545,
+    "rect": [
+      224,
+      36,
+      413,
+      52
+    ],
+    "ink": [
+      225,
+      40
+    ],
+    "capHeight": 12,
+    "inkWidth": 72,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 16777215,
+    "text": "TESTAROSSA"
+  },
+  {
+    "token": 4456545,
+    "rect": [
+      230,
+      52,
+      345,
+      71
+    ],
+    "ink": [
+      237,
+      56
+    ],
+    "capHeight": 11,
+    "inkWidth": 40,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "Goal A"
+  },
+  {
+    "token": 4456545,
+    "rect": [
+      245,
+      74,
+      360,
+      93
+    ],
+    "ink": [
+      252,
+      78
+    ],
+    "capHeight": 11,
+    "inkWidth": 40,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "Goal E"
+  },
+  {
+    "token": 4456545,
+    "rect": [
+      300,
+      219,
+      497,
+      256
+    ],
+    "ink": [
+      301,
+      223
+    ],
+    "capHeight": 12,
+    "inkWidth": 98,
+    "anchor": 0,
+    "lineStep": 16,
+    "color": 4147018,
+    "text": "OUTRUN\nSHOWROOM"
+  },
+  {
+    "token": 4456545,
+    "rect": [
+      345,
+      52,
+      460,
+      71
+    ],
+    "ink": [
+      352,
+      56
+    ],
+    "capHeight": 11,
+    "inkWidth": 52,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "15 Cont."
+  },
+  {
+    "token": 4456545,
+    "rect": [
+      360,
+      74,
+      475,
+      93
+    ],
+    "ink": [
+      367,
+      78
+    ],
+    "capHeight": 11,
+    "inkWidth": 40,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "Goal D"
+  },
+  {
+    "token": 4456545,
+    "rect": [
+      413,
+      36,
+      510,
+      52
+    ],
+    "ink": [
+      414,
+      39
+    ],
+    "capHeight": 12,
+    "inkWidth": 43,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "ONLINE"
+  },
+  {
+    "token": 4456545,
+    "rect": [
+      450,
+      194,
+      476,
+      213
+    ],
+    "ink": [
+      453,
+      198
+    ],
+    "capHeight": 11,
+    "inkWidth": 17,
+    "anchor": 1,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "SP"
+  },
+  {
+    "token": 4456545,
+    "rect": [
+      476,
+      194,
+      502,
+      213
+    ],
+    "ink": [
+      479,
+      198
+    ],
+    "capHeight": 11,
+    "inkWidth": 18,
+    "anchor": 1,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "OR"
+  },
+  {
+    "token": 4456547,
+    "rect": [
+      0,
+      10,
+      259,
+      51
+    ],
+    "ink": [
+      2,
+      13
+    ],
+    "capHeight": 36,
+    "color": 12189696,
+    "text": "FLAGMAN 4",
+    "inkWidth": 245,
+    "anchor": 0,
+    "lineStep": 58
+  },
+  {
+    "token": 4456547,
+    "rect": [
+      0,
+      51,
+      145,
+      93
+    ],
+    "ink": [
+      3,
+      54
+    ],
+    "capHeight": 36,
+    "color": 12189696,
+    "text": "HOLLY",
+    "inkWidth": 132,
+    "anchor": 0,
+    "lineStep": 58
+  },
+  {
+    "token": 4456547,
+    "rect": [
+      0,
+      93,
+      223,
+      135
+    ],
+    "ink": [
+      3,
+      96
+    ],
+    "capHeight": 36,
+    "color": 12189696,
+    "text": "JENNIFER",
+    "inkWidth": 206,
+    "anchor": 0,
+    "lineStep": 58
+  },
+  {
+    "token": 4456547,
+    "rect": [
+      145,
+      51,
+      260,
+      93
+    ],
+    "ink": [
+      148,
+      54
+    ],
+    "capHeight": 36,
+    "color": 12189696,
+    "text": "???",
+    "inkWidth": 76,
+    "anchor": 0,
+    "lineStep": 58
+  },
+  {
+    "token": 4456547,
+    "rect": [
+      223,
+      93,
+      443,
+      135
+    ],
+    "ink": [
+      226,
+      95
+    ],
+    "capHeight": 36,
+    "color": 12189696,
+    "text": "CLARISSA",
+    "inkWidth": 210,
+    "anchor": 0,
+    "lineStep": 58
+  },
+  {
+    "token": 4456547,
+    "rect": [
+      328,
+      27,
+      345,
+      51
+    ],
+    "ink": [
+      329,
+      30
+    ],
+    "capHeight": 18,
+    "color": 4147018,
+    "text": "9",
+    "inkWidth": 12,
+    "anchor": 0,
+    "lineStep": 29
+  },
+  {
+    "token": 4456547,
+    "rect": [
+      345,
+      27,
+      362,
+      51
+    ],
+    "ink": [
+      347,
+      30
+    ],
+    "capHeight": 18,
+    "color": 4147018,
+    "text": "8",
+    "inkWidth": 11,
+    "anchor": 0,
+    "lineStep": 29
+  },
+  {
+    "token": 4456547,
+    "rect": [
+      362,
+      27,
+      379,
+      51
+    ],
+    "ink": [
+      363,
+      31
+    ],
+    "capHeight": 18,
+    "color": 4147018,
+    "text": "7",
+    "inkWidth": 11,
+    "anchor": 0,
+    "lineStep": 29
+  },
+  {
+    "token": 4456547,
+    "rect": [
+      379,
+      27,
+      396,
+      51
+    ],
+    "ink": [
+      381,
+      30
+    ],
+    "capHeight": 18,
+    "color": 4147018,
+    "text": "6",
+    "inkWidth": 11,
+    "anchor": 0,
+    "lineStep": 29
+  },
+  {
+    "token": 4456547,
+    "rect": [
+      396,
+      27,
+      413,
+      51
+    ],
+    "ink": [
+      398,
+      30
+    ],
+    "capHeight": 18,
+    "color": 4147018,
+    "text": "5",
+    "inkWidth": 11,
+    "anchor": 0,
+    "lineStep": 29
+  },
+  {
+    "token": 4456547,
+    "rect": [
+      413,
+      27,
+      430,
+      51
+    ],
+    "ink": [
+      414,
+      31
+    ],
+    "capHeight": 18,
+    "color": 4147018,
+    "text": "4",
+    "inkWidth": 13,
+    "anchor": 0,
+    "lineStep": 29
+  },
+  {
+    "token": 4456547,
+    "rect": [
+      430,
+      27,
+      447,
+      51
+    ],
+    "ink": [
+      432,
+      30
+    ],
+    "capHeight": 18,
+    "color": 4147018,
+    "text": "3",
+    "inkWidth": 11,
+    "anchor": 0,
+    "lineStep": 29
+  },
+  {
+    "token": 4456547,
+    "rect": [
+      447,
+      27,
+      464,
+      51
+    ],
+    "ink": [
+      448,
+      31
+    ],
+    "capHeight": 18,
+    "color": 4147018,
+    "text": "2",
+    "inkWidth": 12,
+    "anchor": 0,
+    "lineStep": 29
+  },
+  {
+    "token": 4456547,
+    "rect": [
+      464,
+      27,
+      481,
+      51
+    ],
+    "ink": [
+      465,
+      31
+    ],
+    "capHeight": 18,
+    "color": 4147018,
+    "text": "1",
+    "inkWidth": 8,
+    "anchor": 0,
+    "lineStep": 29
+  },
+  {
+    "token": 4456547,
+    "rect": [
+      481,
+      27,
+      498,
+      51
+    ],
+    "ink": [
+      482,
+      30
+    ],
+    "capHeight": 18,
+    "color": 4147018,
+    "text": "0",
+    "inkWidth": 12,
+    "anchor": 0,
+    "lineStep": 29
+  },
+  {
+    "token": 4456548,
+    "rect": [
+      0,
+      8,
+      350,
+      32
+    ],
+    "ink": [
+      2,
+      11
+    ],
+    "capHeight": 18,
+    "inkWidth": 164,
+    "anchor": 0,
+    "lineStep": 29,
+    "color": 4147018,
+    "text": "GHOST FOREST"
+  },
+  {
+    "token": 4456548,
+    "rect": [
+      0,
+      32,
+      350,
+      56
+    ],
+    "ink": [
+      0,
+      36
+    ],
+    "capHeight": 18,
+    "inkWidth": 207,
+    "anchor": 0,
+    "lineStep": 29,
+    "color": 4147018,
+    "text": "IMPERIAL AVENUE"
+  },
+  {
+    "token": 4456548,
+    "rect": [
+      0,
+      56,
+      350,
+      80
+    ],
+    "ink": [
+      1,
+      59
+    ],
+    "capHeight": 18,
+    "inkWidth": 250,
+    "anchor": 0,
+    "lineStep": 29,
+    "color": 4147018,
+    "text": "INDUSTRIAL COMPLEX"
+  },
+  {
+    "token": 4456548,
+    "rect": [
+      0,
+      80,
+      350,
+      104
+    ],
+    "ink": [
+      1,
+      83
+    ],
+    "capHeight": 18,
+    "inkWidth": 141,
+    "anchor": 0,
+    "lineStep": 29,
+    "color": 4147018,
+    "text": "METROPOLIS"
+  },
+  {
+    "token": 4456548,
+    "rect": [
+      0,
+      104,
+      350,
+      128
+    ],
+    "ink": [
+      1,
+      107
+    ],
+    "capHeight": 18,
+    "inkWidth": 141,
+    "anchor": 0,
+    "lineStep": 29,
+    "color": 4147018,
+    "text": "PALM BEACH"
+  },
+  {
+    "token": 4456548,
+    "rect": [
+      0,
+      128,
+      350,
+      152
+    ],
+    "ink": [
+      2,
+      131
+    ],
+    "capHeight": 18,
+    "inkWidth": 190,
+    "anchor": 0,
+    "lineStep": 29,
+    "color": 4147018,
+    "text": "SNOW MOUNTAIN"
+  },
+  {
+    "token": 4456548,
+    "rect": [
+      0,
+      152,
+      350,
+      176
+    ],
+    "ink": [
+      0,
+      155
+    ],
+    "capHeight": 18,
+    "inkWidth": 163,
+    "anchor": 0,
+    "lineStep": 29,
+    "color": 4147018,
+    "text": "TULIP GARDEN"
+  },
+  {
+    "token": 4456548,
+    "rect": [
+      0,
+      176,
+      350,
+      200
+    ],
+    "ink": [
+      1,
+      179
+    ],
+    "capHeight": 18,
+    "inkWidth": 129,
+    "anchor": 0,
+    "lineStep": 29,
+    "color": 4147018,
+    "text": "BIG FOREST"
+  },
+  {
+    "token": 4456548,
+    "rect": [
+      0,
+      200,
+      350,
+      224
+    ],
+    "ink": [
+      1,
+      203
+    ],
+    "capHeight": 18,
+    "inkWidth": 88,
+    "anchor": 0,
+    "lineStep": 29,
+    "color": 4147018,
+    "text": "CANYON"
+  },
+  {
+    "token": 4456548,
+    "rect": [
+      0,
+      224,
+      350,
+      248
+    ],
+    "ink": [
+      1,
+      228
+    ],
+    "capHeight": 18,
+    "inkWidth": 149,
+    "anchor": 0,
+    "lineStep": 29,
+    "color": 4147018,
+    "text": "CASINO TOWN"
+  },
+  {
+    "token": 4456548,
+    "rect": [
+      0,
+      248,
+      350,
+      272
+    ],
+    "ink": [
+      1,
+      252
+    ],
+    "capHeight": 18,
+    "inkWidth": 184,
+    "anchor": 0,
+    "lineStep": 29,
+    "color": 4147018,
+    "text": "FLORAL VILLAGE"
+  },
+  {
+    "token": 4456548,
+    "rect": [
+      0,
+      272,
+      350,
+      296
+    ],
+    "ink": [
+      2,
+      275
+    ],
+    "capHeight": 18,
+    "inkWidth": 171,
+    "anchor": 0,
+    "lineStep": 29,
+    "color": 4147018,
+    "text": "GIANT STATUES"
+  },
+  {
+    "token": 4456548,
+    "rect": [
+      0,
+      296,
+      350,
+      320
+    ],
+    "ink": [
+      1,
+      299
+    ],
+    "capHeight": 18,
+    "inkWidth": 116,
+    "anchor": 0,
+    "lineStep": 29,
+    "color": 4147018,
+    "text": "ICE SCAPE"
+  },
+  {
+    "token": 4456548,
+    "rect": [
+      0,
+      320,
+      350,
+      344
+    ],
+    "ink": [
+      0,
+      323
+    ],
+    "capHeight": 18,
+    "inkWidth": 87,
+    "anchor": 0,
+    "lineStep": 29,
+    "color": 4147018,
+    "text": "JUNGLE"
+  },
+  {
+    "token": 4456548,
+    "rect": [
+      0,
+      344,
+      350,
+      368
+    ],
+    "ink": [
+      1,
+      347
+    ],
+    "capHeight": 18,
+    "inkWidth": 88,
+    "anchor": 0,
+    "lineStep": 29,
+    "color": 4147018,
+    "text": "LEGEND"
+  },
+  {
+    "token": 4456548,
+    "rect": [
+      0,
+      368,
+      350,
+      392
+    ],
+    "ink": [
+      1,
+      371
+    ],
+    "capHeight": 18,
+    "inkWidth": 112,
+    "anchor": 0,
+    "lineStep": 29,
+    "color": 4147018,
+    "text": "LOST CITY"
+  },
+  {
+    "token": 4456548,
+    "rect": [
+      0,
+      392,
+      350,
+      416
+    ],
+    "ink": [
+      0,
+      396
+    ],
+    "capHeight": 18,
+    "inkWidth": 125,
+    "anchor": 0,
+    "lineStep": 29,
+    "color": 4147018,
+    "text": "MILKY WAY"
+  },
+  {
+    "token": 4456548,
+    "rect": [
+      0,
+      416,
+      350,
+      440
+    ],
+    "ink": [
+      0,
+      420
+    ],
+    "capHeight": 18,
+    "inkWidth": 176,
+    "anchor": 0,
+    "lineStep": 29,
+    "color": 4147018,
+    "text": "NATIONAL PARK"
+  },
+  {
+    "token": 4456548,
+    "rect": [
+      0,
+      440,
+      350,
+      464
+    ],
+    "ink": [
+      0,
+      443
+    ],
+    "capHeight": 18,
+    "inkWidth": 162,
+    "anchor": 0,
+    "lineStep": 29,
+    "color": 4147018,
+    "text": "SKYSCRAPERS"
+  },
+  {
+    "token": 4456548,
+    "rect": [
+      0,
+      464,
+      350,
+      488
+    ],
+    "ink": [
+      0,
+      467
+    ],
+    "capHeight": 18,
+    "inkWidth": 158,
+    "anchor": 0,
+    "lineStep": 29,
+    "color": 4147018,
+    "text": "SUNNY BEACH"
+  },
+  {
+    "token": 4456548,
+    "rect": [
+      0,
+      488,
+      350,
+      512
+    ],
+    "ink": [
+      0,
+      492
+    ],
+    "capHeight": 18,
+    "inkWidth": 146,
+    "anchor": 0,
+    "lineStep": 29,
+    "color": 4147018,
+    "text": "WATERFALLS"
+  },
+  {
+    "token": 4456549,
+    "rect": [
+      0,
+      101,
+      316,
+      125
+    ],
+    "ink": [
+      1,
+      105
+    ],
+    "capHeight": 18,
+    "inkWidth": 169,
+    "anchor": 0,
+    "lineStep": 29,
+    "color": 4147018,
+    "text": "INTERMEDIATE"
+  },
+  {
+    "token": 4456549,
+    "rect": [
+      0,
+      125,
+      316,
+      149
+    ],
+    "ink": [
+      1,
+      128
+    ],
+    "capHeight": 18,
+    "inkWidth": 89,
+    "anchor": 0,
+    "lineStep": 29,
+    "color": 4147018,
+    "text": "OUTRUN"
+  },
+  {
+    "token": 4456549,
+    "rect": [
+      0,
+      149,
+      316,
+      173
+    ],
+    "ink": [
+      1,
+      153
+    ],
+    "capHeight": 18,
+    "inkWidth": 171,
+    "anchor": 0,
+    "lineStep": 29,
+    "color": 4147018,
+    "text": "PROFESSIONAL"
+  },
+  {
+    "token": 4456549,
+    "rect": [
+      0,
+      173,
+      350,
+      197
+    ],
+    "ink": [
+      0,
+      177
+    ],
+    "capHeight": 18,
+    "inkWidth": 83,
+    "anchor": 0,
+    "lineStep": 29,
+    "color": 4147018,
+    "text": "ALPINE"
+  },
+  {
+    "token": 4456549,
+    "rect": [
+      0,
+      197,
+      350,
+      221
+    ],
+    "ink": [
+      0,
+      200
+    ],
+    "capHeight": 18,
+    "inkWidth": 175,
+    "anchor": 0,
+    "lineStep": 29,
+    "color": 4147018,
+    "text": "ANCIENT RUINS"
+  },
+  {
+    "token": 4456549,
+    "rect": [
+      0,
+      221,
+      350,
+      245
+    ],
+    "ink": [
+      1,
+      224
+    ],
+    "capHeight": 18,
+    "inkWidth": 111,
+    "anchor": 0,
+    "lineStep": 29,
+    "color": 4147018,
+    "text": "CAPE WAY"
+  },
+  {
+    "token": 4456549,
+    "rect": [
+      0,
+      245,
+      350,
+      269
+    ],
+    "ink": [
+      1,
+      248
+    ],
+    "capHeight": 18,
+    "inkWidth": 151,
+    "anchor": 0,
+    "lineStep": 29,
+    "color": 4147018,
+    "text": "CASTLE WALL"
+  },
+  {
+    "token": 4456549,
+    "rect": [
+      0,
+      269,
+      350,
+      293
+    ],
+    "ink": [
+      0,
+      272
+    ],
+    "capHeight": 18,
+    "inkWidth": 208,
+    "anchor": 0,
+    "lineStep": 29,
+    "color": 4147018,
+    "text": "CLOUDY HIGHLAND"
+  },
+  {
+    "token": 4456549,
+    "rect": [
+      0,
+      293,
+      350,
+      317
+    ],
+    "ink": [
+      0,
+      296
+    ],
+    "capHeight": 18,
+    "inkWidth": 233,
+    "anchor": 0,
+    "lineStep": 29,
+    "color": 4147018,
+    "text": "CONIFEROUS FOREST"
+  },
+  {
+    "token": 4456549,
+    "rect": [
+      0,
+      317,
+      350,
+      341
+    ],
+    "ink": [
+      0,
+      321
+    ],
+    "capHeight": 18,
+    "inkWidth": 124,
+    "anchor": 0,
+    "lineStep": 29,
+    "color": 4147018,
+    "text": "DEEP LAKE"
+  },
+  {
+    "token": 4456549,
+    "rect": [
+      0,
+      341,
+      350,
+      365
+    ],
+    "ink": [
+      0,
+      344
+    ],
+    "capHeight": 18,
+    "inkWidth": 86,
+    "anchor": 0,
+    "lineStep": 29,
+    "color": 4147018,
+    "text": "DESERT"
+  },
+  {
+    "token": 4456549,
+    "rect": [
+      0,
+      365,
+      350,
+      389
+    ],
+    "ink": [
+      0,
+      369
+    ],
+    "capHeight": 18,
+    "inkWidth": 107,
+    "anchor": 0,
+    "lineStep": 29,
+    "color": 4147018,
+    "text": "BAY AREA"
+  },
+  {
+    "token": 4456549,
+    "rect": [
+      0,
+      389,
+      259,
+      430
+    ],
+    "ink": [
+      2,
+      392
+    ],
+    "capHeight": 36,
+    "color": 12189696,
+    "text": "FLAGMAN 1",
+    "inkWidth": 238,
+    "anchor": 0,
+    "lineStep": 58
+  },
+  {
+    "token": 4456549,
+    "rect": [
+      0,
+      430,
+      259,
+      471
+    ],
+    "ink": [
+      2,
+      432
+    ],
+    "capHeight": 36,
+    "color": 12189696,
+    "text": "FLAGMAN 2",
+    "inkWidth": 246,
+    "anchor": 0,
+    "lineStep": 58
+  },
+  {
+    "token": 4456549,
+    "rect": [
+      0,
+      471,
+      259,
+      512
+    ],
+    "ink": [
+      2,
+      473
+    ],
+    "capHeight": 36,
+    "color": 12189696,
+    "text": "FLAGMAN 3",
+    "inkWidth": 246,
+    "anchor": 0,
+    "lineStep": 58
+  },
+  {
+    "token": 4456549,
+    "rect": [
+      259,
+      406,
+      471,
+      430
+    ],
+    "ink": [
+      260,
+      410
+    ],
+    "capHeight": 18,
+    "inkWidth": 83,
+    "anchor": 0,
+    "lineStep": 29,
+    "color": 4147018,
+    "text": "NOVICE"
+  },
+  {
+    "token": 4456553,
+    "rect": [
+      0,
+      32,
+      316,
+      56
+    ],
+    "ink": [
+      1,
+      36
+    ],
+    "capHeight": 18,
+    "inkWidth": 157,
+    "anchor": 0,
+    "lineStep": 29,
+    "color": 4147018,
+    "text": "MIX 1 COURSE"
+  },
+  {
+    "token": 4456553,
+    "rect": [
+      0,
+      56,
+      316,
+      80
+    ],
+    "ink": [
+      1,
+      60
+    ],
+    "capHeight": 18,
+    "inkWidth": 161,
+    "anchor": 0,
+    "lineStep": 29,
+    "color": 4147018,
+    "text": "MIX 2 COURSE"
+  },
+  {
+    "token": 4456553,
+    "rect": [
+      0,
+      80,
+      316,
+      104
+    ],
+    "ink": [
+      1,
+      83
+    ],
+    "capHeight": 18,
+    "inkWidth": 199,
+    "anchor": 0,
+    "lineStep": 29,
+    "color": 4147018,
+    "text": "OUTRUN2 COURSE"
+  },
+  {
+    "token": 4456553,
+    "rect": [
+      0,
+      104,
+      316,
+      128
+    ],
+    "ink": [
+      1,
+      107
+    ],
+    "capHeight": 18,
+    "inkWidth": 228,
+    "anchor": 0,
+    "lineStep": 29,
+    "color": 4147018,
+    "text": "OUTRUN2SP COURSE"
+  },
+  {
+    "token": 4456553,
+    "rect": [
+      316,
+      112,
+      466,
+      128
+    ],
+    "ink": [
+      360,
+      116
+    ],
+    "capHeight": 12,
+    "inkWidth": 104,
+    "anchor": 2,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "AVERAGE RANK:"
+  },
+  {
+    "token": 4456554,
+    "rect": [
+      0,
+      4,
+      175,
+      24
+    ],
+    "ink": [
+      34,
+      7
+    ],
+    "capHeight": 13,
+    "inkWidth": 140,
+    "anchor": 2,
+    "lineStep": 21,
+    "color": 4147018,
+    "text": "INTERMEDIATE A"
+  },
+  {
+    "token": 4456554,
+    "rect": [
+      0,
+      24,
+      175,
+      44
+    ],
+    "ink": [
+      107,
+      27
+    ],
+    "capHeight": 13,
+    "inkWidth": 67,
+    "anchor": 2,
+    "lineStep": 21,
+    "color": 4147018,
+    "text": "OUTRUN"
+  },
+  {
+    "token": 4456554,
+    "rect": [
+      0,
+      44,
+      175,
+      64
+    ],
+    "ink": [
+      48,
+      47
+    ],
+    "capHeight": 13,
+    "inkWidth": 125,
+    "anchor": 2,
+    "lineStep": 21,
+    "color": 4147018,
+    "text": "PROFESSIONAL"
+  },
+  {
+    "token": 4456554,
+    "rect": [
+      175,
+      8,
+      315,
+      24
+    ],
+    "ink": [
+      210,
+      10
+    ],
+    "capHeight": 12,
+    "inkWidth": 105,
+    "anchor": 2,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "CHANGE CLASS"
+  },
+  {
+    "token": 4456554,
+    "rect": [
+      175,
+      24,
+      350,
+      44
+    ],
+    "ink": [
+      210,
+      27
+    ],
+    "capHeight": 13,
+    "inkWidth": 139,
+    "anchor": 2,
+    "lineStep": 21,
+    "color": 4147018,
+    "text": "INTERMEDIATE B"
+  },
+  {
+    "token": 4456554,
+    "rect": [
+      175,
+      44,
+      350,
+      64
+    ],
+    "ink": [
+      289,
+      47
+    ],
+    "capHeight": 13,
+    "inkWidth": 61,
+    "anchor": 2,
+    "lineStep": 21,
+    "color": 4147018,
+    "text": "NOVICE"
+  },
+  {
+    "token": 4456554,
+    "rect": [
+      350,
+      29,
+      400,
+      44
+    ],
+    "ink": [
+      353,
+      33
+    ],
+    "capHeight": 11,
+    "inkWidth": 47,
+    "anchor": 1,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "HANDLING"
+  },
+  {
+    "token": 4456554,
+    "rect": [
+      365,
+      9,
+      434,
+      24
+    ],
+    "ink": [
+      369,
+      13
+    ],
+    "capHeight": 11,
+    "inkWidth": 64,
+    "anchor": 1,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "ACCELERATION"
+  },
+  {
+    "token": 4456554,
+    "rect": [
+      434,
+      9,
+      494,
+      24
+    ],
+    "ink": [
+      437,
+      12
+    ],
+    "capHeight": 11,
+    "inkWidth": 54,
+    "anchor": 1,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "MAX SPEED"
+  },
+  {
+    "token": 4456561,
+    "rect": [
+      0,
+      129,
+      268,
+      157
+    ],
+    "ink": [
+      114,
+      131
+    ],
+    "capHeight": 21,
+    "inkWidth": 153,
+    "anchor": 2,
+    "lineStep": 34,
+    "color": 4147018,
+    "text": "NIGHT BIRD"
+  },
+  {
+    "token": 4456561,
+    "rect": [
+      0,
+      192,
+      488,
+      232
+    ],
+    "ink": [
+      1,
+      198
+    ],
+    "capHeight": 13,
+    "inkWidth": 296,
+    "anchor": 0,
+    "lineStep": 21,
+    "color": 4147018,
+    "text": "LIFE WAS A BORE"
+  },
+  {
+    "token": 4456561,
+    "rect": [
+      0,
+      232,
+      488,
+      272
+    ],
+    "ink": [
+      2,
+      238
+    ],
+    "capHeight": 13,
+    "inkWidth": 440,
+    "anchor": 0,
+    "lineStep": 21,
+    "color": 4147018,
+    "text": "MAGICAL SOUND SHOWER"
+  },
+  {
+    "token": 4456561,
+    "rect": [
+      0,
+      272,
+      488,
+      312
+    ],
+    "ink": [
+      2,
+      278
+    ],
+    "capHeight": 13,
+    "inkWidth": 232,
+    "anchor": 0,
+    "lineStep": 21,
+    "color": 4147018,
+    "text": "NIGHT FLIGHT"
+  },
+  {
+    "token": 4456561,
+    "rect": [
+      0,
+      312,
+      488,
+      352
+    ],
+    "ink": [
+      1,
+      319
+    ],
+    "capHeight": 13,
+    "inkWidth": 291,
+    "anchor": 0,
+    "lineStep": 21,
+    "color": 4147018,
+    "text": "PASSING BREEZE"
+  },
+  {
+    "token": 4456561,
+    "rect": [
+      0,
+      352,
+      488,
+      392
+    ],
+    "ink": [
+      1,
+      358
+    ],
+    "capHeight": 13,
+    "inkWidth": 143,
+    "anchor": 0,
+    "lineStep": 21,
+    "color": 4147018,
+    "text": "RANDOM"
+  },
+  {
+    "token": 4456561,
+    "rect": [
+      0,
+      392,
+      488,
+      432
+    ],
+    "ink": [
+      1,
+      398
+    ],
+    "capHeight": 13,
+    "inkWidth": 197,
+    "anchor": 0,
+    "lineStep": 21,
+    "color": 4147018,
+    "text": "RISKY RIDE"
+  },
+  {
+    "token": 4456561,
+    "rect": [
+      0,
+      432,
+      488,
+      472
+    ],
+    "ink": [
+      0,
+      439
+    ],
+    "capHeight": 13,
+    "inkWidth": 243,
+    "anchor": 0,
+    "lineStep": 21,
+    "color": 4147018,
+    "text": "SPLASH WAVE"
+  },
+  {
+    "token": 4456561,
+    "rect": [
+      0,
+      472,
+      488,
+      512
+    ],
+    "ink": [
+      0,
+      478
+    ],
+    "capHeight": 13,
+    "inkWidth": 237,
+    "anchor": 0,
+    "lineStep": 21,
+    "color": 4147018,
+    "text": "SHINY WORLD"
+  },
+  {
+    "token": 4456561,
+    "rect": [
+      206,
+      164,
+      474,
+      192
+    ],
+    "ink": [
+      326,
+      166
+    ],
+    "capHeight": 21,
+    "inkWidth": 146,
+    "anchor": 2,
+    "lineStep": 34,
+    "color": 4147018,
+    "text": "RADIATION"
+  },
+  {
+    "token": 4456571,
+    "rect": [
+      0,
+      68,
+      240,
+      87
+    ],
+    "ink": [
+      2,
+      72
+    ],
+    "capHeight": 11,
+    "inkWidth": 95,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "F430 SPIDER"
+  },
+  {
+    "token": 4456571,
+    "rect": [
+      290,
+      234,
+      410,
+      256
+    ],
+    "ink": [
+      295,
+      237
+    ],
+    "capHeight": 16,
+    "inkWidth": 114,
+    "anchor": 1,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "F430 SPIDER"
+  },
+  {
+    "token": 4456572,
+    "rect": [
+      290,
+      226,
+      457,
+      256
+    ],
+    "ink": [
+      291,
+      231
+    ],
+    "capHeight": 23,
+    "inkWidth": 166,
+    "anchor": 1,
+    "lineStep": 37,
+    "color": 4147018,
+    "text": "F430 SPIDER"
+  },
+  {
+    "token": 4456573,
+    "rect": [
+      640,
+      136,
+      956,
+      160
+    ],
+    "ink": [
+      641,
+      140
+    ],
+    "capHeight": 18,
+    "inkWidth": 102,
+    "anchor": 0,
+    "lineStep": 29,
+    "color": 4147018,
+    "text": "REQUEST"
+  },
+  {
+    "token": 4456573,
+    "rect": [
+      640,
+      160,
+      956,
+      184
+    ],
+    "ink": [
+      641,
+      164
+    ],
+    "capHeight": 18,
+    "inkWidth": 220,
+    "anchor": 0,
+    "lineStep": 29,
+    "color": 4147018,
+    "text": "SPECIAL REQUEST 1"
+  },
+  {
+    "token": 4456573,
+    "rect": [
+      640,
+      184,
+      956,
+      208
+    ],
+    "ink": [
+      641,
+      188
+    ],
+    "capHeight": 18,
+    "inkWidth": 224,
+    "anchor": 0,
+    "lineStep": 29,
+    "color": 4147018,
+    "text": "SPECIAL REQUEST 2"
+  },
+  {
+    "token": 4456573,
+    "rect": [
+      640,
+      208,
+      956,
+      232
+    ],
+    "ink": [
+      641,
+      212
+    ],
+    "capHeight": 18,
+    "inkWidth": 224,
+    "anchor": 0,
+    "lineStep": 29,
+    "color": 4147018,
+    "text": "SPECIAL REQUEST 3"
+  },
+  {
+    "token": 4456574,
+    "rect": [
+      0,
+      71,
+      97,
+      87
+    ],
+    "ink": [
+      1,
+      74
+    ],
+    "capHeight": 12,
+    "inkWidth": 81,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "LOCAL MIXED"
+  },
+  {
+    "token": 4456574,
+    "rect": [
+      0,
+      87,
+      140,
+      103
+    ],
+    "ink": [
+      86,
+      89
+    ],
+    "capHeight": 12,
+    "inkWidth": 54,
+    "anchor": 2,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "NORMAL"
+  },
+  {
+    "token": 4456574,
+    "rect": [
+      0,
+      103,
+      216,
+      122
+    ],
+    "ink": [
+      0,
+      108
+    ],
+    "capHeight": 11,
+    "inkWidth": 86,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "This Item Costs"
+  },
+  {
+    "token": 4456574,
+    "rect": [
+      0,
+      122,
+      273,
+      144
+    ],
+    "ink": [
+      0,
+      126
+    ],
+    "capHeight": 16,
+    "inkWidth": 234,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "MAGICAL SOUND SHOWER"
+  },
+  {
+    "token": 4456574,
+    "rect": [
+      0,
+      144,
+      332,
+      184
+    ],
+    "ink": [
+      1,
+      149
+    ],
+    "capHeight": 13,
+    "inkWidth": 160,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "Exchange OutRun miles\nfor this item?"
+  },
+  {
+    "token": 4456574,
+    "rect": [
+      0,
+      184,
+      450,
+      224
+    ],
+    "ink": [
+      1,
+      187
+    ],
+    "capHeight": 13,
+    "inkWidth": 195,
+    "anchor": 0,
+    "lineStep": 21,
+    "color": 4147018,
+    "text": "Adjust your game settings"
+  },
+  {
+    "token": 4456574,
+    "rect": [
+      0,
+      224,
+      450,
+      264
+    ],
+    "ink": [
+      1,
+      228
+    ],
+    "capHeight": 13,
+    "inkWidth": 338,
+    "anchor": 0,
+    "lineStep": 21,
+    "color": 4147018,
+    "text": "View single player and multiplayer rankings"
+  },
+  {
+    "token": 4456574,
+    "rect": [
+      0,
+      264,
+      488,
+      304
+    ],
+    "ink": [
+      1,
+      271
+    ],
+    "capHeight": 13,
+    "inkWidth": 187,
+    "anchor": 0,
+    "lineStep": 21,
+    "color": 4147018,
+    "text": "NIGHTBIRD"
+  },
+  {
+    "token": 4456574,
+    "rect": [
+      0,
+      304,
+      362,
+      347
+    ],
+    "ink": [
+      8,
+      311
+    ],
+    "capHeight": 36,
+    "inkWidth": 232,
+    "anchor": 0,
+    "lineStep": 58,
+    "color": 12189696,
+    "text": "RANKINGS"
+  },
+  {
+    "token": 4456574,
+    "rect": [
+      0,
+      347,
+      391,
+      394
+    ],
+    "ink": [
+      3,
+      353
+    ],
+    "capHeight": 15,
+    "inkWidth": 178,
+    "anchor": 0,
+    "lineStep": 22,
+    "color": 4147018,
+    "text": "CONGRATULATIONS!\nYou got this item"
+  },
+  {
+    "token": 4456574,
+    "rect": [
+      97,
+      71,
+      194,
+      87
+    ],
+    "ink": [
+      98,
+      74
+    ],
+    "capHeight": 12,
+    "inkWidth": 58,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "LOCAL MT"
+  },
+  {
+    "token": 4456574,
+    "rect": [
+      194,
+      71,
+      291,
+      87
+    ],
+    "ink": [
+      195,
+      74
+    ],
+    "capHeight": 12,
+    "inkWidth": 56,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "LOCAL AT"
+  },
+  {
+    "token": 4456574,
+    "rect": [
+      216,
+      104,
+      376,
+      122
+    ],
+    "ink": [
+      216,
+      109
+    ],
+    "capHeight": 12,
+    "inkWidth": 130,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "LICENSE DETAILS"
+  },
+  {
+    "token": 4456574,
+    "rect": [
+      238,
+      447,
+      456,
+      512
+    ],
+    "ink": [
+      241,
+      455
+    ],
+    "capHeight": 12,
+    "inkWidth": 204,
+    "anchor": 0,
+    "lineStep": 18,
+    "color": 4147018,
+    "text": "You need to purchase this item on\nPSP (PlayStation Portable)\nsystem"
+  },
+  {
+    "token": 4456574,
+    "rect": [
+      273,
+      122,
+      473,
+      144
+    ],
+    "ink": [
+      273,
+      126
+    ],
+    "capHeight": 16,
+    "inkWidth": 156,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "PASSING BREEZE"
+  },
+  {
+    "token": 4456574,
+    "rect": [
+      291,
+      71,
+      388,
+      87
+    ],
+    "ink": [
+      292,
+      74
+    ],
+    "capHeight": 12,
+    "inkWidth": 52,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "FRIENDS"
+  },
+  {
+    "token": 4456574,
+    "rect": [
+      362,
+      307,
+      850,
+      347
+    ],
+    "ink": [
+      363,
+      314
+    ],
+    "capHeight": 13,
+    "inkWidth": 189,
+    "anchor": 0,
+    "lineStep": 21,
+    "color": 4147018,
+    "text": "RADIATION"
+  },
+  {
+    "token": 4456574,
+    "rect": [
+      376,
+      104,
+      462,
+      122
+    ],
+    "ink": [
+      378,
+      106
+    ],
+    "capHeight": 12,
+    "inkWidth": 30,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "YES"
+  },
+  {
+    "token": 4456574,
+    "rect": [
+      388,
+      71,
+      485,
+      87
+    ],
+    "ink": [
+      389,
+      74
+    ],
+    "capHeight": 12,
+    "inkWidth": 47,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "CANCEL"
+  },
+  {
+    "token": 4456574,
+    "rect": [
+      391,
+      351,
+      754,
+      394
+    ],
+    "ink": [
+      397,
+      356
+    ],
+    "capHeight": 36,
+    "inkWidth": 184,
+    "anchor": 0,
+    "lineStep": 58,
+    "color": 12189696,
+    "text": "OPTIONS"
+  },
+  {
+    "token": 4456574,
+    "rect": [
+      441,
+      87,
+      538,
+      103
+    ],
+    "ink": [
+      442,
+      91
+    ],
+    "capHeight": 12,
+    "inkWidth": 61,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "TUNED MT"
+  },
+  {
+    "token": 4456574,
+    "rect": [
+      450,
+      224,
+      900,
+      264
+    ],
+    "ink": [
+      452,
+      228
+    ],
+    "capHeight": 13,
+    "inkWidth": 223,
+    "anchor": 0,
+    "lineStep": 21,
+    "color": 4147018,
+    "text": "Enjoy the original OutRun2SP"
+  },
+  {
+    "token": 4456574,
+    "rect": [
+      456,
+      465,
+      847,
+      512
+    ],
+    "ink": [
+      461,
+      472
+    ],
+    "capHeight": 15,
+    "inkWidth": 142,
+    "anchor": 0,
+    "lineStep": 22,
+    "color": 4147018,
+    "text": "SORRY!\nYou need more miles!"
+  },
+  {
+    "token": 4456574,
+    "rect": [
+      462,
+      104,
+      548,
+      122
+    ],
+    "ink": [
+      463,
+      107
+    ],
+    "capHeight": 12,
+    "inkWidth": 19,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "NO"
+  },
+  {
+    "token": 4456574,
+    "rect": [
+      473,
+      122,
+      673,
+      144
+    ],
+    "ink": [
+      473,
+      125
+    ],
+    "capHeight": 16,
+    "inkWidth": 158,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "LIFE WAS A BORE"
+  },
+  {
+    "token": 4456574,
+    "rect": [
+      485,
+      74,
+      494,
+      87
+    ],
+    "ink": [
+      486,
+      75
+    ],
+    "capHeight": 9,
+    "inkWidth": 7,
+    "anchor": 1,
+    "lineStep": 14,
+    "color": 14597640,
+    "text": "0"
+  },
+  {
+    "token": 4456574,
+    "rect": [
+      488,
+      264,
+      938,
+      304
+    ],
+    "ink": [
+      490,
+      267
+    ],
+    "capHeight": 13,
+    "inkWidth": 152,
+    "anchor": 0,
+    "lineStep": 21,
+    "color": 4147018,
+    "text": "OutRun for 1 player!"
+  },
+  {
+    "token": 4456574,
+    "rect": [
+      494,
+      74,
+      502,
+      87
+    ],
+    "ink": [
+      495,
+      75
+    ],
+    "capHeight": 9,
+    "inkWidth": 7,
+    "anchor": 1,
+    "lineStep": 14,
+    "color": 14597898,
+    "text": "9"
+  },
+  {
+    "token": 4456574,
+    "rect": [
+      502,
+      74,
+      510,
+      87
+    ],
+    "ink": [
+      502,
+      75
+    ],
+    "capHeight": 9,
+    "inkWidth": 8,
+    "anchor": 1,
+    "lineStep": 14,
+    "color": 14597898,
+    "text": "8"
+  },
+  {
+    "token": 4456574,
+    "rect": [
+      510,
+      74,
+      518,
+      87
+    ],
+    "ink": [
+      510,
+      75
+    ],
+    "capHeight": 9,
+    "inkWidth": 8,
+    "anchor": 1,
+    "lineStep": 14,
+    "color": 14597898,
+    "text": "7"
+  },
+  {
+    "token": 4456574,
+    "rect": [
+      518,
+      74,
+      526,
+      87
+    ],
+    "ink": [
+      518,
+      75
+    ],
+    "capHeight": 9,
+    "inkWidth": 8,
+    "anchor": 1,
+    "lineStep": 14,
+    "color": 14597898,
+    "text": "6"
+  },
+  {
+    "token": 4456574,
+    "rect": [
+      526,
+      74,
+      534,
+      87
+    ],
+    "ink": [
+      526,
+      75
+    ],
+    "capHeight": 9,
+    "inkWidth": 8,
+    "anchor": 1,
+    "lineStep": 14,
+    "color": 14597898,
+    "text": "4"
+  },
+  {
+    "token": 4456574,
+    "rect": [
+      534,
+      74,
+      542,
+      87
+    ],
+    "ink": [
+      535,
+      74
+    ],
+    "capHeight": 9,
+    "inkWidth": 7,
+    "anchor": 1,
+    "lineStep": 14,
+    "color": 14597898,
+    "text": "3"
+  },
+  {
+    "token": 4456574,
+    "rect": [
+      538,
+      87,
+      635,
+      103
+    ],
+    "ink": [
+      539,
+      91
+    ],
+    "capHeight": 12,
+    "inkWidth": 58,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "TUNED AT"
+  },
+  {
+    "token": 4456574,
+    "rect": [
+      542,
+      74,
+      550,
+      87
+    ],
+    "ink": [
+      542,
+      75
+    ],
+    "capHeight": 9,
+    "inkWidth": 8,
+    "anchor": 1,
+    "lineStep": 14,
+    "color": 14597898,
+    "text": "2"
+  },
+  {
+    "token": 4456574,
+    "rect": [
+      548,
+      106,
+      827,
+      122
+    ],
+    "ink": [
+      549,
+      109
+    ],
+    "capHeight": 12,
+    "inkWidth": 58,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "VOICE: ON"
+  },
+  {
+    "token": 4456574,
+    "rect": [
+      550,
+      74,
+      557,
+      87
+    ],
+    "ink": [
+      550,
+      75
+    ],
+    "capHeight": 9,
+    "inkWidth": 7,
+    "anchor": 1,
+    "lineStep": 14,
+    "color": 14597898,
+    "text": "5"
+  },
+  {
+    "token": 4456574,
+    "rect": [
+      557,
+      74,
+      563,
+      87
+    ],
+    "ink": [
+      557,
+      75
+    ],
+    "capHeight": 9,
+    "inkWidth": 5,
+    "anchor": 1,
+    "lineStep": 14,
+    "color": 14597640,
+    "text": "1"
+  },
+  {
+    "token": 4456574,
+    "rect": [
+      635,
+      87,
+      732,
+      103
+    ],
+    "ink": [
+      636,
+      90
+    ],
+    "capHeight": 12,
+    "inkWidth": 93,
+    "anchor": 1,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "YOUR POSITION"
+  },
+  {
+    "token": 4456574,
+    "rect": [
+      673,
+      122,
+      863,
+      144
+    ],
+    "ink": [
+      673,
+      125
+    ],
+    "capHeight": 16,
+    "inkWidth": 130,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "SPLASH WAVE"
+  },
+  {
+    "token": 4456574,
+    "rect": [
+      706,
+      160,
+      728,
+      184
+    ],
+    "ink": [
+      708,
+      171
+    ],
+    "capHeight": 18,
+    "inkWidth": 14,
+    "anchor": 1,
+    "lineStep": 29,
+    "color": 16777215,
+    "text": "nd"
+  },
+  {
+    "token": 4456574,
+    "rect": [
+      728,
+      160,
+      748,
+      184
+    ],
+    "ink": [
+      731,
+      172
+    ],
+    "capHeight": 18,
+    "inkWidth": 12,
+    "anchor": 1,
+    "lineStep": 29,
+    "color": 16777215,
+    "text": "rd"
+  },
+  {
+    "token": 4456574,
+    "rect": [
+      732,
+      87,
+      829,
+      103
+    ],
+    "ink": [
+      733,
+      90
+    ],
+    "capHeight": 12,
+    "inkWidth": 15,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "OK"
+  },
+  {
+    "token": 4456574,
+    "rect": [
+      748,
+      160,
+      767,
+      184
+    ],
+    "ink": [
+      750,
+      173
+    ],
+    "capHeight": 18,
+    "inkWidth": 11,
+    "anchor": 1,
+    "lineStep": 29,
+    "color": 16777215,
+    "text": "st"
+  },
+  {
+    "token": 4456574,
+    "rect": [
+      754,
+      372,
+      926,
+      394
+    ],
+    "ink": [
+      754,
+      376
+    ],
+    "capHeight": 16,
+    "inkWidth": 126,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "NIGHT FLIGHT"
+  },
+  {
+    "token": 4456574,
+    "rect": [
+      767,
+      162,
+      942,
+      184
+    ],
+    "ink": [
+      767,
+      165
+    ],
+    "capHeight": 16,
+    "inkWidth": 127,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "SHINY WORLD"
+  },
+  {
+    "token": 4456574,
+    "rect": [
+      827,
+      106,
+      967,
+      122
+    ],
+    "ink": [
+      906,
+      108
+    ],
+    "capHeight": 12,
+    "inkWidth": 60,
+    "anchor": 2,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "REVERSE"
+  },
+  {
+    "token": 4456574,
+    "rect": [
+      829,
+      87,
+      926,
+      103
+    ],
+    "ink": [
+      830,
+      91
+    ],
+    "capHeight": 12,
+    "inkWidth": 72,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "NORMAL MT"
+  },
+  {
+    "token": 4456574,
+    "rect": [
+      847,
+      490,
+      1014,
+      512
+    ],
+    "ink": [
+      852,
+      494
+    ],
+    "capHeight": 16,
+    "inkWidth": 97,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "RANKINGS"
+  },
+  {
+    "token": 4456574,
+    "rect": [
+      850,
+      325,
+      1024,
+      347
+    ],
+    "ink": [
+      852,
+      329
+    ],
+    "capHeight": 16,
+    "inkWidth": 78,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "OPTIONS"
+  },
+  {
+    "token": 4456574,
+    "rect": [
+      863,
+      122,
+      1018,
+      144
+    ],
+    "ink": [
+      864,
+      126
+    ],
+    "capHeight": 16,
+    "inkWidth": 105,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "RISKY RIDE"
+  },
+  {
+    "token": 4456574,
+    "rect": [
+      900,
+      202,
+      1012,
+      224
+    ],
+    "ink": [
+      900,
+      206
+    ],
+    "capHeight": 16,
+    "inkWidth": 97,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "RADIATION"
+  },
+  {
+    "token": 4456574,
+    "rect": [
+      900,
+      242,
+      1012,
+      264
+    ],
+    "ink": [
+      900,
+      246
+    ],
+    "capHeight": 16,
+    "inkWidth": 98,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "NIGHTBIRD"
+  },
+  {
+    "token": 4456574,
+    "rect": [
+      926,
+      87,
+      1023,
+      103
+    ],
+    "ink": [
+      927,
+      91
+    ],
+    "capHeight": 12,
+    "inkWidth": 69,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "NORMAL AT"
+  },
+  {
+    "token": 4456574,
+    "rect": [
+      926,
+      378,
+      1023,
+      394
+    ],
+    "ink": [
+      927,
+      381
+    ],
+    "capHeight": 12,
+    "inkWidth": 80,
+    "anchor": 0,
+    "lineStep": 19,
+    "color": 4147018,
+    "text": "NATIONALITY"
+  },
+  {
+    "token": 4456574,
+    "rect": [
+      938,
+      283,
+      950,
+      304
+    ],
+    "ink": [
+      938,
+      284
+    ],
+    "capHeight": 16,
+    "inkWidth": 12,
+    "anchor": 1,
+    "lineStep": 26,
+    "color": 14597898,
+    "text": "3"
+  },
+  {
+    "token": 4456574,
+    "rect": [
+      942,
+      163,
+      955,
+      184
+    ],
+    "ink": [
+      942,
+      164
+    ],
+    "capHeight": 16,
+    "inkWidth": 12,
+    "anchor": 1,
+    "lineStep": 26,
+    "color": 14597898,
+    "text": "9"
+  },
+  {
+    "token": 4456574,
+    "rect": [
+      950,
+      283,
+      958,
+      304
+    ],
+    "ink": [
+      950,
+      284
+    ],
+    "capHeight": 16,
+    "inkWidth": 8,
+    "anchor": 1,
+    "lineStep": 26,
+    "color": 14597898,
+    "text": "1"
+  },
+  {
+    "token": 4456574,
+    "rect": [
+      955,
+      163,
+      968,
+      184
+    ],
+    "ink": [
+      956,
+      164
+    ],
+    "capHeight": 16,
+    "inkWidth": 11,
+    "anchor": 1,
+    "lineStep": 26,
+    "color": 14597898,
+    "text": "6"
+  },
+  {
+    "token": 4456574,
+    "rect": [
+      968,
+      163,
+      981,
+      184
+    ],
+    "ink": [
+      969,
+      164
+    ],
+    "capHeight": 16,
+    "inkWidth": 12,
+    "anchor": 1,
+    "lineStep": 26,
+    "color": 14597898,
+    "text": "4"
+  },
+  {
+    "token": 4456574,
+    "rect": [
+      981,
+      163,
+      994,
+      184
+    ],
+    "ink": [
+      982,
+      164
+    ],
+    "capHeight": 16,
+    "inkWidth": 12,
+    "anchor": 1,
+    "lineStep": 26,
+    "color": 14597898,
+    "text": "2"
+  },
+  {
+    "token": 4456574,
+    "rect": [
+      994,
+      163,
+      1007,
+      184
+    ],
+    "ink": [
+      994,
+      164
+    ],
+    "capHeight": 16,
+    "inkWidth": 12,
+    "anchor": 1,
+    "lineStep": 26,
+    "color": 14597898,
+    "text": "0"
+  },
+  {
+    "token": 4456574,
+    "rect": [
+      1007,
+      163,
+      1019,
+      184
+    ],
+    "ink": [
+      1008,
+      164
+    ],
+    "capHeight": 16,
+    "inkWidth": 11,
+    "anchor": 1,
+    "lineStep": 26,
+    "color": 14597898,
+    "text": "8"
+  },
+  {
+    "token": 4456574,
+    "rect": [
+      1012,
+      203,
+      1024,
+      224
+    ],
+    "ink": [
+      1012,
+      204
+    ],
+    "capHeight": 16,
+    "inkWidth": 12,
+    "anchor": 1,
+    "lineStep": 26,
+    "color": 14597898,
+    "text": "7"
+  },
+  {
+    "token": 4456574,
+    "rect": [
+      1012,
+      243,
+      1024,
+      264
+    ],
+    "ink": [
+      1012,
+      244
+    ],
+    "capHeight": 16,
+    "inkWidth": 11,
+    "anchor": 1,
+    "lineStep": 26,
+    "color": 14597898,
+    "text": "5"
+  },
+  {
+    "token": 4456575,
+    "rect": [
+      0,
+      90,
+      450,
+      130
+    ],
+    "ink": [
+      2,
+      93
+    ],
+    "capHeight": 13,
+    "inkWidth": 360,
+    "anchor": 0,
+    "lineStep": 21,
+    "color": 4147018,
+    "text": "Play OutRun Online with Friends or other players!"
+  },
+  {
+    "token": 4456575,
+    "rect": [
+      0,
+      130,
+      450,
+      170
+    ],
+    "ink": [
+      2,
+      133
+    ],
+    "capHeight": 13,
+    "inkWidth": 278,
+    "anchor": 0,
+    "lineStep": 21,
+    "color": 4147018,
+    "text": "Join or Create a LAN game of OutRun!"
+  },
+  {
+    "token": 4456575,
+    "rect": [
+      0,
+      170,
+      320,
+      213
+    ],
+    "ink": [
+      3,
+      174
+    ],
+    "capHeight": 36,
+    "inkWidth": 81,
+    "anchor": 0,
+    "lineStep": 58,
+    "color": 12189696,
+    "text": "LAN"
+  },
+  {
+    "token": 4456575,
+    "rect": [
+      0,
+      213,
+      320,
+      256
+    ],
+    "ink": [
+      2,
+      217
+    ],
+    "capHeight": 36,
+    "inkWidth": 156,
+    "anchor": 0,
+    "lineStep": 58,
+    "color": 12189696,
+    "text": "ONLINE"
+  },
+  {
+    "token": 4456575,
+    "rect": [
+      320,
+      191,
+      423,
+      213
+    ],
+    "ink": [
+      325,
+      195
+    ],
+    "capHeight": 16,
+    "inkWidth": 35,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "LAN"
+  },
+  {
+    "token": 4456575,
+    "rect": [
+      320,
+      234,
+      456,
+      256
+    ],
+    "ink": [
+      326,
+      237
+    ],
+    "capHeight": 16,
+    "inkWidth": 67,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "ONLINE"
+  },
+  {
+    "token": 4456576,
+    "rect": [
+      0,
+      190,
+      440,
+      212
+    ],
+    "ink": [
+      4,
+      194
+    ],
+    "capHeight": 16,
+    "inkWidth": 130,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "CREATE GAME"
+  },
+  {
+    "token": 4456576,
+    "rect": [
+      0,
+      212,
+      440,
+      234
+    ],
+    "ink": [
+      4,
+      216
+    ],
+    "capHeight": 16,
+    "inkWidth": 126,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "CUSTOM GAME"
+  },
+  {
+    "token": 4456576,
+    "rect": [
+      0,
+      234,
+      440,
+      256
+    ],
+    "ink": [
+      4,
+      238
+    ],
+    "capHeight": 16,
+    "inkWidth": 114,
+    "anchor": 0,
+    "lineStep": 26,
+    "color": 4147018,
+    "text": "QUICK GAME"
+  },
+  {
+    "token": 4456576,
+    "rect": [
+      0,
+      256,
+      450,
+      296
+    ],
+    "ink": [
+      2,
+      259
+    ],
+    "capHeight": 13,
+    "inkWidth": 285,
+    "anchor": 0,
+    "lineStep": 21,
+    "color": 4147018,
+    "text": "Create a game and invite your friends!"
+  },
+  {
+    "token": 4456576,
+    "rect": [
+      0,
+      296,
+      450,
+      336
+    ],
+    "ink": [
+      1,
+      299
+    ],
+    "capHeight": 13,
+    "inkWidth": 313,
+    "anchor": 0,
+    "lineStep": 21,
+    "color": 4147018,
+    "text": "Specify what gametype you'd like to play!"
+  },
+  {
+    "token": 4456576,
+    "rect": [
+      0,
+      336,
+      450,
+      376
+    ],
+    "ink": [
+      1,
+      339
+    ],
+    "capHeight": 13,
+    "inkWidth": 257,
+    "anchor": 0,
+    "lineStep": 21,
+    "color": 4147018,
+    "text": "Jump into a quick game of OutRun!"
+  },
+  {
+    "token": 4456576,
+    "rect": [
+      0,
+      376,
+      440,
+      419
+    ],
+    "ink": [
+      6,
+      380
+    ],
+    "capHeight": 36,
+    "inkWidth": 306,
+    "anchor": 0,
+    "lineStep": 58,
+    "color": 12189696,
+    "text": "CREATE GAME"
+  },
+  {
+    "token": 4456576,
+    "rect": [
+      0,
+      419,
+      440,
+      462
+    ],
+    "ink": [
+      4,
+      423
+    ],
+    "capHeight": 36,
+    "inkWidth": 268,
+    "anchor": 0,
+    "lineStep": 58,
+    "color": 12189696,
+    "text": "QUICK GAME"
+  },
+  {
+    "token": 4456576,
+    "rect": [
+      0,
+      462,
+      500,
+      512
+    ],
+    "ink": [
+      3,
+      474
+    ],
+    "capHeight": 36,
+    "inkWidth": 306,
+    "anchor": 0,
+    "lineStep": 58,
+    "color": 12189696,
+    "text": "CUSTOM GAME"
+  }
+]

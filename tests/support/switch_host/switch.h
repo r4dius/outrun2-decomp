@@ -22,8 +22,20 @@ constexpr Result RESULT_OK=0;
 #define R_SUCCEEDED(x) ((x)==RESULT_OK)
 inline u64 armGetSystemTick_wall(){return u64(std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count())/52u;}   // ~19.2 MHz
 // Host lockstep runs (OR2_HOST_FIXEDCLOCK): ticks advance a fixed 1 ms per read.
-inline u64 armGetSystemTick(){static const bool fixed=std::getenv("OR2_HOST_FIXEDCLOCK")!=nullptr;static u64 t=0;if(fixed)return t+=19200u;return armGetSystemTick_wall();}
+// Host display-rate runs (OR2_HOST_RATE, game_host.cpp): the host sets the time of each frame here.
+inline u64& armGetSystemTick_frame_override(){static u64 t=~u64(0);return t;}
+inline u64 armGetSystemTick(){if(armGetSystemTick_frame_override()!=~u64(0))return armGetSystemTick_frame_override();
+    static const bool fixed=std::getenv("OR2_HOST_FIXEDCLOCK")!=nullptr;static u64 t=0;if(fixed)return t+=19200u;return armGetSystemTick_wall();}
 inline u64 armGetSystemTickFreq(){return 19200000u;}
+// Startup trace / thread-pool probes (switch_startup_trace.hpp, main.cpp): no kernel on the host.
+using Handle=u32;
+constexpr Handle INVALID_HANDLE=0,CUR_PROCESS_HANDLE=0xffff8001u;
+enum InfoType:u32{InfoType_ResourceLimit=9,InfoType_TotalMemorySize=6,InfoType_UsedMemorySize=7};
+enum LimitableResource:u32{LimitableResource_Memory=0,LimitableResource_Threads=1,LimitableResource_Events=2,LimitableResource_TransferMemories=3,LimitableResource_Sessions=4};
+inline Result svcGetInfo(u64* out,u32,Handle,u64){if(out)*out=0;return 1u;}
+inline Result svcGetResourceLimitCurrentValue(s64* out,Handle,LimitableResource){if(out)*out=0;return 1u;}
+inline u64 armTicksToNs(u64 t){return t*52u;}
+inline Result svcCloseHandle(Handle){return RESULT_OK;}
 inline void svcSleepThread(s64){}
 inline bool appletMainLoop(){return true;}
 // Operation mode and clocks (options.ini): the host is "handheld" with system clocks.
@@ -35,10 +47,29 @@ struct ClkrstSession{int unused;};
 inline bool hosversionAtLeast(int,int,int){return false;}
 inline Result clkrstInitialize(){return 1u;}
 inline void clkrstExit(){}
+enum ApmPerformanceMode{ApmPerformanceMode_Normal=0,ApmPerformanceMode_Boost=1};
+inline ApmPerformanceMode appletGetPerformanceMode(){return ApmPerformanceMode_Normal;}
+inline Result apmInitialize(){return 1u;}
+inline void apmExit(){}
+inline Result apmGetPerformanceConfiguration(ApmPerformanceMode,u32*){return 1u;}
+inline Result apmSetPerformanceConfiguration(ApmPerformanceMode,u32){return 1u;}
+
 inline Result clkrstOpenSession(ClkrstSession*,PcvModuleId,u32){return 1u;}
 inline void clkrstCloseSession(ClkrstSession*){}
 inline Result clkrstSetClockRate(ClkrstSession*,u32){return 1u;}
 inline Result clkrstGetClockRate(ClkrstSession*,u32*){return 1u;}
+// Controller vibration (switch/source/main.cpp Vibration): no device on the host.
+struct HidVibrationDeviceHandle{u32 type_value{};};
+struct HidVibrationValue{float amp_low{},freq_low{},amp_high{},freq_high{};};
+enum HidNpadIdType{HidNpadIdType_No1=0,HidNpadIdType_Handheld=0x20};
+enum HidNpadStyleTag{HidNpadStyleTag_NpadFullKey=1u<<0,HidNpadStyleTag_NpadHandheld=1u<<1,HidNpadStyleTag_NpadJoyDual=1u<<2};
+inline Result hidInitializeVibrationDevices(HidVibrationDeviceHandle*,int,HidNpadIdType,HidNpadStyleTag){return 1u;}
+inline Result hidSendVibrationValues(const HidVibrationDeviceHandle*,const HidVibrationValue*,int){return 1u;}
+// set:sys serial (switch/source/main.cpp, protect_login_data): no console serial on the host.
+struct SetSysSerialNumber{char number[0x18]{};};
+inline Result setsysInitialize(){return 1u;}
+inline void setsysExit(){}
+inline Result setsysGetSerialNumber(SetSysSerialNumber*){return 1u;}
 // nxlink stdio (never active on the host: no nxlink host).
 struct NxlinkHostStub { u32 s_addr{}; };
 inline NxlinkHostStub __nxlink_host{};
@@ -107,10 +138,21 @@ inline u64 lookup(const char* var,unsigned f){
     return m;
 }
 inline unsigned exit_frame(){const char* v=std::getenv("OR2_HOST_FRAMES");return v?unsigned(std::strtoul(v,nullptr,10)):600u;}
-inline u64 held(){const auto f=frame();if(f>=exit_frame())return HidNpadButton_L|HidNpadButton_R|HidNpadButton_Plus;
-    return lookup("OR2_HOST_SCRIPT",f)|lookup("OR2_HOST_HOLD",f);}
-inline u64 down(){const auto f=frame();if(f>=exit_frame())return HidNpadButton_Plus;
-    const u64 prev=f?(lookup("OR2_HOST_SCRIPT",f-1)|lookup("OR2_HOST_HOLD",f-1)):0;return held()&~prev;}
+inline u64 buttons_at(unsigned f){
+    const unsigned stop=exit_frame();
+    // Quit, release, then confirm the final screen. wait_for_plus requires
+    // an actual release: a permanent chord spins until unsigned frame wrap.
+    if(f>=stop){
+        // Replay can still own the pad at the first quit sample. Repeat the
+        // complete chord, a release, and a confirmation until the host exits.
+        const unsigned phase=(f-stop)%8u;
+        if(phase<2u)return HidNpadButton_L|HidNpadButton_R|HidNpadButton_Plus;
+        return phase>=4u&&phase<6u?HidNpadButton_Plus:0;
+    }
+    return lookup("OR2_HOST_SCRIPT",f)|lookup("OR2_HOST_HOLD",f);
+}
+inline u64 held(){return buttons_at(frame());}
+inline u64 down(){const auto f=frame();return held()&~(f?buttons_at(f-1):0);}
 }
 inline void padConfigureInput(int,u64){}
 inline void padInitializeDefault(PadState*){}

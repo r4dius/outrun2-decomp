@@ -1,5 +1,7 @@
 #include "driving/pc_crash_entry.hpp"
 #include "driving/pc_x87.hpp"
+#include <algorithm>
+#include <cstring>
 #include <limits>
 namespace outrun::driving {
 namespace {
@@ -97,6 +99,7 @@ void pc_add_impact_feedback(Bytes e,std::uint32_t state,float scale,const PcImpa
  e.putf(0xbd0,q);pc_refresh_impact_feedback(e,c);
 }
 void pc_enter_crash(Bytes e,std::uint32_t state,std::uint32_t reverse,bool tow,float rate,const PcCrashEntryContext& c){
+ if(c.capture_without_crashes)return;
  const auto p=plan_entry(e,state,reverse,tow,c);execute_entry(e,rate,c,p);
 }
 void pc_start_crash(Bytes e,std::uint32_t state,std::uint32_t reverse,bool tow,const PcCrashEntryContext& c){
@@ -106,6 +109,7 @@ bool pc_cw_crush_status(Bytes e,Bytes w,float angle,Bytes contacts,
  const PcCrashEntryContext& c,const WallResponseContext& wall,const PcCrushSelection& tuning,
  const PcMaterialSounds& materials,PcSoundQueue& queue,const std::array<PcCourseEndView,4>& ends,
  std::uint32_t mode,std::uint32_t variant){
+ if(c.capture_without_crashes)return false;
  e.check(0,0x10f0);w.check(0,0x800);   // the car work (stride 10F0); the fields read end at +E68
  if(e.f32(0x2c8)>0||e.f32(0x2f8)>0||e.u32(0xdf8))return false;
  const bool trapped=check_crush_entrapment_length(e,std::uint16_t(e.i16(0x64)),wall);
@@ -122,11 +126,13 @@ bool pc_cw_crush_status(Bytes e,Bytes w,float angle,Bytes contacts,
  // Preflight the remaining services on private scratch states. No side effects
  // escape on invalid native views; the real calls below preserve original order.
  std::uint8_t scratch_event[0x1100],scratch_queue[128],scratch_indices[8];
- for(std::size_t k=0;k<sizeof scratch_event;++k)scratch_event[k]=e.u8(k);
+ // The car work is 0x10F0 bytes (PcVehicleObjectBytes): copy the view, never past it.
+ const std::size_t event_bytes=std::min<std::size_t>(e.size(),sizeof scratch_event);
+ std::memcpy(scratch_event,e.data(),event_bytes);
  queue.entries.check(0,128);queue.state.check(0,8);
  for(unsigned k=0;k<128;++k)scratch_queue[k]=queue.entries.u8(k);
  for(unsigned k=0;k<8;++k)scratch_indices[k]=queue.state.u8(k);
- Bytes se(scratch_event,sizeof scratch_event);PcSoundQueue sq{{scratch_queue,128},{scratch_indices,8},queue.control};
+ Bytes se(scratch_event,event_bytes);PcSoundQueue sq{{scratch_queue,128},{scratch_indices,8},queue.control};
  const auto command=tuning.commands.u32(state*4);
  pc_crash_effect_dispatch(se,state,ends,mode,variant);
  pc_enqueue_sound(sq,command);

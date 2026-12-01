@@ -16,6 +16,17 @@ int main(int argc,char** argv){try{
     req(output.submitted_frames()==24000u&&audio_test::played==pcm,"all samples delivered in order once");
     req(!output.submit({1},error),"odd stereo sample count rejected");
     audio_test::fail_append=0x559;req(!output.submit({1,2},error)&&error.find("00000559")!=std::string::npos,"device error retained");
+    audio_test::fail_append=0;
+    req(output.submit({},error)&&output.submitted_frames()==24001u&&
+        audio_test::played.size()==48002u&&audio_test::played[48000]==1&&audio_test::played[48001]==2,"failed packet is retained once for retry");
+    std::vector<std::int16_t> multiple(8192u,17);
+    std::fill(multiple.begin(),multiple.begin()+4096u,5);
+    audio_test::fail_append=0x559;
+    audio_test::appends_before_failure=1;
+    req(!output.submit(multiple,error)&&output.submitted_frames()==26049u,"first buffer remains submitted when the second fails");
+    audio_test::fail_append=0;
+    req(output.submit({},error)&&output.submitted_frames()==28097u&&
+        std::equal(multiple.begin(),multiple.end(),audio_test::played.begin()+48002u),"buffered retry submits only the remaining samples");
     output.close();req(!audio_test::initialized&&!audio_test::started&&audio_test::busy.empty(),"stop flush and close before freeing buffers");
     audio_test::fail_append=0;req(output.open(error),"movie re-entry reopens audio");
     req(output.submitted_frames()==0u,"new playback counter reset");
@@ -38,6 +49,41 @@ int main(int argc,char** argv){try{
     req(audio_test::played==expected,"retail effects reach DMA in mixed PCM order");
     req(std::any_of(expected.begin(),expected.end(),[](auto n){return n!=0;}),"actual audible PCM, not only silent counters");
     req(!mixer.active_voices()&&mixer.stats.starts==2,"both original sounds completed");
+    output.close();
+
+    audio_test::use_release_event=true;
+    audio_test::release=false;
+    audio_test::played.clear();
+    const std::vector<std::int16_t> packet{1,2,3,4};
+    auto calls=audio_test::release_calls;
+    req(output.open(error)&&output.submit(packet,error),"notification arm queues the same PCM");
+    for(unsigned poll=0;poll<4u;++poll)
+        req(output.submit({},error),"unsignaled buffers remain owned");
+    req(audio_test::release_calls==calls&&output.queued_frames()==2u,"no release IPC before the event");
+    audio_test::release=true;
+    req(output.submit({},error)&&output.queued_frames()==0u,"a notification drains completed buffers");
+    req(audio_test::played==packet,"notification path delivers exactly the original PCM");
+
+    audio_test::deliver_release_event=false;
+    req(output.submit(packet,error),"second PCM packet queued");
+    calls=audio_test::release_calls;
+    for(unsigned poll=0;poll<7u;++poll)
+        req(output.submit({},error)&&audio_test::release_calls==calls,"notification watchdog waits up to eight submits");
+    req(output.submit({},error)&&audio_test::release_calls>calls&&output.queued_frames()==0u,
+        "watchdog drains a missed completion");
+    req(output.submit(packet,error),"third PCM packet queued");
+    audio_test::event_wait_error=0x378u;
+    const auto closes=audio_test::event_closes;
+    req(output.submit({},error)&&output.queued_frames()==0u&&audio_test::event_closes==closes+1u,
+        "event failure closes the handle and falls back to queue polling");
+    const auto waits=audio_test::release_waits;
+    req(output.submit({},error)&&audio_test::release_waits==waits,"event failure does not keep retrying the wait");
+    output.close();
+
+    audio_test::event_registration_error=0x378u;
+    calls=audio_test::release_calls;
+    req(output.open(error)&&output.submit(packet,error)&&audio_test::release_calls>calls,
+        "unavailable notifications keep the original polling path");
     output.close();
     std::printf("switch_audio: %u checks; queue ordering, DMA lifetime, restart and failure paths (simulated service)\n",checks);return 0;
 }catch(const std::exception& e){std::fprintf(stderr,"FAIL: %s\n",e.what());return 1;}}

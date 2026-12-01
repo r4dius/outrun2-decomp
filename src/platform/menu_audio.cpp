@@ -1,4 +1,5 @@
 #include "menu_audio.hpp"
+#include "enhancements/config.hpp"
 #include <algorithm>
 #include <cmath>
 #include <fstream>
@@ -21,7 +22,7 @@ const auto frontend_definitions=[](){
 unsigned u32(const std::uint8_t* p){return unsigned(p[0])|(unsigned(p[1])<<8)|(unsigned(p[2])<<16)|(unsigned(p[3])<<24);}
 bool fail(std::string& error,const char* text){error=text;return false;}
 }
-void MenuAudio::clear(){sounds_={};movie_.clear();movie_offset_=0;loaded_=false;stats={};}
+void MenuAudio::clear(){active_.clear();active_dirty_=true;sounds_={};movie_.clear();movie_offset_=0;loaded_=false;stats={};}
 bool MenuAudio::load_file(const std::string& path,std::string& error){
     std::ifstream file(path,std::ios::binary|std::ios::ate);
     if(!file){clear();return fail(error,"cannot open MENU.pak");}
@@ -61,6 +62,7 @@ bool MenuAudio::load_bank(const std::vector<std::uint8_t>& bytes,bool frontend,s
         offset+=size;
     }
     if(!terminated||!std::all_of(seen.begin(),seen.end(),[](bool b){return b;}))return fail(error,"incomplete MENU.pak bank");
+    active_.clear();active_dirty_=true; // replacing FE can relocate retained MENU voices too
     if(frontend){sounds_.erase(std::remove_if(sounds_.begin(),sounds_.end(),[&](const Sound& s){return std::any_of(first,last,[&](auto d){return d.id==s.id;});}),sounds_.end());
         sounds_.insert(sounds_.end(),std::make_move_iterator(parsed.begin()),std::make_move_iterator(parsed.end()));
     }else sounds_=std::move(parsed);
@@ -79,8 +81,8 @@ bool MenuAudio::play(unsigned command,std::string& error){
     const int db=int(2000.L*std::log10((long double)master/128.L)+(int(sound->category)-15)*300);
     const double gain=std::pow(10.,double(db)/2000.);
     const int pan=(command&0x1000)?1000:(command&0x2000)?-1000:0;
-    *voice={0,true,(command&0x800)!=0,gain*std::pow(10.,-double(std::max(pan,0))/2000.),gain*std::pow(10.,double(std::min(pan,0))/2000.)};
-    ++stats.starts;return true;
+    *voice={0,true,(command&0x800)!=0,gain*std::pow(10.,-double(std::max(pan,0))/2000.),gain*std::pow(10.,double(std::min(pan,0))/2000.),pan};
+    active_dirty_=true;++stats.starts;return true;
 }
 bool MenuAudio::command(unsigned command,std::string& error){
     error.clear();if(!loaded_)return fail(error,"MENU sound service is not loaded");++stats.commands;
@@ -89,6 +91,7 @@ bool MenuAudio::command(unsigned command,std::string& error){
         auto sound=std::find_if(sounds_.begin(),sounds_.end(),[&](const Sound& s){return s.id==id;});
         if(sound==sounds_.end())return fail(error,"stop command requires a bank other than MENU.pak");
         for(auto& v:sound->voices)v={};
+        active_dirty_=true;
         ++stats.stops;return true;
     }
     if(command&0x4000){
@@ -106,12 +109,33 @@ bool MenuAudio::queue_movie(const std::vector<std::int16_t>& pcm,std::string& er
     movie_.insert(movie_.end(),pcm.begin(),pcm.end());return true;
 }
 void MenuAudio::stop_movie(){movie_.clear();movie_offset_=0;}
-void MenuAudio::stop_effects(){for(auto& s:sounds_)for(auto& v:s.voices)if(v.playing){v={};++stats.stops;}}
+void MenuAudio::skip_movie(std::size_t frames){
+    movie_offset_+=std::min(frames*2,movie_.size()-movie_offset_);
+    if(movie_offset_==movie_.size())stop_movie();
+}
+void MenuAudio::master_changed_42ee10(){
+    const int master=driver_?driver_->master_957be4:65;
+    const float l=float(std::log10((long double)master/128.L)*4000.L);
+    for(auto& s:sounds_){
+        const double v=double((int(s.category)-15)*300)+double(l);
+        if(!(v>=-10000.0&&v<=0.0))continue;                                // SetVolume refuses it
+        const double gain=std::pow(10.,double(int(v))/2000.);
+        for(auto& voice:s.voices)if(voice.playing){
+            voice.left=gain*std::pow(10.,-double(std::max(voice.pan,0))/2000.);
+            voice.right=gain*std::pow(10.,double(std::min(voice.pan,0))/2000.);
+        }
+    }
+}
+void MenuAudio::stop_effects(){active_.clear();active_dirty_=false;for(auto& s:sounds_)for(auto& v:s.voices)if(v.playing){v={};++stats.stops;}}
 void MenuAudio::music_volume_42fc90(float level){
     // fcomp 0 with C0|C3: zero, negative and NaN levels are silent.
-    if(!(level>0.f)){music_volume_95b240_=-10000;return;}
-    const float mb=float(std::log10((long double)level)*3000.L-600.L);   // fyl2x, fmul, fsub, fstp float
+    if(!(level>0.f)){music_volume_95b240_=-10000;music_gain_=0.0;return;}
+    // Port (user 2026-10-19): without the PC's -600, the slider's 10 is the boot level (95B240 = 0)
+    // again, not 6 dB under it once a profile applied it; every step keeps its distance to it.
+    constexpr long double offset=OR2_ENHANCEMENTS?0.L:600.L;
+    const float mb=float(std::log10((long double)level)*3000.L-offset);   // fyl2x, fmul, fsub, fstp float
     music_volume_95b240_=std::int32_t(mb);                               // 582194 (_ftol)
+    music_gain_=std::pow(10.,double(music_volume_95b240_)/2000.);
 }
 std::size_t MenuAudio::active_voices()const{
     std::size_t result=0;for(const auto& s:sounds_)for(const auto& v:s.voices)result+=v.playing;return result;
@@ -119,16 +143,19 @@ std::size_t MenuAudio::active_voices()const{
 bool MenuAudio::mix(std::size_t frames,std::vector<std::int16_t>& out,std::string& error){
     if(!loaded_||frames>96000)return fail(error,"menu mixer unavailable or scheduling stall");
     out.resize(frames*2);
-    // The playing voices only (the bank holds every MENU sound): voices start
-    // between mix calls, so the set is fixed for this call.
-    active_.clear();
-    for(auto& s:sounds_)for(auto& v:s.voices)if(v.playing)active_.push_back({&s,&v});
+    // Commands and bank replacement invalidate pointers; ordinary mixer pumps
+    // reuse the ordered list instead of scanning every loaded sound.
+    if(active_dirty_){
+        active_.clear();
+        for(auto& s:sounds_)for(auto& v:s.voices)if(v.playing)active_.push_back({&s,&v});
+        active_dirty_=false;
+    }
     music_mix_.assign(frames*2,0.0);
     // A broken stream ends the music (reported), never the shared output.
     // 95B240 = -10000 stops the stream buffer (412930) until a louder level
     // plays it again (412770): the stream does not advance meanwhile.
     if(music_volume_95b240_>-10000){std::string e;
-        if(!music_.mix_add(music_mix_.data(),frames,std::pow(10.,double(music_volume_95b240_)/2000.),e)){
+        if(!music_.mix_add(music_mix_.data(),frames,music_gain_,e)){
             music_error_=e;music_.stop();music_mix_.assign(frames*2,0.0);}}
     if(driver_)driver_->mix_add(music_mix_.data(),frames);
     for(std::size_t frame=0;frame<frames;++frame){
@@ -146,6 +173,7 @@ bool MenuAudio::mix(std::size_t frames,std::vector<std::int16_t>& out,std::strin
         out[frame*2]=std::int16_t(std::clamp(std::lround(left),-32768L,32767L));
         out[frame*2+1]=std::int16_t(std::clamp(std::lround(right),-32768L,32767L));
     }
+    active_.erase(std::remove_if(active_.begin(),active_.end(),[](const auto& p){return !p.second->playing;}),active_.end());
     if(movie_offset_==movie_.size())stop_movie();
     stats.mixed_frames+=frames;return true;
 }

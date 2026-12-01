@@ -36,8 +36,16 @@ vec4 d3d_rsq(float v){v=abs(v);float f=v==1.0?1.0:(v==0.0?uintBitsToFloat(0x7f80
 vec4 d3d_lit(vec4 s){vec4 d=vec4(1.0,0.0,0.0,1.0);float p=clamp(s.w,-127.9961,127.9961);
     if(s.x>0.0){d.y=s.x;if(s.y>0.0)d.z=pow(s.y,p);}return d;}
 vec4 d3d_dst(vec4 a,vec4 b){return vec4(1.0,a.y*b.y,a.z,b.w);}
+float arcade_vertex_fog(float authored,vec4 parameters,vec4 position){
+    float distance=parameters.x*position.z;
+    if(parameters.w==1.0)return clamp(exp2(-distance),0.0,1.0);
+    if(parameters.w==2.0)return clamp(exp2(-distance*distance),0.0,1.0);
+    if(parameters.w==3.0)return clamp((parameters.z-position.z)/(parameters.z-parameters.y),0.0,1.0);
+    return clamp(authored,0.0,1.0);
+}
 
 vec4 sample_stage(int n,vec4 c){
+    if(n==3&&in_t4.w<-3.0&&stage_kind[0][3]!=1)c/=c.w;
     if(n==0)return stage_kind[0][0]==1?texture(texcube0,c.xyz):texture(tex2d0,c.xy);
     if(n==1)return stage_kind[0][1]==1?texture(texcube1,c.xyz):texture(tex2d1,c.xy);
     if(n==2)return stage_kind[0][2]==1?texture(texcube2,c.xyz):texture(tex2d2,c.xy);
@@ -53,14 +61,17 @@ void f5(){ // 61EE4C
 void f15(){ // 61EF74
     vec4 t0=(R[0]*VC[0]);
     R[4].xyz=(t0).xyz;
+    R[4]=mix(R[4],clamp(R[4],0.0,1.0),float(in_t4.w < -3.0));
 }
 void f26(){ // 61F0A8
     vec4 t0=(R[1]+R[4]);
     R[4].xyz=(t0).xyz;
+    R[4]=mix(R[4],clamp(R[4],0.0,1.0),float(in_t4.w < -3.0));
 }
 void f31(){ // 61F118
     vec4 t0=((R[4]).wwww*R[2]+R[4]);
     R[4].xyz=(t0).xyz;
+    R[4]=mix(R[4],clamp(R[4],0.0,1.0),float(in_t4.w < -3.0));
 }
 void f37(){ // 61F1A0
     vec4 t0=((R[0]).wwww*(VC[0]).wwww);
@@ -81,27 +92,35 @@ void f43(){ // 61F218
     R[0].w=(t1).w;
 }
 void main(){
-    for(int k=0;k<6;++k){R[k]=vec4(0.0);}T[0]=in_t0;T[1]=in_t1;T[2]=in_t2;T[3]=in_t3;T[4]=in_t4;T[5]=in_t5;
     VC[0]=in_d0;VC[1]=in_d1;
+    for(int k=0;k<6;++k){R[k]=vec4(0.0);}T[0]=in_t0;T[1]=in_t1;T[2]=in_t2;T[3]=in_t3;T[4]=in_t4;T[5]=in_t5;
+    if(gl_FrontFacing&&all(lessThan(in_t5,vec4(-7.0)))){VC[0]=in_t6;VC[1]=vec4(in_t7.rgb,in_d1.a);}
     // Unrolled with constant indices (dynamic indexing misbehaved on the
     // console GPU, 2026-09-30); a negative entry ends the list.
     f5();f15();f37();f26();f38();f31();f40();f43();
     vec4 c=R[0];
+    bool paint_specular=(5==46||15==46||37==46||26==46||38==46||31==46||40==46||43==46||-1==46||-1==46||-1==46||-1==46||-1==46||-1==46||-1==46||-1==46);
+    bool arcade_final=in_t4.w < -3.0 && (paint_specular || 5==43||15==43||37==43||26==43||38==43||31==43||40==43||43==43||-1==43||-1==43||-1==43||-1==43||-1==43||-1==43||-1==43||-1==43);
+    vec4 arcade_secondary=vec4(0.0);
+    if(arcade_final || all(lessThan(in_t5,vec4(-15.0))))arcade_secondary.rgb=paint_specular?R[5].rgb:VC[1].rgb;
+    if(arcade_final)c.rgb-=arcade_secondary.rgb;
     // Fixed-function stages after the pixel shader: alpha test, fog.
-    // Console diagnostic (alpha_test.w, Minus button): 2 = output alpha as grey, 3 = vertex diffuse alpha, 1 = no alpha test.
-    if(alpha_test.w>=7.0){out_colour=vec4(in_d0.rgb,1.0);return;}
-    if(alpha_test.w>=5.0){out_colour=vec4(1.0,0.0,0.0,1.0);return;}
-    if(alpha_test.w==2.0){out_colour=vec4(vec3(clamp(c.a,0.0,1.0)),1.0);return;}
-    if(alpha_test.w==3.0){out_colour=vec4(vec3(clamp(in_d0.a,0.0,1.0)),1.0);return;}
-    if(alpha_test.x!=0.0&&alpha_test.w!=1.0){float a=floor(clamp(c.a,0.0,1.0)*255.0+0.5);float ref=alpha_test.y;int f=int(alpha_test.z);
+    if(alpha_test.x!=0.0){float a=floor(clamp(c.a,0.0,1.0)*255.0+0.5);float ref=alpha_test.y;int f=int(alpha_test.z);
         bool pass=f==8||(f==2&&a<ref)||(f==3&&a==ref)||(f==4&&a<=ref)||(f==5&&a>ref)||(f==6&&a!=ref)||(f==7&&a>=ref);
         if(!pass)discard;}
+#ifdef OR2_SAMPLE_SHADING
+    // Port (transparency_supersampling, enhancements/tweaks.hpp): reading gl_SampleID runs this
+    // shader once per MSAA sample, so each sample takes its own alpha test (smooth cut-out edges).
+    if(gl_SampleID<0)discard;
+#endif
     if(fog_params.x!=0.0){float fz=gl_FragCoord.z;float fw=1.0/gl_FragCoord.w;float d=fog_params.w!=0.0?fw:fz;float f;
         int mode=int(fog_params.x);
         if(mode==3)f=(fog_colour.w-d)/max(fog_colour.w-fog_params.y,1e-20);
         else if(mode==1)f=exp(-fog_params.z*d);
         else if(mode==2)f=exp(-(fog_params.z*d)*(fog_params.z*d));
+        else if(mode>=5){f=clamp((fw-fog_params.y)*fog_params.z,0.0,1.0);if(mode==6)f*=fog_colour.w;}   // port: near fade, view depth past FOGSTART times FOGDENSITY (6: times FOGEND)
         else f=in_fog;
-        f=clamp(f,0.0,1.0);c.rgb=mix(fog_colour.rgb,c.rgb,f);}
+        f=clamp(f,0.0,1.0);c.rgb=mix(fog_colour.rgb,c.rgb,f);if(mode==5)c.a=f;else if(mode==6)c.a*=f;}   // port: fog modes 5 / 6 = near fade (pc_render_flush 404700): the alpha (5) or its scale (6)
+    if(in_t4.w < -3.0 || all(lessThan(in_t5,vec4(-15.0))))c.rgb=clamp(c.rgb+arcade_secondary.rgb,0.0,1.0);
     out_colour=c;
 }

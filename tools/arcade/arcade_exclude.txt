@@ -1,0 +1,5 @@
+# <PC hash> <arcade stem> <index>: that arcade texture is another picture than that PC texture (checked
+# by eye); arcade_match.py never takes it for it, and picks the next candidate.
+0408916A cs_env_alpi       4   # cs_ENV_LASV road 64x64: the Alpine copy has a greener tint (2026-10-18, owner)
+3C74993C obj_plcar_fx     40   # obj_course_obj_sk_ghos_r sky gradient: a car texture (2026-10-18, owner)
+0408916A cs_env_lake      23   # same road, greener tint (2026-10-18)

@@ -5,19 +5,13 @@ if(only=="vehicle_preview_init_probe"){
     using namespace outrun::platform;
     if(argc<=7||std::string(argv[7])=="-")throw std::runtime_error("preview init oracle requires pinned d3dx9_29.dll");
     constexpr unsigned base=0x3a800000,camera_at=base+0x3000,stub_at=base+0x7800,lists_at=base+0x8000;
-    map_at(base,0x20000,PROT_READ|PROT_WRITE|PROT_EXEC);map_original_arithmetic_bridge(file);
+    map_at(base,0x20000,PROT_READ|PROT_WRITE|PROT_EXEC);
     init_matrix_oracle_globals();wire_d3dx_imports(map_d3dx29(argv[7]));init_spline_oracle();init_world_oracle();
     for(unsigned page:{0x830000u,0x841000u,0x780000u,0x65a000u,0x851000u,0x7de000u,0x83d000u,0x82e000u,0x82f000u,0x899000u,0x89a000u,0x799000u,0x79f000u})
         if(mprotect(reinterpret_cast<void*>(page),4096,PROT_READ|PROT_WRITE))throw std::runtime_error("preview init globals");
-    // The 45A2B0 rank provider answers through the stub: FXT, its protection page slot
-    // [1039CCC]; Steam (plain 45A2B0, no protection page), a JMP at its entry.
-    std::uint32_t saved_rank=0;std::array<std::uint8_t,5> saved_45a2b0{};
-    if(g_steam_exe){std::memcpy(saved_45a2b0.data(),reinterpret_cast<void*>(0x45a2b0u),5);r046_write_rel32(0x45a2b0u,0xe9,stub_at);}
-    else{
-        if(mprotect(reinterpret_cast<void*>(0x01039000u),4096,PROT_READ|PROT_WRITE|PROT_EXEC))throw std::runtime_error("rank gateway page");
-        saved_rank=*reinterpret_cast<std::uint32_t*>(0x01039cccu);
-        *reinterpret_cast<std::uint32_t*>(0x01039cccu)=stub_at;
-    }
+    // The 45A2B0 rank provider answers through the stub: a JMP at its entry.
+    std::array<std::uint8_t,5> saved_45a2b0{};
+    std::memcpy(saved_45a2b0.data(),reinterpret_cast<void*>(0x45a2b0u),5);r046_write_rel32(0x45a2b0u,0xe9,stub_at);
     DrivingDataPack pack;
     auto* arena=reinterpret_cast<std::uint8_t*>(0x5e3140);
     pack.parameter_arena.assign(arena,arena+DrivingParameterArenaBytes);
@@ -131,7 +125,6 @@ if(only=="vehicle_preview_init_probe"){
         compare(lights,0x899b98,"lights");compare(fog,0x7d3a10,"fog");compare(nearest,0x7d2d58,"nearest");
         world.save(matrices,prediction);binding.capture_globals();compare(world.image,WorldArena,"world/stack/prediction");
     }
-    if(g_steam_exe)r060_raw_write(0x45a2b0u,saved_45a2b0.data(),5);
-    else *reinterpret_cast<std::uint32_t*>(0x01039cccu)=saved_rank;
+    r060_raw_write(0x45a2b0u,saved_45a2b0.data(),5);
     std::cout<<"{\"routine\":\"vehicle_preview_init_probe\",\"total_cases\":"<<cases<<",\"total_mismatching_cases\":"<<mismatches<<"}\n";return mismatches?1:0;
 }

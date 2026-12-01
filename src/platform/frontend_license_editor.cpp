@@ -30,8 +30,7 @@ void exit_setup(Bytes b,Calls& c){
     c.ui(0x54c,0x440081,51,0,5,-8,0,-1,1);b.put32(0x38,6);
 }
 void highlight(Bytes b,Calls& c,unsigned choice){
-    // Original protected 4DD994 load resolves to this+4AC. Verified by the
-    // original arithmetic bridge in frontend_license_probe.
+    // 4DD994 loads this+4AC.
     c.reset(0x4ac);c.ui(0x4ac,0x440073,choice+47,choice+47,5);
     if(choice==8){c.reset(0x22c);c.ui(0x22c,0x440076,2,2,4,-84,110);}
     c(0x4249f0,0,{1});(void)b;
@@ -49,7 +48,7 @@ void name_result(Bytes b,PcLicense& p,Calls& c,unsigned result){
         c(0x468770,0xa78);c(0x48ee80,0x5ec);
     }
 }
-void menu(Bytes b,PcLicense& p,int action,Calls& c){
+void menu_4ddc50(Bytes b,PcLicense& p,int action,Calls& c){
     const auto item=b.u32(0x3c);
     auto select=[&](unsigned next){b.put32(0x3c,next);highlight(b,c,next+4);};
     if(item==0){
@@ -138,7 +137,7 @@ bool license_editor_tick_4de2b0(Bytes b,PcLicense& p,LicenseEditorServices& s,st
             Bytes active(p.data(),p.size());active.put32(0x1c,b.u32(0x1198));active.put32(0x18,b.u32(0x119c));
             p[0x3f4]|=2;for(unsigned i=0;i<16;++i)p[i]=b.u8(0x1186+i);
             exit_setup(b,c);
-        }else menu(b,p,input,c);
+        }else menu_4ddc50(b,p,input,c);
         break;
     case 2:
         display(c);

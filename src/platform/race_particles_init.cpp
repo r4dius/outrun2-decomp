@@ -26,11 +26,12 @@ void tire_mark_setup_486220(P& p){
     p.put(0x64fe40u,resource_object_406600(p,0x570028u));
     p.put(0x64fe54u,resource_object_406600(p,0x570029u));
 }
-// 41FB10 tire_mark_init. The instruction at 41FB17 is a protected VM jump
-// ([1039CFC] -> 1041D30); measured by the oracle: it resumes the clear loop
-// with EAX = 0 and ECX = 0 (96 records of 0x28 bytes at 9174D8).
+// 41FB10 tire_mark_init: 486220, the tire-mark flags [95AFA8] = 0 (41FB17), then the
+// clear loop (96 records of 0x28 bytes at 9174D8).
 void tire_mark_init_41fb10(P& p){
+    tire_mark_latest().clear();
     tire_mark_setup_486220(p);
+    p.put(0x95afa8u,0);
     for(std::uint32_t eax=0;eax<0xf00u;eax+=0x28u){
         p.put(eax+0x9174d8u,0);p.put(eax+0x9174dcu,0);p.put(eax+0x9174e0u,0);p.put(eax+0x9174fcu,0);
     }

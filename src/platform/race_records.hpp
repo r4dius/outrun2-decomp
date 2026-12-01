@@ -8,6 +8,7 @@
 #include "platform/race_area.hpp"
 #include <array>
 #include <cstdint>
+#include <stdexcept>
 namespace outrun::platform {
 constexpr std::uint32_t PcRecordBytes=0xfd4u;                 // one QHOT record
 constexpr std::uint32_t PcRecordTable1Bytes=0xed6cu,PcRecordTable2Bytes=0x1dad8u;   // 47ECA0 mallocs
@@ -16,11 +17,31 @@ struct PcRecordState {
     static constexpr std::uint32_t TailBase=0x813730u,TailEnd=0x813750u;     // 813730/34/38 slot request, 81373C/40 tables, 813748
     std::array<std::uint8_t,BlockEnd-BlockBase> block{};
     std::array<std::uint8_t,TailEnd-TailBase> tail{};
+    // Static QHOT destinations, separate from decoder state and malloc tables.
+    static constexpr std::uint32_t InlineBase=0x83db70u,InlineEnd=0x841ac0u;
+    std::array<std::uint8_t,4u*PcRecordBytes> inline_records{};
+    void map_inline(PcRaceMemory& m){
+        bool complete=false;
+        for(const auto& r:m.regions()){
+            const std::uint64_t lo=r.base>InlineBase?r.base:InlineBase;
+            const std::uint64_t re=std::uint64_t(r.base)+r.size;
+            const std::uint64_t hi=re<InlineEnd?re:InlineEnd;
+            if(lo>=hi)continue;
+            if(!r.writable||!r.data||r.data+(lo-r.base)!=inline_records.data()+(lo-InlineBase))
+                throw std::invalid_argument("inline records: incompatible prior view");
+            if(r.base<=InlineBase&&re>=InlineEnd)complete=true;
+        }
+        // Validate every overlap before appending; repeated complete views reuse it.
+        if(!complete)m.map(InlineBase,inline_records.data(),inline_records.size());
+    }
+
     void map(PcRaceMemory& m){m.map(BlockBase,block.data(),block.size());m.map(TailBase,tail.data(),tail.size());}
     void map_const(PcRaceMemory& m) const {m.map_const(BlockBase,block.data(),block.size());m.map_const(TailBase,tail.data(),tail.size());}
 };
 // 47ECA0: [81373C] / [813740] allocated once (580253 0xED6C / 0x1DAD8), then both cleared.
 void records_tables_47eca0(PcRaceContext&);
+// 47ED40: [81043C] = [813744] = 0, the tables [81373C] / [813740] freed (580BC2) and cleared.
+void records_release_47ed40(PcRaceContext&);
 // 480AD0(bl = level, arg = kind): the save slot request of the default record
 // ("\RecordData\gc_default_<old|cvt>_<nml|tn1|tn2><_a|_m>_00_0.rec" is formatted into a stack
 // buffer nobody reads), 416700 -> [80FB40].

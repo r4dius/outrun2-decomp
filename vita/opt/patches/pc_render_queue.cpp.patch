@@ -1,0 +1,119 @@
+--- a/src/platform/pc_render_queue.cpp
++++ b/src/platform/pc_render_queue.cpp
+@@ -153,6 +153,15 @@
+ CourseProbe node_view_centre(PcRenderContext& c,const PmtNode& node){
+     auto& s=c.matrices;
+     auto v=driving::pc_transform_point(s.current(),{node.centre[0],node.centre[1],node.centre[2]});
++    // The normal stack case leaves exactly the same view matrix in the
++    // scratch slot. Avoid first copying world there, then overwriting it,
++    // and avoid changing/restoring the emulated PC stack for every node.
++    if(s.capacity>1&&s.depth>=0&&s.depth<s.capacity-1&&s.current_offset>=0&&
++       s.storage.size()>=128&&std::size_t(s.current_offset)<=s.storage.size()-128){
++        auto scratch=s.storage.sub(std::size_t(s.current_offset)+64,64);
++        std::memcpy(scratch.data(),c.view.view_95d860.data(),64);
++        return driving::pc_transform_point(scratch,v);
++    }
+     {   // push, load the view slot, transform, pop
+         const bool fits=s.depth+1<s.capacity;driving::pc_matrix_push(s);
+         if(fits){const auto cur=s.current();cur.check(0,64);std::memcpy(cur.data(),c.view.view_95d860.data(),64);}
+@@ -161,14 +170,36 @@
+     }
+     return v;
+ }
++// Vita: a node's radius uses only the current matrix basis. Reuse its
++// exact X87Render result across nodes until those matrix bytes change. Local
++// to one object walk (including children/node lists), never shared by workers.
++struct NodeRadiusCache {
++    bool valid{};
++    std::array<std::uint8_t,44> basis{};
++    X scale{};
++    X get(PcMatrixStack& s){
++        const auto m=s.current();m.check(0,basis.size());
++        if(!valid||std::memcmp(basis.data(),m.data(),basis.size())!=0){
++            const auto u=driving::pc_matrix_vector(s,{0.577350259f,0.577350259f,0.577350259f});
++            scale=driving::x87_sqrt((X(u.z)*u.z+X(u.y)*u.y)+X(u.x)*u.x);
++            std::memcpy(basis.data(),m.data(),basis.size());valid=true;
++        }
++        return scale;
++    }
++};
+ // 404B00 on a parsed node: the centre above, then the frustum test and the LOD.
+ // outside_view: set when the node fails the near or a side plane test (not the far plane or the size).
+-bool node_visible(PcRenderContext& c,const PmtNode& node,CourseProbe& v,std::int32_t& lod_out,ViewCull* outside_view=nullptr){
++bool node_visible(PcRenderContext& c,const PmtNode& node,CourseProbe& v,std::int32_t& lod_out,ViewCull* outside_view=nullptr,NodeRadiusCache* cache=nullptr){
+     OR2_PERF_ZONE("404B00 node visible");
+     auto& s=c.matrices;
+     v=node_view_centre(c,node);
+-    const auto u=driving::pc_matrix_vector(s,{0.577350259f,0.577350259f,0.577350259f});
+-    const float r=float(driving::x87_sqrt((X(u.z)*u.z+X(u.y)*u.y)+X(u.x)*u.x)*node.radius);
++    X scale;
++    if(cache)scale=cache->get(s);
++    else{
++        const auto u=driving::pc_matrix_vector(s,{0.577350259f,0.577350259f,0.577350259f});
++        scale=driving::x87_sqrt((X(u.z)*u.z+X(u.y)*u.y)+X(u.x)*u.x);
++    }
++    const float r=float(scale*node.radius);
+     std::int32_t lod=0;bool visible=false;
+     const float rv=outside_view?outside_view->r:r;   // the view test's radius (view_radius)
+     const auto& f=c.view.frustum_95bf40;const auto& p=c.view.planes_95bf58;
+@@ -205,7 +236,7 @@
+ // each node's matrix pushed (flag 0x800: facing the camera), LOD threshold
+ // 7 under flag 0x40 (restored on the way back), and each visible node's
+ // mesh of its LOD queued with its depth and matrix.
+-void walk_404d10(PcRenderContext& c,const PcModelBank& bank,const PmtObject& obj,Descriptor& d,std::int32_t first){
++void walk_404d10(PcRenderContext& c,const PcModelBank& bank,const PmtObject& obj,Descriptor& d,std::int32_t first,NodeRadiusCache& radius){
+     const Bytes sys=bank.system;
+     u32 saved=u32(c.lod_threshold_8999b8); // [8999B8]
+     std::int32_t index=first;
+@@ -247,7 +278,7 @@
+         }else if(force&&!(node.flags&0x10u)&&c.matrices.depth>=0&&c.matrices.depth+1<c.matrices.capacity){
+             if(node.mesh[0]>=0)centre=node_view_centre(c,node);
+             seen=true;
+-        }else seen=node_visible(c,node,centre,lod);
++        }else seen=node_visible(c,node,centre,lod,nullptr,&radius);
+         if((seen||force)&&node.mesh[lod]>=0){
+             std::memcpy(&d.depth,&centre.z,4);
+             d.mesh=obj.meshes+u32(node.mesh[lod])*8u;
+@@ -262,7 +293,7 @@
+             }
+         }
+     children:
+-        if(node.child>=0&&node.child!=first)walk_404d10(c,bank,obj,d,node.child);
++        if(node.child>=0&&node.child!=first)walk_404d10(c,bank,obj,d,node.child,radius);
+         const std::int32_t sibling=pmt<PmtNode>(sys,node_at).sibling;
+         if(pushed){driving::pc_matrix_pop(c.matrices);d.matrix_dirty=1;}
+         --c.flag_depth_8999a0;
+@@ -276,9 +307,10 @@
+ // The walk of a whole object; in immediate mode (8999B0) the opaque queue
+ // is flushed at once (4052C0).
+ void walk_descriptor(PcRenderContext& c,const PcModelBank& bank,const PmtObject& obj,Descriptor& d){
+-    if(c.immediate_8999b0==0u){walk_404d10(c,bank,obj,d,0);return;}
++    NodeRadiusCache radius;
++    if(c.immediate_8999b0==0u){walk_404d10(c,bank,obj,d,0,radius);return;}
+     c.immediate_8999b0=0;
+-    walk_404d10(c,bank,obj,d,0);
++    walk_404d10(c,bank,obj,d,0,radius);
+     if(!c.flush_4052c0)throw std::runtime_error("immediate mode without a 4052C0 owner");
+     c.flush_4052c0();
+ }
+@@ -318,9 +350,10 @@
+     const auto obj=pmt<PmtObject>(bank.system,object);
+     auto d=descriptor(id,id>>16,object,opaque,colour,colour_byte);
+     d.flags=std::uint32_t(flag)==ObjectFlagNearGlass?DrawFlagNearGlass:std::uint32_t(flag)==ObjectFlagNearPart?DrawFlagNearPart:flag!=0?1u:0u;
++    NodeRadiusCache radius;
+     auto build=[&]{
+         OR2_PERF_ZONE("4050F0 walk");
+-        if(node_list.size()==0){walk_404d10(c,bank,obj,d,0);return;}
++        if(node_list.size()==0){walk_404d10(c,bank,obj,d,0,radius);return;}
+         // Port guard: a list's node outside the object's node table (its nodes end where its meshes
+         // start) is skipped, not written to (a list beside a bank it does not belong to wrote over the
+         // bank's shader records: a MODELS switch, 2026-10-21). The game's own lists never reach it.
+@@ -331,7 +364,7 @@
+             const auto sibling=obj.nodes+u32(std::int32_t(n))*0x38u+0x24u;
+             const auto saved=bank.system.u32(sibling);
+             bank.system.put32(sibling,Invalid);
+-            walk_404d10(c,bank,obj,d,n);
++            walk_404d10(c,bank,obj,d,n,radius);
+             bank.system.put32(sibling,saved);
+         }
+     };

@@ -31,17 +31,14 @@ usage: decomp_status.py [--listing steam.asm] [--out-dir work/decomp]
 import argparse, collections, csv, os, re, struct, subprocess, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-# Base: the unpacked Steam build (same build and addresses as OR2006C2C.EXE; .data
-# identical, .text identical except the protection gateway sites, .rdata except
-# the IAT and debug directory). OR2_EXE overrides.
-EXE = os.environ.get('OR2_EXE', os.environ.get('OR2_STEAM_EXE', r'C:/Users/r4dius/Documents/outrun2/OR2006C2C_unpacked_analysis.exe'))
-STEAM = os.environ.get('OR2_STEAM_EXE', r'C:/Users/r4dius/Documents/outrun2/OR2006C2C_unpacked_analysis.exe')
-# The FXT EXE (protected, sha256 bdafa88a...) the earlier oracle data was measured on.
-FXT = os.environ.get('OR2_FXT_EXE', os.path.join(ROOT, '..', 'OR2006C2C.EXE'))
+# Base: the unpacked Steam build. OR2_EXE overrides.
+STEAM = os.environ.get('OR2_STEAM_EXE', os.path.join(ROOT, '..', 'OR2006C2C_unpacked_analysis.exe'))
+EXE = os.environ.get('OR2_EXE', STEAM)
 TEXT_LO, TEXT_HI = 0x401000, 0x595881
 
 # Address regions (from the strings their code references, 2026-10-04).
 REGIONS = [
+    (0x43a6f0, 0x43cb40, 'zlib 1.2.1 inflate (the port links zlib; tests/zlib_exe_check: same output on every .sz)'),
     (0x401000, 0x521c00, 'game'),
     (0x521c00, 0x536000, 'Demonware network (bd*)'),
     (0x536000, 0x543000, 'DXERR (DirectX error strings)'),
@@ -80,15 +77,17 @@ def pe_sections(d):
         out.append((name, base + va, vs, ro, rs))
     return out
 
-def function_starts(ins, exe_bytes):
+def function_starts(ins, exe_bytes, code_byte=None):
     addrs = [a for a, _ in ins]
     text = dict(ins)
     starts = set()
+    # Every direct call target is a function start, also where the linear listing is out of step
+    # (after a jump table or data in .text): discover_functions() re-disassembles from it.
     for a, t in ins:
         m = re.match(r'call\s+0x([0-9a-f]+)$', t)
         if m:
             v = int(m.group(1), 16)
-            if TEXT_LO <= v < TEXT_HI and v in text: starts.add(v)
+            if TEXT_LO <= v < TEXT_HI: starts.add(v)
     # code pointers in .rdata/.data: an instruction start that follows padding or a ret
     prev = {}
     for i in range(1, len(ins)): prev[ins[i][0]] = ins[i - 1][1]
@@ -97,15 +96,68 @@ def function_starts(ins, exe_bytes):
         a, t = ins[i]
         if a & 0xf == 0 and ins[i - 1][1].startswith('int3') and not t.startswith('int3'): starts.add(a)
     for name, va, vs, ro, rs in pe_sections(exe_bytes):
-        if name not in ('.rdata', '.data'): continue
+        # the unpacked image keeps .rdata / .data inside its one .text section: the part past the code
+        lo = 0
+        if name == '.text': lo = max(0, TEXT_HI - va)
+        elif name not in ('.rdata', '.data'): continue
         blob = exe_bytes[ro:ro + rs]
-        for off in range(0, len(blob) - 3, 4):
+        for off in range(lo & ~3, len(blob) - 3, 4):
             v = struct.unpack_from('<I', blob, off)[0]
             if TEXT_LO <= v < TEXT_HI and v in text and v not in starts:
                 p = prev.get(v, '')
+                # in the merged image's data, words that only look like code addresses (sprite tokens
+                # 4400xx, round values 410000...) are common: there a start is 16-aligned code right after
+                # padding / a ret / a jmp (MSVC aligns functions to 16)
+                if lo and not (v & 0xf == 0 and (p.startswith('int3') or p.startswith('ret') or p.startswith('jmp')) and not text[v].startswith('int3')): continue
                 if p.startswith('int3') or p.startswith('ret') or p.startswith('jmp') or v & 0xf == 0:
                     starts.add(v)
+            elif TEXT_LO <= v < TEXT_HI and v not in text and v not in starts and code_byte:
+                # a code pointer into a stretch the listing decodes out of step: kept when the
+                # byte before it ends padding or a function (int3 / ret / nop)
+                if code_byte(v - 1) in ((0xcc,) if lo else (0xcc, 0xc3, 0x90)): starts.add(v)
+    # code addresses taken as immediates (callbacks stored in objects, functions pushed for a
+    # registration or a thread): an instruction start right after int3 padding, or 16-aligned
+    # right after a ret (a ret alone also ends early returns inside a function: 4400BD tokens)
+    if code_byte:
+        for a, t in ins:
+            if t.startswith(('call', 'jmp', 'j')): continue
+            for m in re.finditer(r'(?:push|mov)\s+(?:[^,]*,\s*)?0x([0-9a-f]{6})$', t):
+                v = int(m.group(1), 16)
+                if TEXT_LO <= v < TEXT_HI and v in text and v not in starts and code_byte(v) != 0xcc and (code_byte(v - 1) == 0xcc or (code_byte(v - 1) == 0xc3 and v & 0xf == 0)):
+                    starts.add(v)
     return sorted(starts)
+
+def discover_functions(ins, exe_bytes):
+    """Function starts plus a listing re-disassembled from each start the linear listing missed
+    (its instructions were decoded out of step); repeated until no start is missing."""
+    steam = open(STEAM, 'rb').read()
+    secs = pe_sections(steam)
+    def code_byte(a):
+        for name, va, vs, ro, rs in secs:
+            if va <= a < va + rs: return steam[ro + a - va]
+        return None
+    for _ in range(8):
+        starts = function_starts(ins, exe_bytes, code_byte)
+        text = set(a for a, _ in ins)
+        missing = [x for x in starts if x not in text]
+        if not missing: return ins, starts
+        rx = re.compile(r'\s+([0-9a-f]+):\t(.*)$')
+        spliced = {}
+        for i, x in enumerate(starts):
+            if x in text: continue
+            end = starts[i + 1] if i + 1 < len(starts) else min(x + 0x1000, TEXT_HI)
+            out = subprocess.run(['objdump', '-d', '-Mintel', '--no-show-raw-insn',
+                                  '--start-address=0x%x' % x, '--stop-address=0x%x' % end, STEAM],
+                                 capture_output=True, text=True).stdout
+            got = []
+            for l in out.splitlines():
+                m = rx.match(l)
+                if m: got.append((int(m.group(1), 16), m.group(2).strip()))
+            spliced[(x, end)] = got
+        keep = [(a, t) for a, t in ins if not any(lo <= a < hi for lo, hi in spliced)]
+        for g in spliced.values(): keep.extend(g)
+        ins = sorted(set(keep))
+    return ins, function_starts(ins, exe_bytes, code_byte)
 
 def import_callers(starts, ins):
     """Functions that call an import (IAT 596000..5964FF) directly."""
@@ -213,9 +265,12 @@ def reachable(starts, size, ins, exe_bytes):
     # code addresses stored in .rdata/.data (vtables, callback tables) are roots too
     data_refs = set()
     for name, va, vs, ro, rs in pe_sections(exe_bytes):
-        if name not in ('.rdata', '.data'): continue
+        # the unpacked image keeps .rdata / .data inside its one .text section: the part past the code
+        lo = 0
+        if name == '.text': lo = max(0, TEXT_HI - va)
+        elif name not in ('.rdata', '.data'): continue
         blob = exe_bytes[ro:ro + rs]
-        for off in range(0, len(blob) - 3, 4):
+        for off in range(lo & ~3, len(blob) - 3, 4):
             v = struct.unpack_from('<I', blob, off)[0]
             if v in sset: data_refs.add(v)
     seen = set(); todo = [r for r in metadata_roots() | data_refs | {entry} if r in sset]
@@ -229,15 +284,16 @@ def reachable(starts, size, ins, exe_bytes):
 
 def classify(a, named, handled, constant, refused, mentioned, platform):
     if a in named: return 'implemented'
-    if a in handled and a not in constant: return 'handled'
+    # a full (non-constant) case in some file wins over constant stand-ins in others
+    if a in handled and (a not in constant or handled[a] - constant[a]): return 'handled'
     if a in constant: return 'constant'
     if a in refused: return 'refused'
     if a in platform: return 'platform'
     if a in mentioned: return 'mentioned'
     return 'absent'
 
-ORDER = ['implemented', 'handled', 'constant', 'refused', 'platform', 'mentioned', 'absent', 'unreached']
-LABEL = {'implemented': 'ported (function)', 'handled': 'ported (service)', 'constant': 'constant / counter (to review)',
+ORDER = ['implemented', 'handled', 'translated', 'constant', 'refused', 'platform', 'mentioned', 'absent', 'unreached']
+LABEL = {'implemented': 'ported (function)', 'handled': 'ported (service)', 'translated': 'translated only (x86tr *_tr.cpp: to rewrite natively)', 'constant': 'constant / counter (to review)',
          'refused': 'refused (stops on purpose)', 'platform': 'Windows platform (replaced)', 'mentioned': 'mentioned only', 'absent': 'missing (reached by the game)',
          'unreached': 'missing, never reached (dead code or indirect call)'}
 
@@ -248,62 +304,38 @@ def main():
     a = ap.parse_args()
     ins = listing(a.listing)
     exe_bytes = open(EXE, 'rb').read()
-    starts = function_starts(ins, exe_bytes)
+    ins, starts = discover_functions(ins, exe_bytes)
     size = sizes(starts, ins)
     named, handled, constant, refused, mentioned, tested = scan_port()
     platform = import_callers(starts, ins)
     reach = reachable(starts, size, ins, exe_bytes)
     os.makedirs(a.out_dir, exist_ok=True)
-    # Verification base: a function whose bytes are the same in the Steam build
-    # (the base) and in the FXT EXE keeps the checks measured on the FXT EXE;
-    # the others (protection gateway sites in the FXT EXE) are re-checked on Steam.
-    steam_b = open(STEAM, 'rb').read()
-    fxt_b = open(FXT, 'rb').read() if os.path.exists(FXT) else None
-    def va_reader(d):
-        secs = pe_sections(d)
-        def rd(a, n):
-            for name, va, vs, ro, rs in secs:
-                if va <= a < va + rs: return d[ro + a - va:ro + min(a - va + n, rs)]
-            return b''
-        return rd
-    rs_, rf_ = va_reader(steam_b), (va_reader(fxt_b) if fxt_b else None)
-    # Functions whose FXT gate sites were reviewed against the Steam code
-    # (tools/decomp_steam_review.csv: address, reason).
-    reviewed = set()
-    rp = os.path.join(ROOT, 'tools', 'decomp_steam_review.csv')
-    if os.path.exists(rp):
-        for line in open(rp, encoding='utf-8').read().splitlines()[1:]:
-            if line.strip(): reviewed.add(int(line.split(',')[0], 16))
-    def base(s):
-        if not rf_: return 'steam'
-        if rs_(s, size[s]) == rf_(s, size[s]): return 'steam=fxt'
-        return 'steam!=fxt reviewed' if s in reviewed else 'steam!=fxt'
     rows = []
     for s in starts:
         st = classify(s, named, handled, constant, refused, mentioned, platform)
         if st == 'absent' and s not in reach: st = 'unreached'
         # A native name or service wins over the translated *_tr.cpp copies of the function.
         native = lambda fs: sorted(f for f in (fs or []) if not f.endswith('_tr.cpp'))
+        # Only translated copies: not ported (a native rewrite is still due).
+        if st in ('implemented', 'handled') and not native(named.get(s)) and not native(handled.get(s)): st = 'translated'
         files = (native(named.get(s)) or native(handled.get(s)) or sorted(named.get(s) or handled.get(s)
                  or refused.get(s) or mentioned.get(s) or []))
-        rows.append((s, size[s], region(s), st, s in tested, files[0] if files else '', base(s)))
+        rows.append((s, size[s], region(s), st, s in tested, files[0] if files else ''))
     with open(os.path.join(a.out_dir, 'functions.csv'), 'w', newline='', encoding='utf-8') as f:
         w = csv.writer(f)
-        w.writerow(['address', 'bytes', 'region', 'status', 'verified', 'file', 'base'])
-        for s, n, r, st, t, fl, b in rows: w.writerow(['%06x' % s, n, r, st, int(t), fl, b])
+        w.writerow(['address', 'bytes', 'region', 'status', 'verified', 'file'])
+        for s, n, r, st, t, fl in rows: w.writerow(['%06x' % s, n, r, st, int(t), fl])
     # totals per region and status
     tot = collections.defaultdict(lambda: collections.Counter())
     byt = collections.defaultdict(lambda: collections.Counter())
     ver = collections.Counter(); verb = collections.Counter()
-    recheck = collections.Counter()
-    for s, n, r, st, t, fl, b in rows:
+    for s, n, r, st, t, fl in rows:
         tot[r][st] += 1; byt[r][st] += n
         if t and st in ('implemented', 'handled', 'constant'):
             ver[r] += 1; verb[r] += n
-            if b == 'steam!=fxt': recheck[r] += 1
     # game blocks of 64 KiB with their dominant port file
     blocks = collections.defaultdict(lambda: [collections.Counter(), collections.Counter(), collections.Counter()])
-    for s, n, r, st, t, fl, b in rows:
+    for s, n, r, st, t, fl in rows:
         if r != 'game': continue
         b = blocks[s >> 16]
         b[0][st] += 1; b[1][st] += n
@@ -313,20 +345,14 @@ def main():
     out.append('Generated by `tools/decomp_status.py` (the numbers change with every port; run the script again).\n')
     out.append('A function is "ported" when the port has a function or a service for its address. '
                'It is "verified" when its address also appears in the tests (data measured on the original, or a difftest).\n')
-    out.append('**Base: the decompressed Steam EXE** (OR2006C2C_unpacked_analysis.exe, sha256 7c4e8ec6...). It is the same build '
-               'as the protected FXT EXE (sha256 bdafa88a...), at the same addresses: identical .data, identical .text except at the '
-               'protection gates, identical .rdata except the IAT and the debug directory. The `base` column of functions.csv '
-               'says for each function whether its bytes are identical in both EXEs (`steam=fxt`: the checks measured on the FXT '
-               'hold for Steam) or not (`steam!=fxt`: to check again on Steam; `steam!=fxt reviewed`: gates read against the Steam '
-               'code, list in tools/decomp_steam_review.csv).\n')
+    out.append('**Base: the decompressed Steam EXE** (OR2006C2C_unpacked_analysis.exe, sha256 7c4e8ec6...).\n')
     for r in dict.fromkeys(x[2] for x in REGIONS):
         if r not in tot: continue
         n = sum(tot[r].values()); nb = sum(byt[r].values())
         done = tot[r]['implemented'] + tot[r]['handled']; doneb = byt[r]['implemented'] + byt[r]['handled']
         out.append('\n## %s: %d functions, %d bytes\n' % (r, n, nb))
-        out.append('Ported: **%.1f %%** of the functions, **%.1f %%** of the bytes. Verified: %.1f %% of the functions (%.1f %% of the bytes), '
-                   '%d of them to check again on Steam.\n'
-                   % (100.0 * done / n, 100.0 * doneb / max(nb, 1), 100.0 * ver[r] / n, 100.0 * verb[r] / max(nb, 1), recheck[r]))
+        out.append('Ported: **%.1f %%** of the functions, **%.1f %%** of the bytes. Verified: %.1f %% of the functions (%.1f %% of the bytes).\n'
+                   % (100.0 * done / n, 100.0 * doneb / max(nb, 1), 100.0 * ver[r] / n, 100.0 * verb[r] / max(nb, 1)))
         out.append('| Status | Functions | Bytes |\n|---|---|---|')
         for st in ORDER:
             out.append('| %s | %d | %d |' % (LABEL[st], tot[r][st], byt[r][st]))

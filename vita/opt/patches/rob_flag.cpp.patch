@@ -1,0 +1,15 @@
+--- a/src/platform/rob_flag.cpp
++++ b/src/platform/rob_flag.cpp
+@@ -252,9 +252,9 @@
+ }
+ void rob_flag_draw_401b80(PcRobFlagDraw& f,std::uint32_t vertices,std::uint32_t indices,std::uint32_t cols,std::uint32_t rows){
+     auto& d=f.d;
+-    auto rs=[&](std::uint32_t s,std::uint32_t v){if(d.get_render_state(s)!=v)d.set_render_state(s,v);};
+-    auto ss=[&](std::uint32_t s,std::uint32_t t,std::uint32_t v){if(d.get_sampler_state(s,t)!=v)d.set_sampler_state(s,t,v);};
+-    auto tss=[&](std::uint32_t s,std::uint32_t t,std::uint32_t v){if(d.get_texture_stage_state(s,t)!=v)d.set_texture_stage_state(s,t,v);};
++    auto rs=[&](std::uint32_t s,std::uint32_t v){d.set_render_state(s,v);};
++    auto ss=[&](std::uint32_t s,std::uint32_t t,std::uint32_t v){d.set_sampler_state(s,t,v);};
++    auto tss=[&](std::uint32_t s,std::uint32_t t,std::uint32_t v){d.set_texture_stage_state(s,t,v);};
+     d.set_texture(0,f.texture);
+     // Material: diffuse = ambient = emissive = [737728] (0xFFC0C0C0) / 255
+     // (628BC), specular 0, power 1.

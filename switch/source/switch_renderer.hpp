@@ -1,4 +1,6 @@
 #pragma once
+#include "platform/pc_scene_services_fwd.hpp"
+#include "enhancements/video.hpp"
 #include "platform/vehicle_visual.hpp"
 #include "platform/mesh_preview_pack.hpp"
 #include "platform/frontend_sprites.hpp"
@@ -9,23 +11,39 @@
 #include <cstdint>
 #include <functional>
 #include <string>
-namespace outrun::platform { class PcD3D9Device; }
 
 namespace outrun::switch_runtime {
-// Widescreen (Y in the game): the PC 3D scene fills the 16:9 framebuffer with
+// Configure once while idle, using the resolved per-application user directory.
+void switch_renderer_capture_directory(const std::string& directory);
+// Widescreen (video settings): the PC 3D scene fills the 16:9 framebuffer with
 // a 16:9 camera (Hor+), the pretransformed 2D (HUD, sprites) stays in the
 // centred 4:3 rectangle.
 inline bool g_widescreen=false;
+// With g_widescreen: 16:9, or 21:9 / 32:9 letterboxed in the 16:9 frame (full
+// width, width / aspect lines between black bars; enhancements::frame_layout).
+inline enhancements::WideAspect g_wide_aspect=enhancements::WideAspect::R16x9;
 inline unsigned g_render_scale_percent=100;
+// Actual scene rectangle after aspect layout and render scaling, in pixels.
+inline std::uint32_t g_scene_render_width{},g_scene_render_height{};
+// The PC scene's GPU time of the last measured frame (timestamps), for the dynamic
+// resolution of main.cpp (switch_renderer_stats would wait for a pipelined present).
+inline std::uint64_t g_last_scene_gpu_ns=0;
 // Runtime antialiasing (right stick click): 0 off, 1 MSAA 2x, 2 MSAA 4x,
 // 3 FXAA (post-process over the PC frame). Seeded from options.ini at start.
 inline unsigned g_aa_mode=0;
 constexpr unsigned AaModeCount=4;
+// Nonpersistent trials: 0 original/early exit, 1 Tight, 2 Console, 10/12 Quality.
+inline unsigned g_fxaa_quality_preset=0;
+inline float g_fxaa_quality_subpix=0.5f;
+inline float g_fxaa_edge_threshold=0.125f,g_fxaa_dark_threshold=0.0312f;
+inline unsigned g_post_aa_mode=0; // FXAA replacement trial: 0 off, 1 SMAA 1x Medium, 2 CMAA2 Medium
 inline unsigned g_msaa_samples=0;            // options.ini antialiasing: 0, 2 or 4 (read before the renderer starts)   // 3D render resolution (options.ini), upscaled to the frame
 
 struct SwitchRendererStats {
     std::uint64_t last_gpu_ns{};           // PC scene GPU time of the last measured frame (timestamps)
-    std::uint32_t msaa_switches{},fxaa_frames{},fxaa_available{};
+    std::uint32_t msaa_switches{},fxaa_frames{},fxaa_available{},fxaa_bloom_frames{},scene_target_switches{};
+    std::uint32_t fxaa_quality_available{}; // bits 0/1: Quality 10/12; bit 2: Tight; bit 3: Console
+    std::uint32_t post_aa_available{},post_aa_bytes{};
     std::uint32_t scaled_scene_frames{};   // frames whose 3D went through the render scale / antialiasing path
     std::uint32_t frames{};
     std::uint32_t unowned_frames{};
@@ -60,6 +78,13 @@ struct SwitchRendererStats {
 };
 
 struct SwitchRenderer { void* impl{}; };
+// Reject unavailable shaders/invalid settings, drain queues, then select the
+// trial. This does not enable FXAA or persist options. Preset zero restores it.
+bool switch_renderer_set_fxaa_quality(SwitchRenderer&,unsigned preset,float subpix,
+    float edge_threshold=0.125f,float dark_threshold=0.0312f);
+bool switch_renderer_set_post_aa(SwitchRenderer&,unsigned mode);
+// One explicit lossless full-output capture after AA and UI. Main thread only.
+bool switch_renderer_request_final_capture(SwitchRenderer&);
 // Borrowed pool must outlive the renderer. Binding copies authored timing into
 // the native controller pool; rendering consumes its instances, not a menu index.
 bool switch_renderer_attach_frontend_sprites(SwitchRenderer& renderer,platform::FrontendSprites& sprites);
@@ -93,14 +118,20 @@ bool switch_renderer_set_frontend_overlay(SwitchRenderer& renderer,std::uint32_t
 // callback runs each draw into the 4:3 PC screen rectangle (960x720 centred),
 // after the frame clear and before the frontend/UI command lists. The device
 // is nullptr when it could not be created (switch_renderer_pc_error says why).
-platform::PcD3D9Device* switch_renderer_pc_device(SwitchRenderer& renderer);
-bool switch_renderer_set_pc_scene(SwitchRenderer& renderer,std::function<void(platform::PcD3D9Device&)> scene);
+platform::PcSceneServices* switch_renderer_scene_services(SwitchRenderer& renderer);
+bool switch_renderer_set_pc_scene(SwitchRenderer& renderer,std::function<void()> scene);
 std::string switch_renderer_pc_error(const SwitchRenderer& renderer);
+#if OR2_GAMEPLAY_DIAGNOSTICS
+// Caller has synchronized both CPU queues before reading backend counters.
+std::string switch_renderer_world_early_diagnostics(const SwitchRenderer& renderer);
+#endif
 // Console diagnostic: next uber pixel shader mode (Minus button).
 void switch_renderer_cycle_pc_diag(SwitchRenderer& renderer);
 // Development (autoplay "nospec=1"): the PC device uses only its uber shaders.
 void switch_renderer_disable_pc_spec();
 bool switch_renderer_draw(SwitchRenderer& renderer);
+// Control/diagnostic changes occur only after both CPU queues finish the scene.
+bool switch_renderer_synchronize(SwitchRenderer& renderer);
 SwitchRendererStats switch_renderer_stats(const SwitchRenderer& renderer);
 void switch_renderer_shutdown(SwitchRenderer& renderer);
 

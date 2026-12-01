@@ -147,8 +147,7 @@ std::uint32_t race_sound_volume_427a20(const RaceSoundState& s,std::uint32_t ch,
     const auto r=ftol(X87(value)*X87(f));
     return r<0?0u:(r>0x7f?0x7fu:std::uint32_t(r));
 }
-// 4247B0 SetIcsQueue: EDI channel, EBX parameter, EAX value (ECX = [956140]
-// loaded by the protected entry).
+// 4247B0 SetIcsQueue: EDI channel, EBX parameter, EAX value (ECX = [956140]).
 void race_sound_set_ics_4247b0(RaceSoundState& s,std::uint32_t ch,std::uint32_t p,std::uint32_t v){
     if(s.u32(kW)==s.u32(kR))return;
     if(p==0)v=race_sound_volume_427a20(s,ch,std::int32_t(v));
@@ -218,8 +217,9 @@ void race_sound_balance_4279c0(RaceSoundState& s,const RaceSoundWorld& w,RaceSou
 // (parameter 0) ftol([9560F4]*19.0 or *0.0) clamped to 0..7F; each stops on a full queue.
 void race_sound_preview_427b10(RaceSoundState& s,std::int8_t option,bool held){
     const std::int32_t first=8+std::int32_t(option)*7;
-    if(first<0||first+7>29)throw std::out_of_range("427B10 option outside 624238 table");
-    for(unsigned k=0;k<7;++k)s.put32(0x9560f0u+4*k,k624238[first+k]);
+    // 427B10 does not check the option: outside the table the words come from the image (.rdata).
+    for(unsigned k=0;k<7;++k){const std::int32_t i=first+std::int32_t(k);
+        s.put32(0x9560f0u+4*k,i>=0&&i<29?k624238[i]:exe_image_u32(0x624238u+std::uint32_t(i)*4u));}
     auto vol=[&](float f){const auto r=ftol(X87(s.f32(0x9560f4u))*X87(f));return r<0?0u:(r>0x7f?0x7fu:std::uint32_t(r));};
     const std::uint32_t mode=held?0x73u:0u;
     const float f0=held?19.0f:0.0f;   // 6281D0 / 619A34

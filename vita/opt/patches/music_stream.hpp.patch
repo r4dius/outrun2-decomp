@@ -1,0 +1,21 @@
+--- a/src/platform/music_stream.hpp
++++ b/src/platform/music_stream.hpp
+@@ -32,11 +32,16 @@
+     bool playing()const;
+     // Adds `frames` 48 kHz stereo frames (scaled by gain) to acc (interleaved).
+     bool mix_add(double* acc,std::size_t frames,double gain,std::string& error);
++    // Vita R18b: decoding ahead outside the audio lock. lease() is taken under the caller's audio
++    // lock and keeps the current decoder alive (empty when nothing plays); decode_ahead() then
++    // decodes, without that lock, until the next `frames` output frames need no refill in mix_add.
++    // The decoder has its own mutex: stop / open / swap wait for a running decode_ahead.
++    std::shared_ptr<void> lease()const;
++    static bool decode_ahead(const std::shared_ptr<void>& lease,std::size_t frames,std::string& error);
+     struct Stats { std::uint64_t opens{},stops{},frames{},loops{},ends{}; std::uint32_t rate{},channels{}; } stats;
+     static bool decoder_available();
+ private:
+-    bool refill(std::string& error);
+     struct Impl;
+-    std::unique_ptr<Impl> impl_;
++    std::shared_ptr<Impl> impl_;   // Vita R18b: shared with a decode_ahead lease
+ };
+ }

@@ -1,4 +1,5 @@
 #include "platform/frontend_text.hpp"
+#include "system/port_fault.hpp"
 #include "driving/pc_x87.hpp"
 #include <algorithm>
 #include <cmath>
@@ -39,6 +40,14 @@ int pair_width(const FrontendFont& f,const FrontendTextStyle& s,unsigned c,unsig
         return trunc(X87(width-f.kerning[std::size_t(pair)])*X87(s.scale_x));          // 42C443
     }
     return trunc((X87(width)+X87(f.spacing_x))*X87(s.scale_x));                         // 42C463
+}
+float layout_advance(const FrontendFont& font,unsigned c,unsigned next){
+    if(c<font.first||c-font.first>=font.layout_metrics.size())throw std::out_of_range("authored font character outside metrics");
+    const auto index=c-font.first;
+    float advance=font.layout_metrics[index][1];
+    if(next>=font.first&&next-font.first<font.layout_metrics.size()&&!font.layout_pairs.empty())
+        advance+=font.layout_pairs[index*font.layout_metrics.size()+next-font.first];
+    return advance;
 }
 std::string_view terminated(std::string_view v){return v.substr(0,v.find('\0'));}
 FrontendTextStyle style(Bytes b){FrontendTextStyle s;s.scale_x=b.f32(0x478);s.scale_y=b.f32(0x47c);
@@ -87,17 +96,32 @@ bool FrontendTextTable::load(const char* p,std::string* e){std::vector<std::uint
 const std::string* FrontendTextTable::get(unsigned i)const{return i<strings_.size()?&strings_[i]:nullptr;}
 int frontend_text_width_42c480(const FrontendFont& f,const FrontendTextStyle& s,std::string_view text,float space){
     text=terminated(text);int width=0;const float cell=driving::x87_float(X87(int(f.width))*X87(s.scale_x));
+    if(!f.layout_metrics.empty()){
+        double total=0;
+        for(std::size_t i=0;i<text.size();++i){
+            const auto c=std::uint8_t(text[i]);if(c==10)continue;
+            if(frontend_cjk_pair(text,i)){total+=frontend_cjk_width(f,s,frontend_cjk_code(c,std::uint8_t(text[i+1])));++i;continue;}
+            const unsigned next=i+1<text.size()&&!frontend_cjk_pair(text,i+1)?std::uint8_t(text[i+1]):0;
+            total+=double(layout_advance(f,c,next))*s.scale_x;
+        }
+        return trunc(float(total));
+    }
     for(std::size_t i=0;i<text.size();++i){const unsigned c=std::uint8_t(text[i]),next=i+1<text.size()?std::uint8_t(text[i+1]):0;
         if(c==10)continue;
+        if(frontend_cjk_pair(text,i)){width+=frontend_cjk_width(f,s,frontend_cjk_code(std::uint8_t(c),std::uint8_t(next)));++i;continue;}
         if(c==32){width+=trunc(!f.metrics.empty()&&(s.flags&0x100)?X87(cell)*X87(space):X87(cell));continue;}
         if(!f.metrics.empty()&&(s.flags&0x100)){
-            const auto advance=next==32?pair_width(f,s,c,0):pair_width(f,s,c,next);
+            const auto advance=next==32||frontend_cjk_pair(text,i+1)?pair_width(f,s,c,0):pair_width(f,s,c,next);
             width=trunc(X87(advance)+X87(width)+X87(f.spacing_x));                          // 42C557 fild; fiadd; fadd
         }else width+=trunc(X87(f.spacing_x)+X87(cell));
     }return width;
 }
 void frontend_text_advance_42c610(const FrontendFont& f,const FrontendTextStyle& s,FrontendTextCursor& cur,std::uint8_t c,std::uint8_t next){
-    if(c==10){cur.x=cur.origin_x;cur.y=wrap16(cur.y+f.height+trunc(f.spacing_y));return;}
+    if(c==10){cur.x=cur.origin_x;cur.fractional_x=0;cur.y=wrap16(cur.y+f.height+trunc(f.spacing_y));return;}
+    if(!f.layout_metrics.empty()){
+        const float position=float(cur.x)+cur.fractional_x+layout_advance(f,c,next)*s.scale_x;
+        const int integer=trunc(position);cur.x=wrap16(integer);cur.fractional_x=position-float(integer);return;
+    }
     const float cell=driving::x87_float(X87(int(f.width))*X87(s.scale_x));
     if(c==32){cur.x=wrap16(cur.x+trunc(X87(cell)*X87(0.3f)));return;}
     if(!f.metrics.empty())cur.x=wrap16(trunc(X87(pair_width(f,s,c,next==32?0:next))+X87(int(cur.x))+X87(f.spacing_x)));
@@ -107,9 +131,19 @@ bool frontend_text_glyph_42c860(const FrontendFont& f,const FrontendTextStyle& s
     if(c==10||c==32)return false;
     const int index=int(c)-int(f.first);
     if(index<0||(!f.metrics.empty()&&std::size_t(index)>=f.metrics.size()))throw std::out_of_range("font glyph outside original metrics");
-    const int bearing=f.metrics.empty()?0:trunc(X87(-int(f.metrics[index][0]))*X87(s.scale_x));
-    g={};g.token=f.token;g.left=(index&15)*f.width;g.right=g.left+f.width;g.top=((index>>4)&15)*f.height;g.bottom=g.top+f.height;
-    g.scale_x=s.scale_x;g.scale_y=s.scale_y;g.x=float(cur.x+bearing);g.y=float(cur.y);g.color=s.color;g.mode=s.mode;
+    const bool authored=!f.layout_metrics.empty();
+    const float bearing=authored?f.layout_metrics.at(index)[0]*s.scale_x:
+        float(f.metrics.empty()?0:trunc(X87(-int(f.metrics[index][0]))*X87(s.scale_x)));
+    const int cw=f.atlas_cell_width?f.atlas_cell_width:f.width,ch=f.atlas_cell_height?f.atlas_cell_height:f.height;
+    g={};g.token=f.token;g.left=(index&15)*cw;g.right=g.left+cw;g.top=((index>>4)&15)*ch;g.bottom=g.top+ch;
+    g.scale_x=s.scale_x;g.scale_y=s.scale_y;g.x=float(cur.x)+bearing+(authored?cur.fractional_x:0.f);g.y=float(cur.y);g.color=s.color;g.mode=s.mode;
+    if(authored){
+        if(!(s.scale_x>0.f))return false;
+        if(g.x+float(cw)*s.scale_x<=s.clip_left||g.x>=s.clip_right)return false;
+        if(g.x<s.clip_left){const int crop=int(std::ceil((s.clip_left-g.x)/s.scale_x));g.left+=crop;g.x+=crop*s.scale_x;}
+        if(g.x+float(g.right-g.left)*s.scale_x>s.clip_right)g.right=g.left+int(std::floor((s.clip_right-g.x)/s.scale_x));
+        return g.right>g.left;
+    }
     // Preserve PC clipping of the unscaled source-width span (42C860), including
     // its unusual scaled-font behavior; don't substitute a new clip algorithm.
     const int right=trunc(X87(int(f.width))+X87(g.x));
@@ -118,6 +152,7 @@ bool frontend_text_glyph_42c860(const FrontendFont& f,const FrontendTextStyle& s
     return true;
 }
 bool frontend_text_glyph_42c720(const FrontendFont& f,const FrontendTextStyle& s,const FrontendTextCursor& cur,std::uint8_t c,FrontendGlyph& g){
+    if(!f.layout_metrics.empty())return frontend_text_glyph_42c860(f,s,cur,c,g);
     if(std::int8_t(c)<0||c==10||c==9||c==32)return false;
     const int index=int(c)-int(f.first);                                    // movsx al - 956BD4
     g={};g.token=f.token;                                                   // 42A070 record, then the cell
@@ -126,23 +161,65 @@ bool frontend_text_glyph_42c720(const FrontendFont& f,const FrontendTextStyle& s
     return true;
 }
 void frontend_text_advance_42c5a0(const FrontendFont& f,const FrontendTextStyle& s,FrontendTextCursor& cur,std::uint8_t c){
+    if(!f.layout_metrics.empty()){frontend_text_advance_42c610(f,s,cur,c,0);return;}
     const X87 cell=X87(int(f.width))*X87(s.scale_x);                         // fild 956BBC; fmul 956BC4
     if(c==10){cur.x=cur.origin_x;cur.y=wrap16(cur.y+f.height+trunc(f.spacing_y));return;}
     if(c==32){cur.x=wrap16(cur.x+trunc(cell));return;}
     cur.x=wrap16(cur.x+trunc(X87(f.spacing_x)+cell));                       // fld 956BDC; fadd st,st(1)
 }
-bool frontend_text_draw(const FrontendFont& f,FrontendTextStyle s,FrontendTextCursor cur,std::string_view text,std::vector<FrontendGlyph>& out){
+namespace {
+const FrontendCjkFont* g_cjk{};
+// The atlas cell drawn at the Latin font's height.
+X87 cjk_ratio(const FrontendFont& f,const FrontendCjkFont& c){return X87(int(f.height))/X87(int(c.cell));}
+}
+void set_frontend_cjk_font(const FrontendCjkFont* font){g_cjk=font&&font->cell>0&&!font->metrics.empty()?font:nullptr;}
+const FrontendCjkFont* frontend_cjk_font(){return g_cjk;}
+bool frontend_cjk_pair(std::string_view text,std::size_t i){
+    if(!g_cjk||i+1>=text.size())return false;
+    const auto lead=std::uint8_t(text[i]),trail=std::uint8_t(text[i+1]);
+    return frontend_cjk_lead(lead)&&trail&&frontend_cjk_code(lead,trail)<g_cjk->metrics.size();
+}
+int frontend_cjk_width(const FrontendFont& f,const FrontendTextStyle& s,unsigned code){
+    const auto& c=*g_cjk;
+    return trunc(X87(int(c.metrics.at(code)[1]))*cjk_ratio(f,c)*X87(s.scale_x)+X87(f.spacing_x));
+}
+bool frontend_cjk_glyph(const FrontendFont& f,const FrontendTextStyle& s,const FrontendTextCursor& cur,unsigned code,FrontendGlyph& g){
+    const auto& c=*g_cjk;const auto ratio=cjk_ratio(f,c);const unsigned per_page=c.columns*c.rows;
+    const unsigned page=code/per_page,index=code%per_page;
+    g={};g.token=c.token+page;
+    g.left=int(index%c.columns)*c.cell;g.right=g.left+c.cell;g.top=int(index/c.columns)*c.cell;g.bottom=g.top+c.cell;
+    g.scale_x=driving::x87_float(X87(s.scale_x)*ratio);g.scale_y=driving::x87_float(X87(s.scale_y)*ratio);
+    g.x=float(cur.x+trunc(X87(int(c.metrics.at(code)[0]))*ratio*X87(s.scale_x)));g.y=float(cur.y);g.color=s.color;g.mode=s.mode;
+    // The same source-span clip as 42C860, in atlas pixels.
+    const int span=trunc(X87(int(c.cell))*X87(g.scale_x)),right=trunc(X87(span)+X87(g.x));
+    if(g.x<s.clip_left){if(right<=s.clip_left)return false;
+        g.left+=trunc((X87(s.clip_left)-X87(g.x))/X87(g.scale_x));g.x=float(s.clip_left);}
+    if(right>s.clip_right){if(g.x>=s.clip_right)return false;g.right-=trunc(X87(right-s.clip_right)/X87(g.scale_x));}
+    return true;
+}
+void frontend_cjk_advance(const FrontendFont& f,const FrontendTextStyle& s,FrontendTextCursor& cur,unsigned code){
+    cur.x=wrap16(cur.x+frontend_cjk_width(f,s,code));
+}
+bool frontend_text_draw_advance(const FrontendFont& f,FrontendTextStyle s,FrontendTextCursor& cur,std::string_view text,std::vector<FrontendGlyph>& out){
     text=terminated(text);s.flags|=0x100;
     try{
         if(!(s.flags&1)){const int width=frontend_text_width_42c480(f,s,text);cur.x=wrap16(cur.x-((s.flags&4)?width/2:width));}
         if(s.flags&8)cur.y=wrap16(cur.y+trunc(X87(int(f.height))*X87(-0.5f)));
         else if(s.flags&16)cur.y=wrap16(cur.y-f.height);
-        std::vector<FrontendGlyph> draws;
         for(std::size_t i=0;i<text.size();++i){FrontendGlyph g;const auto c=std::uint8_t(text[i]);
-            if(frontend_text_glyph_42c860(f,s,cur,c,g))draws.push_back(g);
-            frontend_text_advance_42c610(f,s,cur,c,i+1<text.size()?std::uint8_t(text[i+1]):0);
-        }out.insert(out.end(),draws.begin(),draws.end());return true;
-    }catch(const std::out_of_range&){return false;}
+            if(frontend_cjk_pair(text,i)){const unsigned code=frontend_cjk_code(c,std::uint8_t(text[++i]));
+                if(frontend_cjk_glyph(f,s,cur,code,g))out.push_back(g);
+                frontend_cjk_advance(f,s,cur,code);continue;}
+            if(frontend_text_glyph_42c860(f,s,cur,c,g))out.push_back(g);
+            frontend_text_advance_42c610(f,s,cur,c,i+1<text.size()&&!frontend_cjk_pair(text,i+1)?std::uint8_t(text[i+1]):0);
+        }return true;
+    }catch(const std::out_of_range&){OR2_PORT_FAULT();return false;}
+}
+// 42CDD0 drawing and 42C610 advances, with the caller's independent cursor copy.
+bool frontend_text_draw(const FrontendFont& f,FrontendTextStyle s,FrontendTextCursor cur,std::string_view text,std::vector<FrontendGlyph>& out){
+    std::vector<FrontendGlyph> draws;
+    if(!frontend_text_draw_advance(f,s,cur,text,draws))return false;
+    out.insert(out.end(),draws.begin(),draws.end());return true;
 }
 void frontend_text_init_48e640(Bytes b){
     b.check(0,PcTextWidgetBytes);b.put8(0x4e,0);b.put32(0x450,9);b.put32(0x458,0);b.put8(0x470,1);
@@ -180,6 +257,9 @@ bool frontend_text_split_48ea50(Bytes b,std::string_view text,FrontendTextLines&
         std::size_t count=std::size_t(limit-1),skip=0;const auto rest=text.substr(pos);const auto newline=rest.find("<newline>");
         if(newline!=std::string_view::npos&&newline<31){count=newline;skip=9;}
         else if(rest.size()>=count){auto at=count;while(at>0&&rest[at]!=' ')--at;if(at>0){count=at;skip=1;}}
+        if(!skip&&frontend_cjk_font()){   // Port (Japanese): never cut a CJK pair in two.
+            std::size_t at=0;while(at<count){const std::size_t step=frontend_cjk_pair(rest,at)?2:1;if(at+step>count)break;at+=step;}
+            count=at;}
         std::memcpy(line.data(),rest.data(),std::min(count,rest.size()));pos+=count+skip;
     }return true;
 }
@@ -191,6 +271,14 @@ bool frontend_text_wrap_48eb60(Bytes b,const FrontendFont& f,FrontendTextLines& 
         std::memcpy(out.lines[std::size_t(line)].data()+offset,data.data(),data.size());};
     auto end=[&](){write(committed,std::string_view("\0",1));++line;committed=used_width=0;};
     try{for(std::size_t i=0;i<=text.size()&&line<16;++i){const char c=i<text.size()?text[i]:0;
+        // Port (Japanese): a line may break before any CJK pair, never inside one.
+        if(frontend_cjk_pair(text,i)){
+            if(!word.empty()){write(committed,word);committed+=int(word.size());used_width+=frontend_text_width_42c480(f,s,word);word.clear();}
+            const auto pair=std::string_view(text).substr(i,2);const int w=frontend_text_width_42c480(f,s,pair);
+            if(committed>0&&(committed+2>127||used_width+w>width))end();
+            if(line>=16)break;
+            write(committed,pair);committed+=2;used_width+=w;++i;continue;
+        }
         if(c!=' '&&c!='-'&&c!='\n'&&c!=0&&committed+int(word.size())!=127){
             word+=c;
             if(used_width+frontend_text_width_42c480(f,s,word)<=width)continue;
@@ -201,7 +289,7 @@ bool frontend_text_wrap_48eb60(Bytes b,const FrontendFont& f,FrontendTextLines& 
             if(c=='\n'||!c||committed==127){end();word.clear();}
             else {word+=c;used_width+=frontend_text_width_42c480(f,s,word);write(committed,std::string_view(&c,1));++committed;word.clear();}
         }
-    }}catch(const std::out_of_range&){return false;}
+    }}catch(const std::out_of_range&){OR2_PORT_FAULT();return false;}
     for(int i=std::max(line,0);i<16;++i)out.lines[std::size_t(i)][0]=0;
     return true;
 }

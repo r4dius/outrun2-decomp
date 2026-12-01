@@ -27,6 +27,11 @@ bool exe_image_loaded();
 // when no image is loaded or the range is outside the image.
 const std::uint8_t* exe_image_bytes(std::uint32_t va,std::uint32_t size);
 std::uint32_t exe_image_u32(std::uint32_t va);
+// Port enhancement (enhancements/xbox_stages.hpp): the resources' range, cleared in every image (the
+// port never reads them), holds data the port writes for ported code reading by PC address.
+constexpr std::uint32_t ExePortAreaVa=0x0098D000u,ExePortAreaSize=ExeImageBase+ExeImageSize-ExePortAreaVa;
+// Writes [va, va+size) of the loaded image (the port's own course data): every reader sees it at once.
+void exe_image_patch(std::uint32_t va,const void* data,std::uint32_t size);
 
 // Progress of a long step: done/total units and a short label.
 using ExeImageProgress=std::function<void(std::uint64_t done,std::uint64_t total)>;

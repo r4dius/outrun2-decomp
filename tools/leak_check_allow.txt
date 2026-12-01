@@ -42,6 +42,7 @@
 ^_DefaultRuneLocale
 ^_C_ctype_
 ^crc32_table
+^mask8B$
 # Mesa (RADV, PS5 Vulkan build): its CRC-32 table and zlib inflate fixed tables.
 ^util_crc32_table$
 ^fixedtables\.lenfix$

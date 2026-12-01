@@ -1,0 +1,75 @@
+--- a/src/platform/race_traffic_runtime.cpp
++++ b/src/platform/race_traffic_runtime.cpp
+@@ -48,6 +48,7 @@
+ #include <cstddef>
+ #include "system/perf.hpp"
+ #include "platform/glue_serial.hpp"   // the traffic memory kept between dispatches
++#include "platform/vita_call_zones.hpp"   // Vita R18e: profiling zones (no behaviour change)
+ #include "platform/race_translated.hpp"
+ #include "platform/pc_network.hpp"
+ #include "platform/race_variant_owners.hpp"
+@@ -449,7 +450,7 @@
+     PcRaceContext* ctx{};
+     NativeHeartBinding* heart{};
+     PcSceneRenderer* renderer{};   // course object displays (4082B0 / 410740 / 4107A0)
+-    void routed(std::uint32_t pc){++t.routed[pc];t.last_routed_pc=pc;}
++    void routed(std::uint32_t pc){t.last_routed_pc=pc;}   // Vita R18m: no per-call map count
+     [[noreturn]] void missing(std::uint32_t pc,const std::string& why){++t.missing[pc];throw TrafficUnported(pc,why);}
+     PcRaceMemory& m(){return t.memory;}
+     driving::Bytes ev(std::uint32_t w){return m().bytes(w,0x10f0u);}
+@@ -553,6 +554,7 @@
+     }
+     std::uint32_t operator()(const PcRaceCall& k){
+         const auto pc=k.pc;const auto& a=k.args;
++        OR2_VITA_CALL_ZONE("traffic svc",pc);
+         if((pc>>24)==0x7eu)return photo_com(k);
+         // A display's render leaves (translated callers: the C2C request objects, 481810): recorded
+         // with the current matrix, executed on the renderer after the callback (as the AREA list).
+@@ -1348,6 +1350,7 @@
+     return (s.init_callback==0x4ad280u||s.init_callback==0x4ad310u||s.init_callback==0x4704a0u)&&s.ctrl_callback==0x47e780u&&s.dest_callback==0x470560u;
+ }
+ bool native_race_traffic_hook(NativeRuntimeContext& c,std::uint32_t pc,driving::PcMatrixStack& matrices){
++    OR2_VITA_CALL_ZONE("traffic entry hook",pc);
+     auto& t=native_race_traffic(c);
+     switch(pc){
+     case 0x47dac0u:++t.inits;t.latched=false;t.fault=0;t.error.clear();
+@@ -1461,6 +1464,7 @@
+ }
+ }
+ bool native_race_traffic_object_invoke(NativeRuntimeContext& c,std::uint32_t callback,driving::PcMatrixStack& matrices){
++    OR2_VITA_CALL_ZONE("traffic entry object",callback);
+     if(!object_control_callback(callback)||OR2_ENV_ON("OR2_NO_OBJECTS"))return false;
+     auto& t=native_race_traffic(c);
+     const std::uint32_t ev=c.event_state.current_slot;
+@@ -1505,6 +1509,7 @@
+ // Car services the player car's CommonPlCar (4A8100) shares with the traffic module:
+ // 479670 othcarGetR. The player car work is mapped at its event-8 token.
+ bool native_race_traffic_car_service(NativeRuntimeContext& c,std::uint32_t pc,std::uint32_t car,driving::PcMatrixStack& matrices){
++    OR2_VITA_CALL_ZONE("traffic entry car service",pc);
+     if(pc!=0x479670u||car==0u)return false;
+     auto& t=native_race_traffic(c);
+     if(t.latched)return false;
+@@ -1513,6 +1518,7 @@
+ // One traffic-module routine on a car outside the race (504E70 / 46E4B0 / 46E740 for the
+ // OUTRUN2SP car-select car, 475670): a failure is reported, the module is not latched.
+ bool native_race_traffic_car_call(NativeRuntimeContext& c,std::uint32_t pc,std::uint32_t car,driving::PcMatrixStack& matrices,std::uint32_t& result,std::string& error){
++    OR2_VITA_CALL_ZONE("traffic entry car call",pc);
+     if(pc!=0x504e70u&&pc!=0x46e4b0u&&pc!=0x46e740u)return false;
+     auto& t=native_race_traffic(c);
+     const auto depth=matrices.depth;
+@@ -1790,6 +1796,7 @@
+     return true;
+ }
+ bool native_race_requests_event(NativeRuntimeContext& c,std::uint32_t callback,std::uint32_t work,driving::PcMatrixStack& matrices){
++    OR2_VITA_CALL_ZONE("requests entry event",callback);
+     if(callback!=0x46c1f0u&&callback!=0x46c200u&&callback!=0x46c210u&&callback!=0x46c230u)return false;
+     std::uint32_t eax{};
+     (void)native_race_requests_call(c,matrices,callback,{work},eax,0u);   // a fault latches the traffic module (reported)
+@@ -1810,6 +1817,7 @@
+             (void)traffic_network_call(ctx,0x43f730u,0,arg,3,r);});});
+ }
+ bool native_race_traffic_car_invoke(NativeRuntimeContext& c,std::uint32_t callback,driving::PcMatrixStack& matrices){
++    OR2_VITA_CALL_ZONE("traffic entry car",callback);
+     if(network_car_callback(callback)){
+         // The LAN cars through the translated original (race_network_cars_tr.cpp) over the
+         // traffic module's memory; the remote players' states are the network module's.

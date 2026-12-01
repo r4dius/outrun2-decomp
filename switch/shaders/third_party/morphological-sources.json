@@ -1,0 +1,42 @@
+[
+  {
+    "file": "SMAA.hlsl",
+    "upstream": "https://raw.githubusercontent.com/iryoku/smaa/71c806a838bdd7d517df19192a20f0c61b3ca29d/SMAA.hlsl",
+    "sha256": "4db53d92ef0b45661f8450303589ffabce93c352cae4282a6f32dd2b80efbeb9"
+  },
+  {
+    "file": "AreaTex.h",
+    "upstream": "https://raw.githubusercontent.com/iryoku/smaa/71c806a838bdd7d517df19192a20f0c61b3ca29d/Textures/AreaTex.h",
+    "sha256": "1933bf43ce86ba71f7ed5f0fa94b148610c634dc3395b9bc67a817d51ee73af2"
+  },
+  {
+    "file": "SearchTex.h",
+    "upstream": "https://raw.githubusercontent.com/iryoku/smaa/71c806a838bdd7d517df19192a20f0c61b3ca29d/Textures/SearchTex.h",
+    "sha256": "1fac315ab5f87b60083c9b8387af17f056204d3d1bf21500f2acc5b3e8c1a37a"
+  },
+  {
+    "file": "SMAA-LICENSE.txt",
+    "upstream": "https://raw.githubusercontent.com/iryoku/smaa/71c806a838bdd7d517df19192a20f0c61b3ca29d/LICENSE.txt",
+    "sha256": "2b848b67ba50ac40b53e11cf1ccdaee2a190ca83b4652cba695a5f1ce81f52ae"
+  },
+  {
+    "file": "CMAA2.hlsl",
+    "upstream": "https://raw.githubusercontent.com/GameTechDev/CMAA2/071c6b0857559f4e36f614362e6d2aab1b61938a/Projects/CMAA2/CMAA2/CMAA2.hlsl",
+    "sha256": "ca88dd447c1055436d2e35e0d9bb4d9bdb29dd2487da6c01d4a913b292294c8c"
+  },
+  {
+    "file": "vaCMAA2.cpp",
+    "upstream": "https://raw.githubusercontent.com/GameTechDev/CMAA2/071c6b0857559f4e36f614362e6d2aab1b61938a/Projects/CMAA2/CMAA2/vaCMAA2.cpp",
+    "sha256": "a802bf4eabfbeda75b8fc5855640aba78c0785adfda60e721fdd6c780821e140"
+  },
+  {
+    "file": "vaCMAA2.h",
+    "upstream": "https://raw.githubusercontent.com/GameTechDev/CMAA2/071c6b0857559f4e36f614362e6d2aab1b61938a/Projects/CMAA2/CMAA2/vaCMAA2.h",
+    "sha256": "1cccfac6f835ca8f950c059d9a77bd9dc058abadae7c9042127aec7b606371a5"
+  },
+  {
+    "file": "CMAA2-LICENSE.txt",
+    "upstream": "https://raw.githubusercontent.com/GameTechDev/CMAA2/071c6b0857559f4e36f614362e6d2aab1b61938a/license.txt",
+    "sha256": "be3cb07dcb1bb6b191d4fa72910d9ccfcdd7d035d2be92c97a7e84a476406c54"
+  }
+]

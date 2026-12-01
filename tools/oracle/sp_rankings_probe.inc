@@ -4,7 +4,6 @@ if(only=="sp_rankings_probe"){
     // books / tables / stats: 0 4F3CC0 book->tables, 1 4F3AD0 tables->book,
     // 2 4F3EA0 defaults, 3 453210 stats, 4 452B80 header, 5 453440 boot init.
     using namespace outrun::platform;
-    map_original_arithmetic_bridge(file);
     for(std::uint32_t page=0x62f000u;page<0x98d000u;page+=0x1000u)mprotect(reinterpret_cast<void*>(page),4096,PROT_READ|PROT_WRITE);
     std::mt19937 rng(0x5b0a0001u);
     unsigned cases{},mismatches{};const bool inject=argc>6&&std::string(argv[6])=="inject-mismatch";

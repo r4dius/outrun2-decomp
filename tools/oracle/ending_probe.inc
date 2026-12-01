@@ -15,7 +15,7 @@ if(only=="ending_probe"){
     wire_d3dx_imports(map_d3dx29(argv[7]));
     constexpr unsigned base=0x50000000u,stubs=base,values=base+0x7000u,trace=base+0x10000u;
     constexpr unsigned Car=base+0x80000u,RobotA=base+0x81000u,RobotB=base+0x82000u,Dev=base+0x83000u,Vtbl=base+0x83100u;
-    map_at(base,0x90000,PROT_READ|PROT_WRITE|PROT_EXEC);map_original_arithmetic_bridge(file);
+    map_at(base,0x90000,PROT_READ|PROT_WRITE|PROT_EXEC);
     {   const std::size_t text_file=pe_file_offset(file,0x401000u);
         for(std::uint32_t a=0x401000u;a<0x401000u+0x194881u;a+=0x100u){
             const std::size_t n=std::min<std::size_t>(0x100u,0x401000u+0x194881u-a);

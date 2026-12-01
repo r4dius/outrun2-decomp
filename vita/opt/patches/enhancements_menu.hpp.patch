@@ -1,0 +1,10 @@
+--- a/src/enhancements/enhancements_menu.hpp
++++ b/src/enhancements/enhancements_menu.hpp
+@@ -54,6 +54,7 @@
+     OutRunMiles, NoTimer, C2cManual, HideOnlineText, Holly2, CdTitle, CdShuffle, Upnp, ServerNotices, OnlineChat,
+     DebugCourse, RearScenery,
+     PackSlot0, PackSlot1, PackSlot2, PackSlot3, PackSlot4, PackSlot5, PackSlot6, PackSlot7,   // HdPacks' rows
++    AudioMode, MusicSource,   // Vita (vita/opt/src/platform/vita_audio_options.hpp): AUDIO, MUSIC
+ };
+ // The window's state: Build / Restore are done by its next display (settings_rows.cpp).
+ enum class EnhancementsMenuState : std::uint8_t { Closed, Build, Open, Restore };

@@ -13,7 +13,6 @@ if(only=="frame_render_probe"){
     const bool inject=argc>6&&std::string(argv[6])=="inject-mismatch";
     constexpr unsigned base=0x3a800000,works=0x3a900000,Stubs=base+0x1000,LeafLog=base+0x8000,LeafCap=0x800;
     map_at(base,0x40000,PROT_READ|PROT_WRITE|PROT_EXEC);map_at(works,0x40000,PROT_READ|PROT_WRITE);
-    map_original_arithmetic_bridge(file);
     init_matrix_oracle_globals();wire_d3dx_imports(map_d3dx29(argv[7]));
     {   auto* iat=reinterpret_cast<void*>(0x596000u);
         if(mprotect(iat,4096,PROT_READ|PROT_WRITE))throw std::runtime_error("frame IAT");

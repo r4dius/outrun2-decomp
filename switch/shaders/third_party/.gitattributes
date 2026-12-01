@@ -1,0 +1,10 @@
+# Preserve the exact upstream bytes checked by the FXAA generator.
+Fxaa3_11.h -text
+SMAA.hlsl -text
+CMAA2.hlsl -text
+AreaTex.h -text
+SearchTex.h -text
+SMAA-LICENSE.txt -text
+CMAA2-LICENSE.txt -text
+vaCMAA2.cpp -text
+vaCMAA2.h -text

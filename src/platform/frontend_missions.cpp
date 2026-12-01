@@ -1,5 +1,10 @@
 #include "frontend_missions.hpp"
 #include "frontend_mission_tables.hpp"
+#include "enhancements/tweaks.hpp"
+#if defined(OR2_DEV_HOST_HOOKS)
+#include <cstdio>
+#include <cstdlib>
+#endif
 #include <cstring>
 namespace outrun::platform {
 using driving::Bytes;
@@ -38,12 +43,23 @@ bool count(FrontendMissionServices& s,unsigned category,unsigned& n){
     if(!s.progress.categories_ready||category>=40)return fail(s,0x495930);
     n=s.progress.category_counts[category];return n<=5||fail(s,0x495930);
 }
+unsigned available_races(const FrontendMissionServices& s,unsigned category,unsigned count){
+    if(enhancements::tweak_on(enhancements::Tweak::UnlockAllCourses))return count;
+    unsigned available=count?1u:0u;
+    while(available<count){
+        const auto grade=s.profile[0x1dd+category*5+available-1];
+        if(grade==7||grade<4)break;
+        ++available;
+    }
+    return available;
+}
 bool type(FrontendMissionServices& s,unsigned category,unsigned race,unsigned& value){
     return (s.races&&s.assignment&&race_menu_type_4958c0(*s.races,*s.assignment,category,race,value)&&value<7)||fail(s,0x4958c0);
 }
 }
 bool frontend_mission_unlocked_4e90e0(FrontendMissionServices& s,unsigned node,bool& unlocked){
     unsigned group{},category{};if(!location(s,group,category)||node>=mission_tables::counts[group])return fail(s,0x4e90e0);
+    if(enhancements::tweak_on(enhancements::Tweak::UnlockAllCourses)){unlocked=true;return true;}
     unlocked=node==0;if(unlocked)return true;
     for(int neighbor:mission_tables::neighbors[group][node])if(neighbor>=0){int grade{};
         if(!frontend_category_grade_4e81d0(s.profile,s.progress,mission_tables::offsets[group]+unsigned(neighbor),grade))return fail(s,0x4e81d0);
@@ -72,11 +88,30 @@ bool frontend_missions_control_4e9360(FrontendMissionState& c,FrontendMissionSer
     if(!frontend_input_action_48f5f0(c.object.data(),c.object.size(),s.input,1,s.repeat,&s,
         [](void* p,unsigned key,int arg){auto& v=*static_cast<FrontendMissionServices*>(p);return v.ui.input_feedback(v.root,key,arg);},action))
         return fail(s,s.ui.missing_pc?s.ui.missing_pc:0x48f5f0);
-    auto b=object(c);const bool detail=b.u8(0x34)!=0;const auto cursor=b.u32(0x38);
+    auto b=object(c);const bool detail=b.u8(0x34)!=0;
+    if(detail){
+        unsigned n{};if(!count(s,category,n))return false;
+        const auto available=available_races(s,category,n);
+        if(b.u32(0x38)>=available)b.put32(0x38,available?available-1:0);
+    }
+    const auto cursor=b.u32(0x38);
     if(detail&&cursor>=5)return fail(s,0x4e9360);
     if(action==0){
         if(!detail){b.put8(0x34,1);b.put32(0x38,0);return selection(c,s);}
-        s.root.put32(0x20c,(s.root.u32(0x20c)&~0x1ff000u)|(category<<12)|(cursor<<18));
+        auto race=cursor;
+#if defined(OR2_DEV_HOST_HOOKS)
+        // Select an exact original mission without editing its records or driving the category map.
+        if(const auto* option=std::getenv("OR2_HOST_C2C_MISSION");option&&s.races&&s.assignment){
+            unsigned selected_category{},selected_race{};
+            std::uint32_t key{},sub{};
+            if(std::sscanf(option,"%u:%u",&selected_category,&selected_race)==2&&selected_race<5u&&
+               race_menu_choice_4eeb50(*s.races,*s.assignment,selected_category,selected_race,key,sub)&&sub==selected_race+1u){
+                category=selected_category;race=selected_race;
+                std::fprintf(stderr,"[host C2C] category=%u race=%u key=%u\n",category+1u,race+1u,key);
+            }
+        }
+#endif
+        s.root.put32(0x20c,(s.root.u32(0x20c)&~0x1ff000u)|(category<<12)|(race<<18));
         b.put32(4,0xa);result=1;
     }else if(action==1){
         if(detail){b.put8(0x34,0);b.put32(0x38,0);return selection(c,s);}
@@ -86,8 +121,8 @@ bool frontend_missions_control_4e9360(FrontendMissionState& c,FrontendMissionSer
             if(action!=3&&action!=5)return true;
             unsigned n{};if(!count(s,category,n))return false;
             if(action==3){if(!cursor)return true;b.put32(0x38,cursor-1);}
-            else {const auto grade=s.profile[0x1dd+category*5+cursor];
-                if(!n||cursor>=n-1||grade==7||grade<4)return true;
+            else {
+                if(cursor+1>=available_races(s,category,n))return true;
                 b.put32(0x38,cursor+1);}
         }else{
             constexpr unsigned columns[]{0,3,1,2};
@@ -118,7 +153,7 @@ bool frontend_missions_display_4e95a0(FrontendMissionState& c,FrontendMissionSer
     for(unsigned i=0;i<n;++i){const auto grade=s.profile[0x1dd+category*5+i];
         const auto previous=i?s.profile[0x1dc+category*5+i]:7;
         if(grade>7||previous>7)return fail(s,0x4e95a0);
-        const bool locked=i&&(previous==7||previous<4);auto d=buttons[group];if(locked)d.first=d.last=5;
+        const bool locked=!enhancements::tweak_on(enhancements::Tweak::UnlockAllCourses)&&i&&(previous==7||previous<4);auto d=buttons[group];if(locked)d.first=d.last=5;
         if(!configure(c,s,0x2bc+i*0xa0,d,2,race_positions[i]))return false;
         unsigned t{};if(!type(s,category,i+1,t))return false;
         if(!locked&&(!configure(c,s,0x5dc+i*0xa0,types[t],3,race_positions[i])||

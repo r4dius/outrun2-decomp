@@ -77,10 +77,10 @@ bool FrontendChoiceList::display_48dda0(float timer,FrontendTextLines& lines,std
         else if(selected<start)--start;else if(start<0)start=0;b_.puti(0x470,start);
     }else{b_.put32(0x474,96);b_.put32(0x470,0);}
     float x=b_.f32(0x24),y=b_.f32(0x28);
-    auto sprite=[&](Bytes resource,unsigned table_index,float px,float py,unsigned layer,int fixed=-1){
+    auto sprite=[&](Bytes resource,unsigned table_index,float px,float py,unsigned layer,int fixed=-1,float scale_x=1.f){
         if(table_index>=table_.size())return false;const auto& t=table_[table_index];unsigned args[11]={t[0],t[1],t[2],layer,1,0,0,0x3f800000,0x3f800000,0x3f800000,0};
         if(fixed>=0)args[1]=args[2]=unsigned(fixed);
-        std::memcpy(args+5,&px,4);std::memcpy(args+6,&py,4);unsigned result{};
+        std::memcpy(args+5,&px,4);std::memcpy(args+6,&py,4);std::memcpy(args+7,&scale_x,4);unsigned result{};
         return ui_.call(0x465860,resource,args,11,result)&&ui_.call(0x465970,resource,nullptr,0,result);
     };
     for(unsigned i=0;i<rows_.size();++i){auto r=row(i);unsigned result{};
@@ -95,7 +95,7 @@ bool FrontendChoiceList::display_48dda0(float timer,FrontendTextLines& lines,std
                 if(!frontend_text_display_48f3c0(w,fonts_,lines,glyphs))return false;
             }else if(!sprite(r.sub(0x10,0xa0),r.u32(12),x-float(b_.i32(0x468)),y,b_.u32(0x2c)+1))return false;
             const auto selected=int(i)==b_.i32(0)&&!b_.u8(0x1b)?b_.u32(0x10):b_.u32(0x14);
-            if(!sprite(r.sub(0xb0,0xa0),selected,x,y,b_.u32(0x2c)))return false;
+            if(!sprite(r.sub(0xb0,0xa0),selected,x,y,b_.u32(0x2c),-1,bar_scale_))return false;   // port: bar_scale_ (1 in the original windows)
         }else if(!sprite(r.sub(0x10,0xa0),r.u32(12),x,y,b_.u32(0x2c)+1,int(i)==b_.i32(0)?2:1))return false;
         if(b_.u8(0x19))y+=b_.f32(0x20);else x+=b_.f32(0x20);
     }return true;

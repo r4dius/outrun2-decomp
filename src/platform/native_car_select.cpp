@@ -2,6 +2,7 @@
 // See frontend_car_select.hpp for the shared objects; the leaves below are the
 // PC functions the owner/preview/loader call, executed on the runtime state.
 #include "platform/race_variant_owners.hpp"
+#include "system/port_fault.hpp"
 #include "platform/race_ghosts_runtime.hpp"
 #include "system/dev_hooks.hpp"
 #include "platform/race_ghosts.hpp"
@@ -13,6 +14,7 @@
 #include "platform/frontend_text.hpp"
 #include "platform/native_runtime.hpp"
 #include "platform/vehicle_preview_event.hpp"
+#include "enhancements/frame_rate.hpp"
 #include "platform/vehicle_preview_init.hpp"
 #include "platform/frontend_window.hpp"
 #include "platform/frontend_license_owners.hpp"
@@ -72,6 +74,7 @@ FrontendVehiclePreviewServices preview_services(NativeRuntimeContext& c){
     FrontendVehiclePreviewServices p{Bytes(c.event_function36.loader_83039c.data(),c.event_function36.loader_83039c.size()),
         Bytes(s.car_799d18.data(),s.car_799d18.size()),Bytes(s.sun_lists_7d26a8.data(),s.sun_lists_7d26a8.size())};
     p.user=&c;p.call=preview_call;p.ready_448960=resource_ready;p.creation=&c.vehicle_creation;
+    p.extra_car_available=c.vehicle_creation.scud_f40_available;
     return p;
 }
 bool menu_external(void* user,unsigned pc,Bytes window,const unsigned* a,std::size_t n){
@@ -87,11 +90,38 @@ bool menu_external(void* user,unsigned pc,Bytes window,const unsigned* a,std::si
     default:return false; // 48D420/48C5F0 transmission dialog: not bound yet
     }
 }
+bool extra_card(void* user,bool selected){
+    auto& c=*static_cast<NativeRuntimeContext*>(user);auto& s=car(c);
+    const auto* fonts=c.event_function36.frontend_fonts;if(!fonts)return false;
+    // Same native image/glyph submission as the other frontend widgets. The
+    // extra slot follows the fifteen authored 16-pixel carousel markers.
+    auto marker=[&](unsigned index,unsigned colour){s.extra_images.push_back({0x42d300u,3u,0x3004du,colour,67+int(index)*16,389,0,14.f,5.f,4.f});};
+    if(selected)marker(11u,0xff747a7du);
+    marker(15u,selected?0xffdb1014u:0xff747a7du);
+    if(!selected)return true;
+    // Cover the donor carousel's scrolling road-car names with the custom
+    // entry's caption. Its original F40 logo and statistics remain visible.
+    s.extra_images.push_back({0x42d300u,3u,0x3004du,0xfff3f4f3u,64,355,0,562.f,30.f,4.f});
+    // Match the authored carousel name's left edge and vertical alignment.
+    return frontend_text_draw(fonts->fonts[9],{1.4f,1.4f,0xff3f474au,6u,1u},
+        {69,69,358},ScudF40Name,s.extra_glyphs);
+}
+}
+// Live global bindings of 4A5B20 (4872E0 camera override, 487310 steering).
+VehiclePreviewControl native_preview_control_inputs(NativeRuntimeContext& c,driving::PcMatrixStack& matrices){
+    auto& s=c.event_function36.car_select;auto& cam=c.race.camera_override;
+    auto& autoscene=c.race.robots.autoscene_work;
+    return {{-1.3f,3.4f,-8.0f},s.yaw_841fa0,c.event_function36.pc_crt_random_state,
+        Bytes(s.shared_83db30.data(),s.shared_83db30.size()),matrices,
+        cam.override_82e7d8,c.event_state.slots[6].flags,Bytes(autoscene.data(),autoscene.size()),
+        enhancements::display_blend(),cam.scene_82e7d4,std::int32_t(c.mode_state.current),
+        std::int32_t(cam.steering_82e7ec),cam.w82e7cc};
 }
 bool native_frontend_resource_request(NativeRuntimeContext& c,unsigned id,unsigned mode){return resource_request(&c,id,mode);}
 bool native_frontend_resource_ready(NativeRuntimeContext& c,unsigned id,bool& ready){return resource_ready(&c,id,ready);}
 std::uint32_t native_car_select_virtual(NativeRuntimeContext& c,std::uint32_t slot){
     auto& st=c.event_function36;auto& s=st.car_select;
+    s.menu.extra_car_available=c.vehicle_creation.scud_f40_available;
     if(slot==0x4c8de0u){s.fault=0;return frontend_vehicle_menu_construct_4c8de0(s.menu,s.repeat)?1u:0u;}
     if(slot<=16u&&(slot%4u)==0u)++s.slot_calls[slot/4u];
     if(s.fault&&slot!=0u&&slot!=16u)return 0u;
@@ -102,7 +132,7 @@ std::uint32_t native_car_select_virtual(NativeRuntimeContext& c,std::uint32_t sl
         st.frontend_profiles.active,st.frontend_input,s.repeat};
     api.timer=st.frontend_choice_timer;
     api.colour_held_4536c0=(st.frontend_input.device_held&0x10u)!=0u;   // 4536C0(0x10)
-    api.user=&c;api.external=menu_external;api.preview=&preview;
+    api.user=&c;api.external=menu_external;api.preview=&preview;api.extra_card=extra_card;
     bool ok=false;unsigned result{};
     if(slot==4u){ok=frontend_vehicle_menu_init_4c9010(s.menu,api);result=ok;}
     else if(slot==8u)ok=frontend_vehicle_menu_control_4c9290(s.menu,api,result);
@@ -121,6 +151,18 @@ bool native_car_loader_tick_48bfe0(NativeRuntimeContext& c){
     std::memcpy(bytes.data(),view.object.data(),view.object.size());
     if(!ok)latch(c,0x48bfe0);
     return ok;
+}
+void native_car_loader_drain_49e442(NativeRuntimeContext& c){
+    auto& bytes=c.event_function36.loader_83039c;
+    bytes[0]=1u;
+    // The PC loops with 44FBA0(0) (the asynchronous reads) between ticks; the native requests
+    // complete at once, so a few ticks empty it. The bound only stops a faulted loader.
+    for(unsigned k=0;k<16u;++k){
+        FrontendVehicleLoader view;std::memcpy(view.object.data(),bytes.data(),view.object.size());
+        if(frontend_vehicle_loader_empty_48bfc0(view))return;
+        if(!native_car_loader_tick_48bfe0(c))return;
+    }
+    latch(c,0x48bfc0);
 }
 bool native_car_event_invoke(NativeRuntimeContext& c,std::uint32_t callback,const NativeEnvironmentHook& environment,
                              driving::PcMatrixStack& matrices){
@@ -178,7 +220,7 @@ bool native_car_event_invoke(NativeRuntimeContext& c,std::uint32_t callback,cons
                     a.reset_46f350=[](Bytes car){                                      // 46F350 over the car at 7804B0
                         PcRaceMemory m;ghost_map_car_tables(m);m.map(0x7804b0u,car.data(),car.size());car_reset_46f350(m,0x7804b0u);};
                     ok=vehicle_arcade_init_4a7080(Bytes(s.car_799d18.data(),s.car_799d18.size()),in,a);});
-        }catch(const std::exception& x){ok=false;
+        }catch(const std::exception& x){OR2_PORT_FAULT();ok=false;
             dev_log("4a7080: %s",x.what());
         }
         if(!ok)latch(c,0x4a7080);else ++s.preview_inits;
@@ -210,7 +252,7 @@ bool native_car_event_invoke(NativeRuntimeContext& c,std::uint32_t callback,cons
             ++s.envmap_unported;};
         bool ok=false;
         try{ok=game_pl_car_init_4a6ed0(Bytes(s.car_799d18.data(),s.car_799d18.size()),in);}
-        catch(const std::exception& x){ok=false;
+        catch(const std::exception& x){OR2_PORT_FAULT();ok=false;
             dev_log("4a6ed0: %s",x.what());
         }
         s.global_841b50=in.global_841b50;s.flag_680bd0=in.flag_680bd0;
@@ -246,10 +288,7 @@ bool native_car_event_invoke(NativeRuntimeContext& c,std::uint32_t callback,cons
     if(callback==0x4a5b20u){
         // 680C04 and 634B34 are .data constants; AUTOSCENE (event 6) owns
         // 79FB4E (its flags) and 799CA0 (its work, unused while inactive).
-        VehiclePreviewControl ctl{{-1.3f,3.4f,-8.0f},s.yaw_841fa0,c.event_function36.pc_crt_random_state, // one CRT rand stream (580F40)
-            
-            Bytes(s.shared_83db30.data(),s.shared_83db30.size()),matrices,0,c.event_state.slots[6].flags,
-            Bytes(nullptr,0),1.f,0,std::int32_t(c.mode_state.current),0,0};
+        auto ctl=native_preview_control_inputs(c,matrices);
         vehicle_preview_control_4a5b20(Bytes(s.car_799d18.data(),s.car_799d18.size()),ctl);
         ++s.preview_controls;
         return true;
@@ -307,7 +346,7 @@ bool showroom_external(void* user,unsigned pc,const unsigned* a,std::size_t n){
         return st.music_play?st.music_play(st.music_user,a[0],a[1],a[2]):true;
     case 0x401030:if(n!=1)return false;++st.music_stop_requests;
         return st.music_stop?st.music_stop(st.music_user,a[0]):true;
-    case 0x42e020:return n==3;                       // BGM channel volume: not modelled by the platform player
+    case 0x42e020:return n==3;                       // 42E020 is `mov eax,1; ret` in the EXE: nothing to do
     case 0x416420:return n==0&&(!st.license_owners||st.license_owners->save_active());
     default:return false;
     }
@@ -366,7 +405,7 @@ MissionManagerServices mission_services(NativeRuntimeContext& c){
         request.direct_records=sel.course_records.data();request.direct_bytes=sel.course_records.size();
         request.direct_count=static_cast<std::int32_t>(sel.course_count);
         try{return driving::runtime_apply_course_data_44d720(request,driving::course_descriptor_tables_r078(assets->descriptors),
-            c.game_mode.course_runtime,matrices,{});}catch(const std::exception&){return false;}
+            c.game_mode.course_runtime,matrices,{});}catch(const std::exception&){OR2_PORT_FAULT();return false;}
     };
     s.traffic_47cf40=[&c](std::uint32_t race_index){
         auto& m=c.mission;auto& start=c.start_mode;
@@ -388,6 +427,8 @@ MissionManagerServices mission_services(NativeRuntimeContext& c){
                                         c.game_mode.course_assets->descriptors,laps,length);
         };
         rs.selection_836374=start.selection_active_836374;
+        const auto n=std::min<std::size_t>(m.manager.v83639c,m.manager.racers_8361c0.size());
+        rs.preset_8361c0.assign(m.manager.racers_8361c0.begin(),m.manager.racers_8361c0.begin()+n);
         std::uint32_t type{};race_record_type(*start.scene_owner_race_assets,start.scene_owner_race_key,start.scene_owner_race_sub_key,type);
         rs.mission_type_495b20=type;
         MissionManagerServices ms;ms.races=start.scene_owner_race_assets;std::int32_t t{};mission_manager_time_4961f0(m.manager,ms,t);rs.time_4961f0=t;
@@ -403,7 +444,17 @@ bool native_mission_event_invoke(NativeRuntimeContext& c,std::uint32_t callback)
     auto& m=c.mission;
     switch(callback){
     case 0x4964c0u:mission_manager_init_495b90(m.manager);++m.init_calls;return true;
-    case 0x4964d0u:mission_manager_destroy_4964d0(m.manager);c.start_mode.selection_active_836374=true;++m.destroy_calls;return true;
+    case 0x4964d0u:{
+        // 44D720 borrows the mission's course records. Detach that view
+        // before 4964D0 frees its owner; the next START selects new records.
+        auto& course=c.game_mode.course_runtime;
+        if(!m.manager.selection.course_records.empty()&&
+           course.records_7d33bc==m.manager.selection.course_records.data()){
+            course.records_7d33bc=nullptr;course.records_bytes=0;
+            course.active_count_7d33c4=0;course.selected_copy_active=false;
+        }
+        mission_manager_destroy_4964d0(m.manager);c.start_mode.selection_active_836374=true;
+        ++m.destroy_calls;return true;}
     case 0x4970e0u:{
         ++m.control_calls;
         // 496A30: 4965A0, the four 4659F0 ticks and the mode-16 race part

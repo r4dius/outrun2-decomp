@@ -17,7 +17,6 @@ if(only=="shadow_volume_probe"){
     constexpr unsigned base=0x3a800000,car_window=0x5c000000,Heap=0x4c000000,HeapSize=0x800000;
     map_at(base,0x10000,PROT_READ|PROT_WRITE|PROT_EXEC);map_at(car_window,0x2000000,PROT_READ|PROT_WRITE);
     map_at(Heap,HeapSize,PROT_READ|PROT_WRITE);
-    map_original_arithmetic_bridge(file);
     init_matrix_oracle_globals();wire_d3dx_imports(map_d3dx29(argv[7]));
     {   auto* iat=reinterpret_cast<void*>(0x596000u);
         if(mprotect(iat,4096,PROT_READ|PROT_WRITE))throw std::runtime_error("shadow IAT");
@@ -85,8 +84,8 @@ if(only=="shadow_volume_probe"){
         std::uint32_t draw_indexed_primitive(std::uint32_t t,std::int32_t b,std::uint32_t mi,std::uint32_t n,std::uint32_t si,std::uint32_t p)override{
             log({82,t,std::uint32_t(b),mi,n,si,p});return 0;}
         void draw_primitive_up(std::uint32_t type,std::uint32_t count,const void* d,std::uint32_t stride)override{
-            // Data compared like the fake: (count + 2) * stride bytes.
-            std::vector<std::uint32_t> c{83,type,count,stride};const auto n=(std::size_t(count)+2u)*stride/4u;
+            // Capture every submitted vertex, according to the primitive topology.
+            std::vector<std::uint32_t> c{83,type,count,stride};const auto n=oracle_draw::primitive_up_words(type,count,stride);
             for(std::size_t k=0;k<n;++k){std::uint32_t u;std::memcpy(&u,static_cast<const std::uint8_t*>(d)+k*4,4);c.push_back(u);}log(c);}
         void set_fvf(std::uint32_t f)override{log({89,f});}
         void set_vertex_declaration(std::uint32_t d)override{log({87,d});}
@@ -116,7 +115,7 @@ if(only=="shadow_volume_probe"){
         std::vector<std::uint8_t> pmt(64u*1024u*1024u);uLongf size=uLongf(pmt.size());
         if(uncompress(pmt.data(),&size,packed.data(),uLong(packed.size()))!=Z_OK)throw std::runtime_error("inflate "+path);
         pmt.resize(size);return pmt;};
-    PcShaderCache cache{};PcShaderGlobals sg{};sg.generated_key_1039ec0=g32(0x1039ec0);
+    PcShaderCache cache{};PcShaderGlobals sg{};
     auto load=[&](Loaded& l,const std::string& path,std::uint32_t resource,std::uint32_t window){
         l.pmt=inflate(path);Bytes pb(l.pmt.data(),l.pmt.size());
         const auto ss=pb.u32(8),vs=pb.u32(12);
@@ -163,7 +162,7 @@ if(only=="shadow_volume_probe"){
             case 65:out.push_back({65,a[0],gid(a[1])});break;
             case 66:case 68:out.push_back({id,a[0],a[1]});break;
             case 67:case 69:out.push_back({id,a[0],a[1],a[2]});break;
-            case 83:{std::vector<std::uint32_t> c{83,a[0],a[1],a[3]};datum(std::uint32_t((std::size_t(a[1])+2u)*a[3]/4u),c);out.push_back(c);break;}
+            case 83:{std::vector<std::uint32_t> c{83,a[0],a[1],a[3]};datum(oracle_draw::primitive_up_words(a[0],a[1],a[3]),c);out.push_back(c);break;}
             case 89:out.push_back({89,a[0]});break;
             case 87:case 92:case 104:case 107:out.push_back({id,gid(a[0])});break;
             case 94:case 109:{std::vector<std::uint32_t> c{id,a[0],a[2]};datum(a[2]*4u,c);out.push_back(c);break;}

@@ -1,9 +1,11 @@
 #include "platform/vehicle_constructor.hpp"
+#include "platform/extra_vehicle.hpp"
 #include "platform/vehicle_constructor_data.hpp"
 #include "platform/embedded_exe_data.hpp"
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <cmath>
 using namespace outrun::platform;
 using outrun::driving::Bytes;
 static unsigned checks;
@@ -63,5 +65,27 @@ int main(){
     Bytes arena(pack.parameter_arena.data(),pack.parameter_arena.size());arena.put32(12*4+0x10a0,7);
     fault_case(0,1,9,PcVehicleObjectBytes,60,0x487570);arena.put32(12*4+0x10a0,6);
     arena.put32(12*4+0x15f8,0x7fc00000);fault_case(0,1,9,PcVehicleObjectBytes,60,0x4a5830);
+    {DrivingDataPack own;CHECK(parse_driving_data_pack(EmbeddedDrivingData,EmbeddedDrivingDataSize,own));
+        VehicleCreationQueue q;q.scud_f40_available=true;
+        CHECK(vehicle_creation_append_49fa80(q,8,0,ScudF40Model,1,0x4081));
+        VehicleParameterSelection base;VehicleParameterChoice out;
+        CHECK(vehicle_construct_4a5830(e,q,own,base,scratch,&out));
+        CHECK(e.u8(0x11)==ScudF40BaseModel&&out.model==ScudF40BaseModel&&q.visual_model(e)==ScudF40Model);
+        CHECK(vehicle_creation_reset_49fa60(q));CHECK(q.visual_models.empty());
+        CHECK(vehicle_creation_append_49fa80(q,8,0,ScudF40BaseModel,1,0x4081));
+        CHECK(vehicle_construct_4a5830(e,q,own,base,scratch));CHECK(q.visual_model(e)==ScudF40BaseModel);
+        CHECK(extra_vehicle_object(0x90017u,ScudF40Resource)==(ScudF40Resource<<16|23u));
+        CHECK(extra_vehicle_object(0xbb0000u,ScudF40Resource)==0xbb0000u);
+        const auto original_arena=own.parameter_arena;
+        std::array<std::uint8_t,DrivingParameterViewBytes> base_bytes{};
+        CHECK(copy_driving_parameter_view(own,1u,8u,base_bytes.data(),base_bytes.size()));
+        Bytes values(base_bytes.data(),base_bytes.size());const float torque=values.f32(0x1728),grip=values.f32(0xe40);
+        CHECK(vehicle_scud_tuned_parameters(own,values));
+        CHECK(std::fabs(values.f32(0x1728)/torque-1.047619f)<1.e-5f);
+        CHECK(std::fabs(values.f32(0xe40)/grip-.96f)<1.e-6f);
+        CHECK(own.parameter_arena==original_arena);
+        base.variant_83036d=1u;
+        CHECK(vehicle_parameter_choice_5051d0(own,ScudF40Model,base,out)&&out.map==1u);
+    }
     std::printf("vehicle constructor: %u checks\n",checks);
 }

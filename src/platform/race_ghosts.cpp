@@ -220,7 +220,7 @@ void ghost_save_close_416830(PcRaceContext& c){
     m.put32(o+0x134u,0);m.put32(o+0x130u,0);m.put32(0x8a8c78u,0xffffffffu);
 }
 
-// 449A80 (VM at 449A8A = mov eax,0xFFFF): CRC-16/CCITT over n bytes.
+// 449A80 (449A8A: mov eax,0xFFFF): CRC-16/CCITT over n bytes.
 std::uint16_t ghost_crc_449a80(const PcRaceMemory& m,std::uint32_t p,std::int32_t n){
     std::uint32_t eax=0xffffu;
     if(n<=0)return std::uint16_t(eax);
@@ -287,6 +287,34 @@ void ghost_trim_467260(PcRaceMemory& m,std::uint32_t g){
 
 void ghost_sections_4662b0(PcRaceMemory& m,std::uint32_t g,std::int32_t slot){
     copy(m,0x7f8f00u+std::uint32_t(slot)*0xf0u,g+8u,0xf0u);
+}
+
+// 466340(slot, flag): the ghost an online board downloaded into the record table (672E08) taken
+// for the slot: its 0x120-byte head copied into a fresh record, and when tagged "NHOT" the whole
+// record (+100 bytes) and a 0x9E00-byte work copy; a time +4 within 0:15 .. 17:30 whose CRC
+// (449A80 over the work copy with +FC = 0xFFFF) matches +FC is kept: copied into [7F9224] + slot
+// * 0x9CAC, its sections 4662B0 and 7F91F8[slot] = flag (2 when 0). Both blocks freed.
+void ghost_download_466340(PcRaceContext& c,std::uint32_t slot_arg,std::uint32_t flag){
+    auto& m=c.m;
+    const std::uint32_t esi=call(c,0x580253u,{PcGhostRecordBytes});
+    const std::uint32_t ebx=call(c,0x580253u,{0x9e00u});
+    zero(m,ebx,0x9e00u);zero(m,esi,PcGhostRecordBytes);
+    const std::int32_t slot=std::int8_t(slot_arg);
+    m.put32(0x7f91f8u+std::uint32_t(slot)*4u,0);
+    copy(m,esi,0x672e08u,0x120u);
+    if(m.u32(esi)==0x544f484eu){                       // "NHOT"
+        const std::uint32_t length=m.u32(esi+0x100u);
+        copy(m,esi,0x672e08u,length);
+        copy(m,ebx,esi,PcGhostRecordBytes);
+        const std::uint32_t t=m.u32(esi+4u);
+        if(t>time_449c10(0,0,15,0)&&t<=time_449c10(0,17,30,0)){
+            m.put32(ebx+0xfcu,0xffffu);
+            if(std::uint32_t(ghost_crc_449a80(m,ebx,std::int32_t(length)))==m.u32(esi+0xfcu)){
+                copy(m,m.u32(0x7f9224u)+std::uint32_t(slot)*PcGhostRecordBytes,esi,PcGhostRecordBytes);
+                ghost_sections_4662b0(m,esi,slot);
+                m.put32(0x7f91f8u+std::uint32_t(slot)*4u,flag?flag:2u);}}}
+    call(c,0x580bc2u,{ebx});
+    call(c,0x580bc2u,{esi});
 }
 
 void ghost_load_record_467340(PcRaceContext& c,std::uint32_t code,std::uint32_t slot_arg,std::uint32_t flag){
@@ -368,7 +396,7 @@ void ghost_init_467ac0(PcRaceContext& c){
     if(m.u32(0x780258u)!=7u){m.put32(0x7f92c4u,0);return;}
     const std::uint32_t code=call(c,0x48b320u,{});
     if(std::int32_t(std::int8_t(code))==m.i32(0x672df0u)){
-        (void)call(c,0x466340u,{1u,0u});                 // downloaded ghost (network only)
+        ghost_download_466340(c,1u,0u);                  // the downloaded ghost (online boards)
         m.put32(0x7f92c4u,1);return;
     }
     m.put32(0x7f8d80u,ghost_save_open_416700(c,{0,0,0,0,0,0,code&0xffu}));

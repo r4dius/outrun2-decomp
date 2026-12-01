@@ -35,6 +35,44 @@ void frontend_close_overlays_4430b0(driving::Bytes owner,const FrontendStackServ
         owner.put8(offset+4u,0u);
     }
 }
+bool frontend_open_overlay_443fa0(driving::Bytes owner,std::uint32_t key,const FrontendStackServices& s){
+    frontend_close_overlays_4430b0(owner,s);
+    const auto created=s.create?s.create(s.user,key):(driving::service_hole("frontend_open_overlay_443fa0","s.create"),0u);
+    if(!created)return false;
+    owner.put32(0x488u,created);
+    if(s.invoke&&std::uint8_t(s.invoke(s.user,created,4u))!=0u){owner.put8(0x48cu,1u);return true;}
+    if(s.release)s.release(s.user,created);else driving::service_hole("frontend_open_overlay_443fa0","s.release");
+    owner.put32(0x488u,0u);return false;
+}
+void frontend_reopen_overlay_445310(driving::Bytes owner,std::uint32_t kind,const FrontendStackServices& s){
+    auto target=[&](std::uint32_t handle){
+        if(s.target)return s.target(s.user,handle);
+        driving::service_hole("frontend_reopen_overlay_445310","s.target");return 0x53u;
+    };
+    auto release=[&](std::uint32_t handle){
+        if(s.release)s.release(s.user,handle);else driving::service_hole("frontend_reopen_overlay_445310","s.release");
+    };
+    std::uint32_t key=0x53u;
+    switch(kind){
+    case 0u:
+        key=target(owner.u32(0x280u+owner.u32(0x484u)*4u));
+        (void)frontend_pop_444f40(owner,s);break;
+    case 1u:
+        key=target(owner.u32(0x488u));frontend_close_overlays_4430b0(owner,s);break;
+    case 2u:
+        key=target(owner.u32(0x490u));release(owner.u32(0x490u));
+        owner.put32(0x490u,0u);owner.put8(0x494u,0u);break;
+    case 3u:
+        if(s.key){
+            if(s.key(s.user,owner.u32(0x498u))==0x46u||s.key(s.user,owner.u32(0x498u))==0x48u||
+               s.key(s.user,owner.u32(0x498u))==0x47u)frontend_close_overlays_4430b0(owner,s);
+        }else driving::service_hole("frontend_reopen_overlay_445310","s.key");
+        key=target(owner.u32(0x498u));release(owner.u32(0x498u));
+        driving::compact_u32_list_441410(owner.sub(0x498u,0x84u),0);break;
+    default:break;
+    }
+    (void)frontend_open_overlay_443fa0(owner,key,s);
+}
 bool frontend_push_444fe0(driving::Bytes owner,std::uint32_t key,const FrontendStackServices& s){
     const auto depth=owner.u32(0x484u);
     if(depth==0u||depth>=0x80u)throw std::out_of_range("frontend push depth");

@@ -1,0 +1,12 @@
+// Original DDS XXH32, dimensions, Lindbergh bank and expected XPR XXH32, range of rectangles.
+{0x019CEDB9u,512,512,"spr_sprani_etc_cvt",0x264E861Cu,0,144},
+{0x36895E6Cu,256,512,"spr_sprani_game_cvt",0xBB95CF92u,144,5},
+{0x39229D64u,1024,1024,"spr_sprani_game_cvt",0xBB95CF92u,149,46},
+{0x7CE1CFC5u,512,128,"spr_sprani_game_cvt",0xBB95CF92u,195,5},
+{0xA064FDFCu,1024,512,"spr_sprani_game_cvt",0xBB95CF92u,200,48},
+{0xAA04D779u,512,512,"spr_sprani_etc_cvt",0x264E861Cu,248,52},
+{0xB1696633u,512,512,"spr_sprani_etc_cvt",0x264E861Cu,300,116},
+{0xB7F7A8F7u,128,512,"spr_sprani_etc_cvt",0x264E861Cu,416,1},
+{0xBF3EE5C6u,512,512,"spr_sprani_etc_cvt",0x264E861Cu,417,51},
+{0xC4A2937Bu,1024,1024,"spr_sprani_game_cvt",0xBB95CF92u,468,110},
+{0xFF2462BBu,1024,512,"spr_sprani_etc_cvt",0x264E861Cu,578,36},

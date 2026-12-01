@@ -23,7 +23,7 @@ int main(){
         c.game_mode.course_load_success=1u; // START already owns the selected course.
         auto& s=c.start_mode;
         s.active=true;s.stage=59u;s.selection_active_836374=true;
-        s.course_choice_655b59=0u;
+        s.course_choice_655b59=0u;s.vehicle_colour_655b5a=0u;   // (the boot values are 1 / 3: this scenario chose car 0, colour 0)
         s.mode_countdown_780250=2;
         const NativeModeServices services{&c,nullptr,owned_ready,owned_call};
 

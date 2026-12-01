@@ -2,7 +2,7 @@ if(only=="vehicle_body_probe"){
     using namespace outrun::platform;
     if(argc<=7||std::string(argv[7])=="-")throw std::runtime_error("body oracle requires pinned d3dx9_29.dll");
     constexpr unsigned base=0x3a800000,body=base+0x2000;
-    map_at(base,0x10000,PROT_READ|PROT_WRITE|PROT_EXEC);map_original_arithmetic_bridge(file);
+    map_at(base,0x10000,PROT_READ|PROT_WRITE|PROT_EXEC);
     init_matrix_oracle_globals();wire_d3dx_imports(map_d3dx29(argv[7]));init_spline_oracle();init_world_oracle();
     unsigned cases{},mismatches{};const bool inject=argc>6&&std::string(argv[6])=="inject-mismatch";
     auto check=[&](bool ok,const char* what){++cases;if(!ok){++mismatches;if(mismatches<12)std::cerr<<"body "<<cases<<" "<<what<<"\n";}};

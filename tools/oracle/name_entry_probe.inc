@@ -16,7 +16,7 @@ if(only=="name_entry_probe"){
     if(argc<=7||std::string(argv[7])=="-")throw std::runtime_error("name entry probe requires the pinned d3dx9_29.dll (D3DXMatrixTranslation)");
     wire_d3dx_imports(map_d3dx29(argv[7]));
     constexpr unsigned base=0x3bc00000u,stubs=base,trace=base+0x8000u,values=base+0x7000u,Player=base+0x41000u,Fix=base+0x43000u;
-    map_at(base,0x50000,PROT_READ|PROT_WRITE|PROT_EXEC);map_original_arithmetic_bridge(file);
+    map_at(base,0x50000,PROT_READ|PROT_WRITE|PROT_EXEC);
     {   const std::size_t text_file=pe_file_offset(file,0x401000u);
         for(std::uint32_t a=0x401000u;a<0x401000u+0x194881u;a+=0x100u){
             const std::size_t n=std::min<std::size_t>(0x100u,0x401000u+0x194881u-a);

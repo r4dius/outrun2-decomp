@@ -1,0 +1,83 @@
+--- a/src/platform/race_area_runtime.cpp
++++ b/src/platform/race_area_runtime.cpp
+@@ -1,3 +1,4 @@
++#include "platform/vita_call_zones.hpp"   // Vita R18e: profiling zones (no behaviour change)
+ #include "platform/pc_async_slots.hpp"
+ #include "platform/render_worker_queue.hpp"
+ #include <cstddef>
+@@ -89,7 +90,7 @@
+     NativeRaceAreaRuntime& o;
+     PcSceneRenderer* r;
+     PcRaceContext* ctx{};
+-    void routed(std::uint32_t pc){if(o.routed[pc]++==0)o.routed_order.push_back({pc,o.frame});}
++    void routed(std::uint32_t){}   // Vita R18m: no per-call map count
+     [[noreturn]] void missing_value(std::uint32_t pc,const std::string& why){
+         count_missing(pc,why);
+         throw PcRaceMissingService(pc,"PC "+hex(pc)+": "+why);
+@@ -182,6 +183,7 @@
+     }
+     std::uint32_t operator()(const PcRaceCall& k){
+         const auto pc=k.pc;const auto& a=k.args;
++        OR2_VITA_CALL_ZONE("area svc",pc);
+         auto& start=c.start_mode;
+         switch(pc){
+         // ---- SCN_EFC work setters (44BD50 weather flags): event 387's work 79F5EC
+@@ -1003,12 +1005,20 @@
+                 std::size_t n=0;while(o.memory.u16(a[2]+std::uint32_t(n))!=0xffffu)n+=2;
+                 nodes=Bytes(o.memory.at(a[2],n+2,true),n+2);
+             }
++            if(auto model=r.psp_bank(a[0]>>16)){
++                psp::queue_object(q,*model,a[0]>>16,a[0]&65535u,nodes,std::int32_t(a[1]),std::int32_t(a[5]));++objects;break;
++            }
+             render_object_405360(q,a[0],std::int32_t(a[1]),nodes,a[3],std::int32_t(a[4]),std::int32_t(a[5]));++objects;
+             break;}
+         case 0x4056d0u:
+             if(a[0]==None)break;
+             if(!sv.ensure_bank(a[0]>>16,true))break;
+-            load(call);render_object_override_4056d0(q,a[0],a[1],a[2],std::int32_t(a[3]));++objects;break;
++            load(call);
++            if(auto model=r.psp_bank(a[0]>>16)){
++                float opacity;std::memcpy(&opacity,&a[1],4);
++                psp::queue_object(q,*model,a[0]>>16,a[0]&65535u,Bytes(nullptr,0),1,0,opacity);++objects;break;
++            }
++            render_object_override_4056d0(q,a[0],a[1],a[2],std::int32_t(a[3]));++objects;break;
+         case 0x4044e0u:q.lod_threshold_8999b8=std::int32_t(a[0]);break;                 // mov [8999B8],arg
+         case 0x4044a0u:o.lod_stack_899560.push_back(q.lod_threshold_8999b8);break;           // [899560+[8999A0]++*4] = [8999B8]
+         case 0x4044c0u:
+@@ -1332,6 +1342,11 @@
+     PcRaceContext ctx{o.memory,matrices,[&sv](const PcRaceCall& k){return sv(k);},&draws};
+     sv.ctx=&ctx;
+     const auto depth=matrices.depth;
++    const auto offset=matrices.current_offset;
++    auto& queue=r.queue_context();
++    const auto flag_depth=queue.flag_depth_8999a0;const auto lod=queue.lod_threshold_8999b8;const auto immediate=queue.immediate_8999b0;
++    auto restore_stack=[&]{matrices.depth=depth;matrices.current_offset=offset;
++        queue.flag_depth_8999a0=flag_depth;queue.lod_threshold_8999b8=lod;queue.immediate_8999b0=immediate;};
+     try{
+         if(area){race_area_display_44f120(ctx);++o.displays;}
+         else{race_sky_display_4521c0(ctx,work);++o.sky_displays;}
+@@ -1343,13 +1358,14 @@
+         // later draw of the frame (car and wheels without depth test).
+         const std::string why=std::string(area?"44F120: ":"4521C0: ")+e.what();
+         ++o.aborts[why];o.last_error=why;++(area?o.display_aborts:o.sky_display_aborts);
+-        while(matrices.depth>depth)driving::pc_matrix_pop(matrices);
++        restore_stack();
+         draws.clear();
+     }
+     try{
+         const auto n=execute(o,sv,r,draws);(void)n;
+         (area?o.last_area_draws:o.last_sky_draws)=std::uint32_t(draws.size());
+     }catch(const std::exception& e){OR2_PORT_FAULT();
++        restore_stack();
+         const std::string why=std::string(area?"44F120 draw list: ":"4521C0 draw list: ")+e.what();
+         ++o.aborts[why];o.last_error=why;++(area?o.display_aborts:o.sky_display_aborts);
+     }
+@@ -1417,7 +1433,7 @@
+         r.replace_texture_bindings(previous,f.g.w(0x8a89f4));
+         r.device().release(previous);++native_race_area(c).cube.inits;
+     }
+-    if(!(f.g.w(0x8a89f0)&1u)){native_car_reflection_init(r);++native_race_area(c).cube.inits;}
++    if(!(car_reflection_flags_8a89f0(f)&1u)){native_car_reflection_init(r);++native_race_area(c).cube.inits;}
+     auto& o=native_race_area(c);
+     auto& car=c.event_function36.car_select;
+     PcCarReflectionInputs in;

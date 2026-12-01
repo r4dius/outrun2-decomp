@@ -163,6 +163,37 @@ JCC = {'jo': 'f.of', 'jno': '!f.of', 'jb': 'f.cf', 'jae': '!f.cf', 'je': 'f.zf',
        'jbe': '(f.cf||f.zf)', 'ja': '(!f.cf&&!f.zf)', 'js': 'f.sf', 'jns': '!f.sf', 'jp': 'f.pf', 'jnp': '!f.pf',
        'jl': '(f.sf!=f.of)', 'jge': '(f.sf==f.of)', 'jle': '(f.zf||f.sf!=f.of)', 'jg': '(!f.zf&&f.sf==f.of)'}
 SETCC = {'set' + k[1:]: v for k, v in JCC.items()}
+# Flags across a call boundary (CRT x87 helpers: 588948 classes a double in ZF, its caller's
+# callee 58231D branches on it at its entry). FLAGS_IN: functions whose entry reads a flag
+# before writing one; FLAGS_OUT: functions whose return is followed, at a call site, by a read
+# (or a call to a FLAGS_IN function) before a write. They pass the flags through Cpu::fl.
+FLAGS_IN = set(); FLAGS_OUT = set()
+FLAG_READ = set(JCC) | set(SETCC) | {'adc', 'sbb', 'rcl', 'rcr', 'pushf', 'pushfd', 'lahf', 'into'} | {'cmov' + k[1:] for k in JCC}
+CF_READ = {'jb', 'jae', 'jbe', 'ja', 'setb', 'setae', 'setbe', 'seta', 'cmovb', 'cmovae', 'cmovbe', 'cmova',
+           'adc', 'sbb', 'rcl', 'rcr', 'pushf', 'pushfd', 'lahf'}
+FLAG_WRITE = {'add', 'sub', 'and', 'or', 'xor', 'cmp', 'test', 'neg', 'sahf', 'popf', 'popfd', 'imul', 'mul',
+              'bt', 'bts', 'btr', 'btc', 'bsf', 'bsr', 'comiss', 'ucomiss', 'fcomi', 'fcomip', 'fucomi', 'fucomip',
+              'cmpxchg', 'xadd', 'shl', 'shr', 'sar', 'sal', 'shld', 'shrd'}
+def flags_read_first(L, a, body=None):
+    """True when the straight-line code from a reads a flag before writing one (a call to a
+    FLAGS_IN function counts as a read; any other call, jmp or ret ends the scan)."""
+    cf_only = False                                  # after INC / DEC only CF is still the caller's
+    for _ in range(64):
+        i = (body or {}).get(a) or L.at(a)
+        if i is None: return False
+        mn = i.mn
+        if mn in FLAG_READ:
+            if not cf_only or mn in CF_READ: return True
+        if mn in ('inc', 'dec'): cf_only = True
+        if mn in FLAG_WRITE:
+            if mn in ('shl', 'shr', 'sar', 'sal') and len(i.ops) == 2 and re.match(r'^0x0*$', i.ops[1]): pass
+            else: return False
+        if mn == 'call':
+            op = i.ops[0] if i.ops else ''
+            return bool(re.match(r'^0x[0-9a-f]+$', op)) and int(op, 16) in FLAGS_IN
+        if mn in ('jmp', 'ret', 'int3', 'hlt', 'ud2', 'jecxz', 'loop'): return False
+        a += i.n
+    return False
 SSE = {'movss', 'movaps', 'movups', 'xorps', 'andps', 'orps', 'andnps', 'addss', 'subss', 'mulss', 'divss', 'minss',
        'maxss', 'sqrtss', 'comiss', 'ucomiss', 'cvtsi2ss', 'cvttss2si', 'cvtss2si'}
 CODE_LO, CODE_HI = 0x401000, 0x596000
@@ -275,6 +306,49 @@ class Fn:
         self.L = L; self.entry = entry; self.known = known
         self.body, self.labels, self.tables, self.computed = discover(L, entry)
         self.out = []; self.used_x87 = False
+        if flags_read_first(L, entry, self.body): FLAGS_IN.add(entry)
+    def register_constant_at(self, at, reg):
+        """Meet reaching definitions on the reachable CFG, not address order.
+
+        A POP on an earlier-return branch must not kill EDI=4 on another
+        branch (4DF8E0). Reject ambiguous, partial and call-clobbered values.
+        Calls preserve EBX/ESI/EDI, as the existing bound rule assumes.
+        """
+        body=self.body;successors={}
+        for a,i in body.items():
+            out=[];fall=a+i.n
+            if i.mn not in ('ret','int3','hlt','ud2','jmp') and fall in body:out.append(fall)
+            if (i.mn=='jmp' or i.mn in JCC or i.mn in ('jecxz','loop')) and i.ops and re.fullmatch(r'0x[0-9a-f]+',i.ops[0]):
+                target=int(i.ops[0],16)
+                if target in body:out.append(target)
+            successors[a]=out
+        reachable=set();pending=[self.entry]
+        while pending:
+            a=pending.pop()
+            if a in reachable:continue
+            reachable.add(a);pending.extend(successors.get(a,[]))
+        predecessors={a:[] for a in reachable}
+        for a in reachable:
+            for target in successors.get(a,[]):predecessors[target].append(a)
+        parts={reg,reg[1:],reg[1]+'l',reg[1]+'h'} if reg in ('eax','ecx','edx','ebx') else {reg,reg[1:]}
+        values=set();seen=set();pending=list(predecessors.get(at,[]))
+        if not pending:return None
+        while pending:
+            a=pending.pop()
+            if a in seen:continue
+            seen.add(a);i=body[a]
+            if i.mn=='mov' and len(i.ops)==2 and i.ops[0]==reg and re.fullmatch(r'0x[0-9a-f]+',i.ops[1]):
+                values.add(int(i.ops[1],16));continue
+            if i.mn=='call' and reg in ('eax','ecx','edx'):return None
+            if reg in ('eax','edx') and i.mn in ('mul','imul','div','idiv','cdq','cwd','cpuid','rdtsc'):return None
+            if reg=='ecx' and i.mn=='loop':return None
+            if i.ops and i.mn not in ('cmp','test','push') and i.ops[0] in parts:return None
+            if i.mn in ('xchg','xadd','cmpxchg') and any(v in parts for v in i.ops):return None
+            if i.mn in ('popa','popad','lods','lodsb','lodsd','movs','movsb','movsd','stos','stosb','stosd','scas','scasb','scasd'):return None
+            if a==self.entry or not predecessors.get(a):return None
+            pending.extend(predecessors[a])
+        return next(iter(values)) if len(values)==1 else None
+
     def find_bound(self, order, k, reg, depth=0):
         """Highest index of a switch on `reg` before position k: the guard
         'cmp reg,N' (N an immediate or a register loaded with one), or an
@@ -284,17 +358,18 @@ class Fn:
             if p.mn == 'cmp' and len(p.ops) == 2 and p.ops[0] == reg:
                 if re.match(r'^0x[0-9a-f]+$', p.ops[1]): return int(p.ops[1], 16)
                 if p.ops[1] in R32:
-                    for j2 in range(j - 1, max(j - 40, -1), -1):
-                        q = self.body[order[j2]]
-                        if q.mn == 'mov' and len(q.ops) == 2 and q.ops[0] == p.ops[1] and re.match(r'^0x[0-9a-f]+$', q.ops[1]):
-                            return int(q.ops[1], 16)
-                return None
+                    return self.register_constant_at(order[j],p.ops[1])
             m2 = re.match(r'^BYTE PTR \[([a-z]+)\+(0x[0-9a-f]+)\]$', p.ops[1]) if p.mn == 'movzx' and len(p.ops) == 2 and p.ops[0] == reg else None
             if m2 and depth == 0:
                 nb = self.find_bound(order, j, m2.group(1), 1)
                 if nb is None: return None
                 idx = int(m2.group(2), 16)
                 return max(exe_u8(idx + n) for n in range(nb + 1))
+            # 'cmp DWORD PTR [esp+N],M ; ja ; mov reg,DWORD PTR [esp+N] ; jmp [reg*4+T]' (4FBD4F):
+            # the guard is on the memory operand the index is loaded from
+            if (depth == 0 and p.mn == 'mov' and len(p.ops) == 2 and p.ops[0] == reg and
+                    p.ops[1].startswith('DWORD PTR [') and reg not in p.ops[1]):
+                return self.find_bound(order, j, p.ops[1], 1)
             if p.ops and p.ops[0] == reg and p.mn not in ('cmp', 'test', 'push'): return None   # reg rewritten
         return None
     def emit(self):
@@ -323,7 +398,8 @@ class Fn:
         lines = []
         for a in order:
             i = self.body[a]
-            if a in self.labels or a == self.entry: lines.append('L_%x:' % a)
+            # TRCOV: the block-coverage hook (recomp/x86rt.hpp), empty unless OR2_TR_COVERAGE
+            if a in self.labels or a == self.entry: lines.append('L_%x: TRCOV(0x%xu);' % (a, a))
             try:
                 code = self.ins(i)
             except Unsupported as e:
@@ -335,7 +411,7 @@ class Fn:
             if a + i.n not in self.body and i.mn not in ('ret', 'jmp', 'int3', 'hlt', 'ud2'):
                 lines.append('    c.trap(c,0x%xu,"fell out of the function");' % (a + i.n))
         head = ['void F_%x(Cpu& c){' % self.entry,
-                '    u32 eax=c.eax,ecx=c.ecx,edx=c.edx,ebx=c.ebx,esp=c.esp,ebp=c.ebp,esi=c.esi,edi=c.edi;Fl f{};',
+                '    u32 eax=c.eax,ecx=c.ecx,edx=c.edx,ebx=c.ebx,esp=c.esp,ebp=c.ebp,esi=c.esi,edi=c.edi;Fl f%s;' % ('=c.fl' if self.entry in FLAGS_IN else '{}'),
                 '    (void)f;const u32 esp0=esp,ret0=ld32(c,esp);(void)ret0;']
         if self.used_x87: head.append('    Fpu& x=c.fpu;')
         head.append('    goto L_%x;                // the body is in address order; execution starts at the entry' % self.entry)
@@ -375,11 +451,15 @@ class Fn:
             return ('{const u32 t=%s;esp-=4;st32(c,esp,0x%xu);' % (target_expr, ret) + self.spill() +
                     'if(Fn g=c.lookup(t))g(c);else c.external(c,t);}' + self.reload())
         s = 'esp-=4;st32(c,esp,0x%xu);' % ret + self.spill()
+        if direct in FLAGS_IN: s += 'c.fl=f;'
         if direct in self.known:
             s += 'F_%x(c);' % direct
         else:
             s += 'c.external(c,0x%xu);' % direct
-        return s + self.reload()
+        s += self.reload()
+        if direct in self.known and flags_read_first(self.L, ret, self.body):
+            FLAGS_OUT.add(direct); s += 'f=c.fl;'
+        return s
     def ins(self, i):
         mn = i.mn; a = i.a; nxt = a + i.n
         if mn == 'nop' or mn == 'xchg' and i.ops in (['ax', 'ax'], ['eax', 'eax']): return ''
@@ -426,7 +506,7 @@ class Fn:
             # A real return pops the caller's address at the entry depth; any
             # other `ret` is a computed jump of the protection.
             # (helpers like the CRT's __SEH_prolog return to the caller with a different ESP)
-            s = '{const u32 t=ld32(c,esp);esp+=%du;if(t==ret0){%sreturn;}' % (4 + n, self.spill())
+            s = '{const u32 t=ld32(c,esp);esp+=%du;if(t==ret0){%s%sreturn;}' % (4 + n, self.spill(), 'c.fl=f;' if self.entry in FLAGS_OUT else '')
             s += 'switch(t){'
             for t in sorted(self.computed):
                 if t in self.body: s += 'case 0x%xu:goto L_%x;' % (t, t)
@@ -745,6 +825,13 @@ def main():
     # callers then call it through c.external (still exact).
     # A failure does not depend on which other functions are translated, so
     # one pass finds them; the second pass emits with the final set.
+    # X86TR_EXTERNAL=@file / hex list: functions translated as their own entries but always called
+    # through c.external, also from a tail jump (the caller's module decides at run time:
+    # game_selftest keeps the native modules' services mocked even when they are translated entries).
+    ext = set()
+    for x in os.environ.get('X86TR_EXTERNAL', '').replace(',', ' ').split():
+        ext |= set(int(t, 16) for t in open(x[1:]).read().split()) if x.startswith('@') else {int(x, 16)}
+    L.entries |= ext
     known = set(want); bodies = {}; failed = {}
     for a in sorted(want):
         try:
@@ -752,8 +839,10 @@ def main():
         except Unsupported as e:
             failed[a] = str(e)
     known -= set(failed)
+    direct = known - ext
+    for a in sorted(known): Fn(L, a, direct).emit()     # FLAGS_OUT (needs every FLAGS_IN)
     for a in sorted(known):
-        bodies[a] = Fn(L, a, known).emit()
+        bodies[a] = Fn(L, a, direct).emit()
     split = int(os.environ.get('X86TR_SPLIT', '0'))
     head = '// Generated by tools/x86tr/translate.py from OR2006C2C.EXE. Do not edit.\n'
     inc = '#include "x86rt.hpp"\n#include <utility>\n#include <cstdint>\n'

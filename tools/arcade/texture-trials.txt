@@ -1,0 +1,27 @@
+REVERSIBLE TEXTURE TRIALS
+
+Run texture_trial.py with the Python environment used by the map viewer.
+It writes one HD pack under the chosen runtime's own packs directory. Owned
+source assets and model UVs are never overwritten. Choose the pack under
+HD PACK to enable it; select Off to restore the source artwork.
+
+Example (replace GAME, DATA and PORT with your resolved folders):
+python tools/arcade/texture_trial.py --pc-game GAME --arcade-data DATA --runtime PORT --stage maya --target-slot 38 --source-slot 27 --name legend-stone-trial
+
+To try an edited PNG, replace --source-slot 27 with --image replacement.png.
+--crop left,top,width,height works in upright source pixels. --tile-x and
+--tile-y adapt repetition without changing model UVs. The exported original.png
+and replacement.png are upright; the DDS keeps the game's stored row order.
+trial.json records original/replacement/source SHA256, target DDS hash,
+dimensions, crop and repetition. Keep this manifest with each proposed change.
+
+Reviewed locations:
+- Legend stairs: retained 3D PC step face uses logical slot 38. Slot 37 is
+  another ground surface. A strip cropped from the arcade slope picture
+  stretches badly and was rejected. The stone-27 variant is optional art.
+- Alpine left slope: target logical slot 30, original arcade picture 29,
+  512x128. Arcade picture 19 is 1024x1024 grass, not a proven HD copy of the
+  panoramic slope. The aspect-preserving trial crops 0,384,1024,256.
+
+Compare the same camera frame before/after, inspect near and far views, and
+check for seams before promoting an artwork trial into a default replacement.

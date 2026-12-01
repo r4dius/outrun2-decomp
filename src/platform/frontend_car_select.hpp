@@ -15,12 +15,15 @@
 #include "platform/frontend_vehicle_preview.hpp"
 #include "platform/vehicle_body_init.hpp"
 #include "platform/vehicle_constructor.hpp"
+#include "platform/frontend_list.hpp"
 #include "driving/pc_common_control.hpp"
 #include <array>
 #include <vector>
 namespace outrun::platform {
 struct FrontendCarSelect {
     FrontendVehicleMenu menu;
+    std::vector<FrontendGlyph> extra_glyphs;
+    std::vector<FrontendListImage> extra_images;
     std::array<std::uint8_t,PcVehicleObjectBytes> car_799d18{};
     std::array<std::uint8_t,PcVehicleBodyBytes> body_82e7f0{};
     std::array<std::uint8_t,0x400> camera_79fe10{};

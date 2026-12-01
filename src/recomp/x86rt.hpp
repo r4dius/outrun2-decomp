@@ -8,11 +8,29 @@
 #include <cstdint>
 #include <cstring>
 #include <limits>
+#include <vector>
 #include "driving/pc_x87.hpp"
 namespace or2x86 {
+// Block coverage (the 100 % verification): each translated block start calls TRCOV(address).
+// A coverage build (-DOR2_TR_COVERAGE) records the address in a bitmap of the EXE's code, dumped
+// at exit to $OR2_TR_COVERAGE_OUT (one hex address per line); otherwise the hook is empty.
+void tr_coverage_hit(std::uint32_t address);
+// The last block TRCOV saw (0 before any): where a coverage build's translated run was.
+std::uint32_t tr_last_block();
+// Per-trial block collection for the equal-effect coverage of OR2_NET_DIFFTEST (coverage builds).
+void tr_coverage_trial_begin();
+std::vector<std::uint32_t> tr_coverage_trial_take();
+// Per-trial block list (game_selftest's equal-effect coverage): while set, every block TRCOV sees
+// is appended to it as well (in order, repeats kept); null (the default) = off.
+void tr_coverage_trial(std::vector<std::uint32_t>* blocks);
+#if defined(OR2_TR_COVERAGE)
+#define TRCOV(a) ::or2x86::tr_coverage_hit(a)
+#else
+#define TRCOV(a) ((void)0)
+#endif
 using u8=std::uint8_t;using u16=std::uint16_t;using u32=std::uint32_t;using u64=std::uint64_t;
 using i8=std::int8_t;using i16=std::int16_t;using i32=std::int32_t;using i64=std::int64_t;
-struct Fl;
+struct Fl { bool cf{},zf{},sf{},of{},pf{}; };
 // ---- x87 register stack: values in the precision-controlled arithmetic of
 // driving/pc_x87.hpp (exact long double on x86 hosts, checked double on the
 // Switch).
@@ -46,7 +64,7 @@ struct Fpu {
     // quotient bits in C0 C3 C1.
     void prem(bool ieee){
         const xv a=st(0),b=st(1);
-        if(std::isnan(a)||std::isnan(b)||std::isinf(a)||b==0){st(0)=std::numeric_limits<xv>::quiet_NaN();c2=false;return;}
+        if(std::isnan(a)||std::isnan(b)||std::isinf(a)||b==0){st(0)=outrun::driving::x87_nan::result(a,b);c2=false;return;}   // the x87 NaN rules
         const xv q=ieee?std::nearbyint(a/b):std::trunc(a/b);
         const xv r=ieee?std::remainder(a,b):std::fmod(a,b);
         const unsigned long long qi=(unsigned long long)(std::fabs(q))&7ull;
@@ -93,6 +111,7 @@ struct Cpu {
     Fpu fpu;
     u32 xmm[8][4]{};                          // SSE registers (lanes of 32 bits)
     u32 fs_base{};                            // guest address of the thread block (FS:)
+    Fl fl{};                                  // flags across a call boundary (translate.py FLAGS_IN / FLAGS_OUT)
     u32 mxcsr{0x1f80};                        // STMXCSR/LDMXCSR image (scalar SSE here always rounds to nearest)
     bool fsw_al{};                            // test only: AL came from FNSTSW (exception flags not modelled)
     std::uintptr_t base{};                    // host address of guest address 0
@@ -121,10 +140,10 @@ inline void st16(Cpu& c,u32 a,u32 v){u16 w=u16(v);std::memcpy(host(c,a,2,true),&
 inline void st32(Cpu& c,u32 a,u32 v){std::memcpy(host(c,a,4,true),&v,4);}
 inline void st64(Cpu& c,u32 a,u64 v){std::memcpy(host(c,a,8,true),&v,8);}
 // ---- flags (CF ZF SF OF PF; AF is never read by the game code) ----
-struct Fl { bool cf{},zf{},sf{},of{},pf{}; };
 template<int W> constexpr u32 mask(){return W==32?0xffffffffu:((1u<<W)-1u);}
 template<int W> inline bool msb(u32 v){return (v>>(W-1))&1u;}
-inline bool parity(u32 v){return !__builtin_parity(v&0xffu);}
+// PF: set when the low byte has an even number of bits (portable: MSVC has no __builtin_parity).
+inline bool parity(u32 v){v&=0xffu;v^=v>>4;v^=v>>2;v^=v>>1;return (v&1u)==0;}
 template<int W> inline void szp(Fl& f,u32 r){f.zf=(r&mask<W>())==0;f.sf=msb<W>(r);f.pf=parity(r);}
 template<int W> inline u32 add(Fl& f,u32 a,u32 b,u32 carry=0){
     const u64 wide=u64(a&mask<W>())+u64(b&mask<W>())+carry;const u32 r=u32(wide)&mask<W>();
@@ -211,11 +230,17 @@ inline void sse_comi(Fl& f,u32 a,u32 b){
 // 80-bit memory operands (FLD/FSTP TBYTE).
 inline xv x87_from_f80(Cpu& c,u32 a){
     u64 m;u16 se;std::memcpy(&m,host(c,a,8),8);std::memcpy(&se,host(c,a+8,2),2);
+#if (defined(__i386__) || defined(__x86_64__)) && !OR2_X87_FAST
+    if constexpr(sizeof(xv)>=10){xv v{};std::memcpy(&v,&m,8);std::memcpy(reinterpret_cast<u8*>(&v)+8,&se,2);return v;}   // the register image (NaN payloads kept)
+#endif
     const int e=se&0x7fff;const bool neg=se&0x8000u;xv v;
     if(e==0x7fff)v=(m<<1)?std::numeric_limits<xv>::quiet_NaN():std::numeric_limits<xv>::infinity();
     else v=std::ldexp(xv(m),e-16383-63);
     return neg?-v:v;}
 inline void x87_to_f80(Cpu& c,u32 a,xv v){
+#if (defined(__i386__) || defined(__x86_64__)) && !OR2_X87_FAST
+    if constexpr(sizeof(xv)>=10){std::memcpy(host(c,a,8,true),&v,8);std::memcpy(host(c,a+8,2,true),reinterpret_cast<const u8*>(&v)+8,2);return;}
+#endif
     u64 m=0;u16 se=std::signbit(v)?0x8000u:0u;
     if(std::isnan(v)){m=0xc000000000000000ull;se|=0x7fff;}
     else if(std::isinf(v)){m=0x8000000000000000ull;se|=0x7fff;}

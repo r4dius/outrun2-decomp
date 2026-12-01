@@ -47,9 +47,11 @@ platform::NativeInputState DualSenseInput::update(const PadSample& p,std::uint32
     if(down&Left)f|=0x1000u;
     if(down&Right)f|=0x2000u;
     if(!in_race){if(down&L1)f|=0x10u;if(down&R1)f|=0x20u;}
+    out.frontend.direction_held=((held&Up)?0x400u:0u)|((held&Down)?0x800u:0u)|((held&Left)?0x1000u:0u)|((held&Right)?0x2000u:0u);
     if(down&Square)f|=0x8000u|0x40000u;
     if(down&Triangle)f|=0x4000u;
-    out.frontend.device_held=((down&L2)?0x1000u:0u)|((down&R2)?0x2000u:0u);
+    out.frontend.device_held=((down&L2)?0x1000u:0u)|((down&R2)?0x2000u:0u)|
+        ((held&Square)?0x10u:0u);   // 4536C0(0x10): the view button held, car colour / music RANDOM
     auto& d=out.pc_device;
     d.axes_94[0x0e]=axis_word(p.left_x);
     d.axes_94[0x0d]=std::int16_t(out.accelerator);
@@ -74,6 +76,10 @@ platform::NativeInputState DualSenseInput::update(const PadSample& p,std::uint32
     pad.buttons[10]=((held&L2)||p.l2>0x40u)?0x80u:0u;
     pad.buttons[11]=((held&R2)||p.r2>0x40u)?0x80u:0u;
     pad.axes[0]=axis_word(p.left_x);pad.axes[1]=axis_word(p.left_y);pad.axes[3]=axis_word(p.right_x);pad.axes[4]=axis_word(p.right_y);
+    if(OR2_ENHANCEMENTS){
+        pad.axes[platform::PcPadRightTriggerAxis]=platform::pc_pad_trigger_axis(p.r2?p.r2:(held&R2)?255u:0u);
+        pad.axes[platform::PcPadLeftTriggerAxis]=platform::pc_pad_trigger_axis(p.l2?p.l2:(held&L2)?255u:0u);
+    }
     const bool u=held&Up,dn=held&Down,l=held&Left,r=held&Right;
     pad.pov=u?(r?4500u:l?31500u:0u):dn?(r?13500u:l?22500u:18000u):r?9000u:l?27000u:0xffffffffu;
     return out;

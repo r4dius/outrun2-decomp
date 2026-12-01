@@ -1,0 +1,38 @@
+--- a/src/platform/race_particles.cpp
++++ b/src/platform/race_particles.cpp
+@@ -1,5 +1,6 @@
+ // PART_EFC core: nlParticle source/particle management, init and the
+ // function-pointer dispatch. See race_particles.hpp.
++#include "system/perf.hpp"   // Vita R18k: profiling zones
+ #include "platform/race_particles_port.hpp"
+ namespace outrun::platform {
+ using namespace particles_detail;
+@@ -161,8 +162,8 @@
+     P p(pc);
+     particles_history_take_41bc60(p);   // port: frame_rate (particles_display_41bd10)
+     const std::uint32_t car=p.u(PlayerCar);
+-    make_plcar_param_41bd50(p);
+-    make_occar_param_41c190(p);
++    {OR2_PERF_ZONE("particles 41BC60: 41BD50 + 41C190 params");make_plcar_param_41bd50(p);
++    make_occar_param_41c190(p);}
+     const std::uint32_t mode=p.u(RootMode);
+     bool requests=false,spark=false;
+     auto suspended=[&]{return (p.u8(EventFlags+8u)&0x10u)!=0u;};   // 440A50(8)
+@@ -174,12 +175,14 @@
+             if(!(net&&p.i(car+0xd18)>0)){spark=true;requests=true;}
+         }
+     }
+-    if(spark)spark_req_41d810(p);
++    if(spark){OR2_PERF_ZONE("particles 41BC60: 41D810 spark");spark_req_41d810(p);}
+     if(requests){
+-        gravel_req_41df00(p);grass_req_41e440(p);water_req_41e9f0(p);misc_req_41ef00(p);backfire_req_41f5f0(p);
+-        pc_tire_smoke_req_41c570(p);oc_tire_smoke_req_41c940(p);tire_mark_req_41fb50(p);
++        {OR2_PERF_ZONE("particles 41BC60: ground requests");gravel_req_41df00(p);grass_req_41e440(p);water_req_41e9f0(p);misc_req_41ef00(p);backfire_req_41f5f0(p);}
++        {OR2_PERF_ZONE("particles 41BC60: 41C570 + 41C940 tire smoke");pc_tire_smoke_req_41c570(p);oc_tire_smoke_req_41c940(p);}
++        {OR2_PERF_ZONE("particles 41BC60: 41FB50 tire marks");tire_mark_req_41fb50(p);}
+     }
+     glow_colour_4160f0(p);
++    OR2_PERF_ZONE("particles 41BC60: 418540 sources");
+     for(std::uint32_t id=0;id<ParticleSourceCount;++id){
+         const auto& src=source(p,id);
+         if(src.state<0)particles_source_ctrl_418540(pc,src.buffer,source_address(id));

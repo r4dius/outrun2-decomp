@@ -7,6 +7,7 @@
 #include <cstring>
 #include <limits>
 namespace outrun::platform::particles_detail {
+std::uint32_t tire_smoke_work(PcParticleContext&,std::uint32_t&);
 namespace {
 using driving::CourseProbe;
 // FSQRT of (a*a + b*b) + c*c with the x87 operand order given by the caller.
@@ -157,7 +158,7 @@ template<class F> void smoke_colours(P& p,std::uint32_t rec,F factor){
 }
 }
 // 41CB30(EAX = tire record, a): the player's tire smoke.
-void tire_smoke_41cb30(P& p,std::uint32_t edi,float a){
+void tire_smoke_41cb30(P& p,std::uint32_t edi,float a,std::uint32_t& prefix){
     const X s=(X(1.0f)-X(a))*X(0.5f)+X(a);
     const std::uint32_t car=p.u(0x799d18u);
     float l3c=fb(0x3c23d70au),l40=l3c,l44=l3c;
@@ -199,7 +200,7 @@ void tire_smoke_41cb30(P& p,std::uint32_t edi,float a){
         p.putf(0x8a8f3cu,l30);p.putf(0x8a8f44u,l38);p.putf(0x8a8f40u,l34);
         p.putf(0x8a8f54u,l3c);p.putf(0x8a8f58u,l40);p.putf(0x8a8f5cu,l44);
         p.put(0x8a8f34u,0x41d1e0u);
-        const std::uint32_t w=particles_get_work_418420(p.pc,4);
+        const std::uint32_t w=tire_smoke_work(p.pc,prefix);
         particles_born_418350(p.pc,w);
         l30=st(X(l30)+X(l48));
         l34=st(X(l4c)+X(l34));
@@ -207,7 +208,7 @@ void tire_smoke_41cb30(P& p,std::uint32_t edi,float a){
     }
 }
 // 41CED0(EAX = tire record, a): the rival cars' tire smoke.
-void tire_smoke_41ced0(P& p,std::uint32_t edi,float a){
+void tire_smoke_41ced0(P& p,std::uint32_t edi,float a,std::uint32_t& prefix){
     const float s=st((X(1.0f)-X(a))*X(0.5f)+X(a));
     const X c=(p.u(0x82e7d8u)&&p.u(0x82e7c0u)!=1u)?X(0.5f):p.x(0x74fea4u);
     std::uint32_t ebx;
@@ -228,7 +229,7 @@ void tire_smoke_41ced0(P& p,std::uint32_t edi,float a){
         p.putf(0x8a8f3cu,l20);p.putf(0x8a8f44u,l28);p.putf(0x8a8f40u,l24);
         p.put(0x8a8f54u,0);p.put(0x8a8f58u,0);p.put(0x8a8f5cu,0);
         p.put(0x8a8f34u,0x41d270u);
-        const std::uint32_t w=particles_get_work_418420(p.pc,4);
+        const std::uint32_t w=tire_smoke_work(p.pc,prefix);
         particles_born_418350(p.pc,w);
         l20=st(X(l20)+X(l2c));
         l24=st(X(l30)+X(l24));
@@ -236,7 +237,7 @@ void tire_smoke_41ced0(P& p,std::uint32_t edi,float a){
     }
 }
 // 41C570 PcTireSmokeReq.
-void pc_tire_smoke_req_41c570(P& p){
+void pc_tire_smoke_req_41c570(P& p,std::uint32_t& prefix){
     const std::uint32_t car=p.u(0x799d18u);
     std::uint32_t xflag=smoke_event((p.u(car+0x2f0)>>2)&0x1fu)?1u:0u;
     const std::uint32_t y=p.u(car+0x58);
@@ -294,8 +295,8 @@ void pc_tire_smoke_req_41c570(P& p){
     for(std::uint32_t r=0x934448u;r<0x9345b8u;r+=0x5c,++edi){
         if(!c0c3(p.x(r+0x50),X(fb(0x3f3504f3u)))){ebx&=~(1u<<edi);p.put(0x95afacu,ebx);}
         if(!(ebx&(1u<<edi)))continue;
-        if(p.u(0x82e7d8u)&&p.u(0x82e7c0u))tire_smoke_41ced0(p,r,1.0f);
-        else tire_smoke_41cb30(p,r,fb(y));
+        if(p.u(0x82e7d8u)&&p.u(0x82e7c0u))tire_smoke_41ced0(p,r,1.0f,prefix);
+        else tire_smoke_41cb30(p,r,fb(y),prefix);
         const std::uint32_t ecx=p.u(car+4)|0x08000000u;
         const std::uint32_t k=std::int32_t(ebp)<0?0u:(std::int32_t(ebp)>5?5u:ebp);
         p.put(car+4,ecx);
@@ -306,7 +307,7 @@ void pc_tire_smoke_req_41c570(P& p){
     p.put(0x95afacu,0);
 }
 // 41C940 OcTireSmokeReq (cars 1..23, rear tires 2 and 3).
-void oc_tire_smoke_req_41c940(P& p){
+void oc_tire_smoke_req_41c940(P& p,std::uint32_t& prefix){
     std::uint32_t cars=0x799d54u,tires=0x9345b8u;
     for(std::uint32_t id=1;id<0x18u;++id,cars+=0x3c,tires+=0x170){
         if((p.u8(0x79fb50u+id)&3u)!=2u)continue;
@@ -335,7 +336,7 @@ void oc_tire_smoke_req_41c940(P& p){
             if(edi&(1u<<esi)){
                 const std::uint32_t r=tires+esi*0x5c;
                 p.put(r+0x54,ebp);p.put(r+0x58,p.u(0x74ff44u+ebp*4u));
-                tire_smoke_41ced0(p,r,1.0f);
+                tire_smoke_41ced0(p,r,1.0f,prefix);
             }
         }
         p.pop();

@@ -16,7 +16,7 @@
 // PcRaceCall conventions). Ported: 4F2470, 4F1F90 (file loader), 4F1F30
 // (motion-table relocation), 440D90 (empty: push ebp/mov ebp,esp/pop ebp/
 // ret, no effect) and the CRT strrchr 581090. Services (PcRaceCall):
-//   4239C0 open(name, "rb") -> handle or 0 (protected entry, jmp 103C973)
+//   4239C0 open(name, "rb") -> handle or 0
 //   423F10 size(handle)      423CB0 read(buf,size,1,handle)
 //   423BD0 close(handle)     580253 malloc(n) (heap 85FC0C)
 //   440D10/440D30 (7B11A8) and 440D50/440D70 (7B1194) allocator selector
@@ -59,6 +59,10 @@ struct NativeRobMotionTables {
     std::uint32_t heap_next{HeapBase};
     std::uint32_t init_calls{},loads{},fault{}; // fault: first missing service PC / unmapped address
     std::uint32_t groups_loaded{};           // 4F2060 motion groups (\Anims\mot_*_bin.sz)
+    std::vector<std::size_t> free_groups;    // heaps indexes of group buffers 4F21C0 released (reused by 4F2020)
+    std::uint32_t groups_reused{};
+    // Authored performances appended to ETC and OR2SP_ETC respectively.
+    std::array<std::array<std::uint32_t,PcFlagmanExtraMotionCount>,2> flagman_extra_motions{};
     bool ready{};                            // 4F2470 completed
     std::string error;
     // Maps what the robots read: 84D970/84D974 and the heap buffers. The rest

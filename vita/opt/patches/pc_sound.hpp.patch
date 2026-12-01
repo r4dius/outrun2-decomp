@@ -1,0 +1,10 @@
+--- a/src/platform/pc_sound.hpp
++++ b/src/platform/pc_sound.hpp
+@@ -78,6 +78,7 @@
+     void tick_42f330();
+     // Adds `frames` 48 kHz stereo frames to acc (interleaved).
+     void mix_add(double* acc,std::size_t frames);
++    void skip_mix(std::size_t frames);   // Vita AUDIO Off: the voices advance as mix_add would, nothing mixed
+ 
+     struct Stats {
+         std::uint64_t requests{},loads{},load_bytes{},unloads{},effects{},effect_plays{},effect_stops{},

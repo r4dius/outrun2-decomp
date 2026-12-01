@@ -1,0 +1,25 @@
+--- a/src/platform/race_ghost_car.cpp
++++ b/src/platform/race_ghost_car.cpp
+@@ -1,3 +1,4 @@
++#include "platform/vita_actor_pack.hpp"
+ // Time Attack ghost cars (events 9..12, car kind 59C554): 4407E0 opening,
+ // 4ACFC0/4ACFB0 queue 841FA8, init 4AD000 (+46F350), control 4ACE40 with
+ // the playback 467E30 (4661C0, 4661F0, 4F6290, 454FC0, 467800) and 466250,
+@@ -849,10 +850,13 @@
+     m.map_const(0x650500u,Exe650500,sizeof Exe650500);m.map_const(0x5bc910u,Exe5bc910,sizeof Exe5bc910);
+     m.map_const(0x683980u,Exe683980,sizeof Exe683980);m.map_const(0x5c45f8u,Exe5c45f8,sizeof Exe5c45f8);
+     // the traffic models 30..44: their 650500 records and model chains (embedded EXE ranges)
+-    for(std::size_t i=0;i<EmbeddedExeRangeCount;++i){
+-        const auto& r=EmbeddedExeRanges[i];
+-        if(r.base==0x650cf8u||r.base==0x5baa00u||r.base==0x6839f8u)m.map_const(r.base,r.data,r.size);
+-    }
++    // Vita R18g: the three ranges found once (the map ran this scan of every embedded range per call)
++    static const auto ranges=[]{std::vector<const PcExeRange*> v;
++        for(std::size_t i=0;i<EmbeddedExeRangeCount;++i){const auto& r=EmbeddedExeRanges[i];
++            if(r.base==0x650cf8u||r.base==0x5baa00u||r.base==0x6839f8u)v.push_back(&r);}
++        return v;}();
++    for(const auto* r:ranges)m.map_const(r->base,r->data,r->size);
++    vita_actor_car_tables(m);
+ }
+ 
+ // 4AE386 (Heart Attack, car +C5C 0x80000): the car is shown as the heart

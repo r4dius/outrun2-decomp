@@ -120,7 +120,7 @@ void check_reverse_car_4a2910(Bytes event,const PcReverseCarInputs& inputs,PcMat
 // matrix yaw correction; no hidden platform service is required.
 void calc_light_rate_4a3d40(Bytes event,PcMatrixStack& matrices);
 struct PcOfsLeftLaneInputs {
-    std::int32_t selector{}; // protected PC road/lane selector; -1 forces neutral output
+    std::int32_t selector{}; // PC road/lane selector (event+0x230); -1 forces neutral output
     std::array<float,4> rates{}; // PC road service outputs consumed by the routine
     std::array<CourseProbe,4> points{}; // PC collision/sample points consumed by the routine
 };
@@ -218,7 +218,7 @@ struct PcPlatformGhost47f780Inputs {
     std::int32_t entry_slot{};          // PC 0x44C940(event+0x68) result
     std::int32_t game_mode{};           // PC 0x78026c
     std::int32_t route_state{};         // PC 0x780258
-    bool protected_gate{};              // protected PC 0x450130 result
+    bool protected_gate{};              // PC 0x450130 result ([7D39F0] bit 1)
     std::uint32_t flags{};              // PC 0x7d39f0 (bit 2 is 0x44FF10)
     std::uint32_t allocate_result{};    // PC 0x451180(0) result
     bool slot_external_gate{};          // PC 0x43F960 consumed by 0x450750
@@ -238,7 +238,7 @@ struct PcPlatformGhost47f780State {
     bool reset_service_called{};        // explicit 0x47ED90 tail-service boundary
     bool record_service_called{};       // explicit 0x47F330 writer boundary
 };
-// PC 0x0047F780.  Platform lookup/protection/allocation and the two downstream
+// PC 0x0047F780.  Platform lookup/allocation and the two downstream
 // record services are explicit inputs/boundaries.  The complete local record
 // header/table construction and all directly-owned global state remain native.
 // `records` contains consecutive 0xFD4-byte record slots.
@@ -333,14 +333,14 @@ struct PcRoadLaneInputs {
     std::uint8_t route_flags{};          // PC 0x46F7A0 result
     std::int32_t stage_unique{};         // PC 0x44DC50 result
     std::uint16_t rolling_reference{};   // only used by 0x44DDC0 stage 0x3a path
-    std::uint32_t protected_gate_value{};// PC protected global returned by 0x44F0F0
+    std::uint32_t protected_gate_value{};// PC 0x44F0F0 result value (1)
 };
 // PC 0x0047B890.  The two larger route services are explicit read-only inputs;
 // all lane arithmetic, c32/c33 updates, clamping and stage/type limits are native.
 void road_lane_classify_47b890(Bytes event,const PcRoadLaneInputs& inputs);
 
 struct PcRoadCacheRefreshInputs {
-    std::int32_t selector_result{}; // protected selector result at PC 0x4A3F8A
+    std::int32_t selector_result{}; // selector at PC 0x4A3F8A (event+0x10D0)
     bool query_success{};           // closed GetCsRoadInfoByCsLen service result
     std::array<std::uint8_t,0x58> query_output{}; // post-service road-info bytes
 };
@@ -354,13 +354,24 @@ struct PcGetRoadOfsInputs {
     PcRoadLaneInputs lane{};
     bool use_lane_classifier{}; // PC global 0x80FB14
 };
+// Optional native input preparation. Unused leaves are never requested: stage
+// inputs only at a stage gate, route inputs only inside the width classifier,
+// and sample views only for an actual side test. No result is cached across cars
+// or frames; the original explicit-input form remains available below.
+struct PcGetRoadOfsServices {
+    void* user{};
+    void (*stage_inputs)(void*,PcRoadLaneInputs&){};
+    void (*route_inputs)(void*,PcRoadLaneInputs&){};
+    PcRoadSampleTables (*sample_tables)(void*){};
+};
 // PC 0x004A4010 GetRoadOfs.  All leaf services are now native: cached road
 // refresh, direction helpers, stage gate, inverse display transform, side test
 // and optional lane classification.  The display matrix/tables are explicit
 // asset views rather than process-global addresses.
 void get_road_ofs_4a4010(Bytes event,const PcGetRoadOfsInputs& inputs,
                          Bytes primary_display_matrix,
-                         const PcRoadSampleTables& tables);
+                         const PcRoadSampleTables& tables,
+                         const PcGetRoadOfsServices& services={});
 
 // r046: complete PC 0x004A8100 CommonPlCar parent/orchestrator.  Every direct
 // child is independently closed elsewhere; this parent exposes the child-call
@@ -668,8 +679,7 @@ struct PcEventFunctionDescriptor {
 constexpr std::size_t PcEventFunctionTableCount = 128;
 
 // r086 PC 0x00440110..0x00440176. Static EvFunc provider used by EventOpen.
-// The protected transfer after loading event_id supplies the current slot flag
-// byte; the visible body clears bits 0x18, sets init bit 0x01, copies all five
+// It loads the current slot flag byte, clears bits 0x18, sets init bit 0x01, copies all five
 // callbacks, and refreshes display_scene. Tables are explicit native data.
 void event_setup_440110(
     PcEventControlState& state,std::uint32_t event_id,std::uint32_t function_id,
@@ -733,7 +743,7 @@ void free_now_event_work_440b20(PcEventControlState& state,PcEventWorkHandle& ha
                                 const PcEventWorkServices& services);
 
 // r055: two independent four-level allocator state stacks used around the PC
-// heap wrapper.  The public entries 0x440D10/30 and protected 0x440D50/70
+// heap wrapper.  The entries 0x440D10/30 and 0x440D50/70
 // own only these stack/depth transitions; the actual allocator remains a
 // separate service.  Five storage cells are retained because the original
 // pop reads stack[depth] before decrementing, including the sentinel cell at
@@ -802,8 +812,7 @@ void transition_global_set_token_4c50e0(PcFloatTransitionGlobals& globals,std::u
 void transition_global_set_primary_4c50f0(PcFloatTransitionGlobals& globals,float value);
 void transition_global_set_secondary_4c5100(PcFloatTransitionGlobals& globals,float value);
 void transition_global_clear_active_4c5110(PcFloatTransitionGlobals& globals);
-// PC 0x4C50D0 (protected jmp [1039BF4]): measured by bridge_4c50d0_probe, it
-// stores 1 into the active byte 84A9FD and nothing else.
+// PC 0x4C50D0: stores 1 into the active byte 84A9FD and nothing else.
 void transition_global_set_active_4c50d0(PcFloatTransitionGlobals& globals);
 
 using PcFloatTransitionActivateCallback = void(*)(void* user);
@@ -872,8 +881,8 @@ struct PcUiNotifyGlobals {
     std::int16_t base_y{};     // PC 0x956BB6
     std::uint32_t color{};     // PC 0x956BCC
     std::uint32_t mode{};      // PC 0x956BD0
-    std::uint32_t source_x{};  // PC 0x631B30
-    std::uint32_t source_y{};  // PC 0x631B34
+    std::uint32_t source_x{60};  // PC 0x631B30 (.data 60): 441370's sign-in label, under the title band
+    std::uint32_t source_y{70};  // PC 0x631B34 (.data 70)
     std::uint8_t alternate{};  // PC 0x7D68BC
 };
 using PcUiHandleVoid = void(*)(void* user,std::uint32_t pc_entry,std::uint32_t handle);
@@ -1240,9 +1249,8 @@ std::uint32_t object_runtime_init_4436c0(
     std::uint8_t global_mode_6319a1,
     const PcObjectRuntimeInitServices& services);
 
-// r070: full runtime teardown/reset. The protected transfer at PC 0x443C38
-// reaches the linear continuation at 0x443C3E in the original runtime; the
-// portable implementation models the owned semantics directly. Handle virtual
+// r070: full runtime teardown/reset (0x443C38: 447090 on +51C, then the linear
+// body); the portable implementation models the owned semantics directly. Handle virtual
 // methods and global/event-system calls stay explicit service boundaries.
 using PcObjectRuntimeTeardownThis = void(*)(void* user,std::uint32_t pc_entry,Bytes object,std::size_t object_offset);
 using PcObjectRuntimeTeardownHandle = std::uint32_t(*)(void* user,std::uint32_t vtable_offset,std::uint32_t handle,std::uint32_t argument);
@@ -1390,7 +1398,7 @@ void object_runtime_commit_444350(
 struct PcRuntimePrepareState {
     std::uint32_t primary_mode_78024c{};
     std::uint32_t route_state_780258{};
-    std::uint32_t output_code_656234{};
+    std::uint32_t output_code_656234{60};   // EXE boot value
     std::uint8_t output_flag_830395{};
     std::uint32_t alternate_code_836174{};
     std::uint8_t selection_active_836374{};
@@ -1605,7 +1613,7 @@ struct PcCourseRuntimeState44d720 {
     std::int32_t stage_key_635f2c{-1};
     std::int32_t stage_value_635f30{-1};
     std::uint32_t resource_type_635f34{0x42u};
-    std::uint32_t resource_source_635f38{};
+    std::uint32_t resource_source_635f38{0x4d};   // EXE boot value
     std::uint32_t fallback_gate_7d33b0{};
     std::uint32_t source_7d33f8{};
     std::uint32_t type_7d33f4{};
@@ -1621,7 +1629,7 @@ struct PcCourseRuntimeState44d720 {
     std::int32_t max_depth_7d33c0{};
     std::uint32_t force_mode_7f95a8{};
     std::uint32_t goal_word_7f95ac{};   // 46C400 (451514 goal side, 4869DF goal camera) / read by 46C3F0
-    std::uint32_t goal_word_7f95b0{};   // 46C410 (4514E0), never read
+    std::uint32_t goal_word_7f95b0{};   // 46C410 (4514E0): +150 of the request block (4FC490 reads and clears it)
     std::int32_t selected_index{}; // native replacement for 0x7D33BC arithmetic.
     // 0x7D33BC itself: the record table 44D720 walked (mission direct records
     // or the 44DA00 file records inside the course work). Not owned; null
@@ -1980,7 +1988,7 @@ void object_runtime_ui_tick_444840(Bytes object,
                                    const PcUiResourceTickServices4659f0& tick_services,
                                    const PcRuntimeUiTickServices444840& services);
 
-// r114: the ordinary, unprotected UI-resource path reached by 0x4447D0.
+// r114: the UI-resource path reached by 0x4447D0.
 // 0x465860 receives eleven raw 32-bit stack arguments; keeping their bit
 // patterns intact is important for the five float fields.  The larger matrix
 // application tail at 0x4656B0 remains an explicit service boundary.
@@ -1998,16 +2006,11 @@ void ui_resource_configure_465860(Bytes resource,
 void ui_resource_commit_465970(Bytes resource,
                                const PcUiResourceCommitServices465970& services);
 
-// The state-code -1 route in 0x4447D0 jumps through protected pointer cell
-// 0x01039CC4.  Valid state codes are reconstructed here; the protected route
-// is deliberately reported through `invalid_tail` rather than invented.
-using PcRuntimeUiInvalidR114 = void(*)(void* user,std::uint32_t pc_entry,
-                                       Bytes object,std::uint32_t key);
+// 0x4447D0: the state code of the key; the resource +0xCF4 is reset (465250), then configured
+// and committed with that code. A key without a state code (-1) only resets it (false).
 struct PcRuntimeUiOpenServices4447d0 {
     PcUiNotifyServices ui_services{};
     PcUiResourceCommitServices465970 commit_services{};
-    void* invalid_user{};
-    PcRuntimeUiInvalidR114 invalid_tail{};
 };
 bool object_runtime_ui_open_known_4447d0(
     Bytes object,std::uint32_t key,Bytes related,
@@ -2056,8 +2059,8 @@ void embedded_slots_visible_447000(Bytes,std::uint8_t visible,std::uint8_t immed
 void embedded_slots_clear_447090(Bytes,PcUiNotifyGlobals&,const PcEmbeddedSlotsServices446cf0&);
 
 // r082: third mandatory state-2 child below r079's 0x445BE0 owner.
-// The protected transfer at 0x44581C is normalized to an explicit native
-// current-object view; the remaining body is ordinary runtime gating.
+// 0x445817 calls the 0x4035F0 singleton; the port passes the current object
+// explicitly; the remaining body is ordinary runtime gating.
 struct PcRuntimeGate445810Inputs {
     std::uint32_t system_handle_67f614{0xffffffffu};
     std::uint32_t menu_state_7d38f0{};
@@ -2100,6 +2103,8 @@ struct PcRuntimeTransitionFlags444530 {
 // PC 0x00444530..0x0044464A. Selects transition key 0x0E or 0x0F, preserves
 // an existing +0x490 handle when its state already matches/blocks replacement,
 // opens the requested callback and commits it only when virtual slot +4 is ready.
+// race_state_444650: the race-state copy 444650 (4446A4..4446B5) keeps the +0x490 handle only
+// when its state matches: a 0x0F handle does not block a new 0x0E there.
 void object_runtime_transition_444530(
     Bytes object,
     PcRuntimeTransitionFlags444530& flags,
@@ -2110,7 +2115,8 @@ void object_runtime_transition_444530(
     const PcObjectEventModeInputs& event_inputs,
     const PcObjectEventDispatch443eb0Services& dispatch_services,
     const PcRuntimeControlServices& runtime_services,
-    const PcObjectOpenCallbackServices& open_services);
+    const PcObjectOpenCallbackServices& open_services,
+    bool race_state_444650=false);
 
 // r084: final mandatory state-2 child reached by r079's 0x445BE0 owner.
 // 0x434DE0 is the small manager-idle predicate consumed by the parent.
@@ -2156,7 +2162,7 @@ struct PcRuntimeQueueServices445a50 {
     void* user{};
     PcRuntimeQueueFormatEmit445a50 format_emit{};
 };
-// PC 0x00445A50..0x00445BD9.  The protected 0x4035F0 singleton result is
+// PC 0x00445A50..0x00445BD9.  The 0x4035F0 singleton result is
 // supplied as `current_object`; the formatter/output pair 0x5802DD/0x492690
 // remains an explicit native service, while 0x465EB0 lookup itself is reused.
 void object_runtime_queue_445a50(
@@ -2173,7 +2179,7 @@ void object_runtime_queue_445a50(
     const PcRuntimeQueueServices445a50& queue_services);
 
 // r085: registered runtime callback thunk above the r079 owner.  The PC body
-// 0x49E4A0 calls protected singleton resolver 0x4035F0, moves the returned
+// 0x49E4A0 calls the singleton resolver 0x4035F0, moves the returned
 // pointer into ECX and tail-jumps to 0x445BE0.  Native ownership supplies the
 // current object explicitly, so no guest singleton/allocation mechanism is kept.
 // PC 0x0049E4A0..0x0049E4AB.
@@ -2185,7 +2191,7 @@ std::uint8_t runtime_owner_entry_49e4a0(
     const PcRuntimeOwnerServices445be0& services);
 
 // r086: the remaining EvFuncID 36 callback thunks surrounding r085.  As with
-// 0x49E4A0, the protected 0x4035F0 singleton lookup is replaced by explicit
+// 0x49E4A0, the 0x4035F0 singleton lookup is replaced by explicit
 // native ownership of current_object.  0x443E90 is the destroy-side tail alias
 // into the already-closed 0x443C30 teardown body.
 std::uint32_t runtime_init_entry_49e490(
@@ -2288,6 +2294,9 @@ struct PcRuntimeTickHooks417c7b {
     bool display_frames{};
     void(*before_tick)(){};
     void(*after_ticks)(const PcRuntimeTimingState417890*,std::uint32_t updates){};
+    // Account for the mandatory early tick at a synchronized 60 Hz boundary.
+    // Opt-in: the original PC loop and the above-60-Hz path remain unchanged.
+    bool consume_forced_tick{};
 };
 struct PcRuntimeFrameServices417c7b {
     void* user{};

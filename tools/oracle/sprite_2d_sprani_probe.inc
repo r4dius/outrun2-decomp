@@ -8,10 +8,13 @@ if(only=="sprite_2d_sprani_probe"||only=="sprite_2d_pool_probe"){
     // layer walk, 429150/4291D0 push/pop, 429220 layer matrices with
     // 48BC00/48B970 channels, 428BD0 footage records with 48BBA0, 42A030,
     // 42DDF0, the 986B28 mask stash, 42D0C0/42DD50 queueing) against
-    // pc_sprani_render_429460, over the retail SPRANI animations (every
-    // ani_*.bin of OR2_SPRANI_DIR, the inflated ani_*.sz files, one bank
-    // each, relocated as 429AC0/429B00 do; the same bytes are placed at the
-    // same PC addresses in guest memory). Random scene, frame, scale, list
+    // pc_sprani_render_429460, over41 present standard PC animation banks,
+    // using bank IDs/paths from the owned original755860 table. Independent
+    // original429AC0 receives each raw image before every relocated byte is
+    // compared with the native loader; each side retains its own image.
+    // One missing path and one original empty/native-null declaration remain
+    // explicit unverified inputs. Directory extras are not standard-bank proof.
+    // Random scene, frame, scale, list
     // layer, matrix-stack top, blend stack, mask state and queue cursor.
     // Compared: the queue nodes (the uninitialised record +0 stack word
     // excepted), heads, 956BF4, 95B220, the mask stash and its state, the
@@ -22,7 +25,6 @@ if(only=="sprite_2d_sprani_probe"||only=="sprite_2d_pool_probe"){
     if(!dir)throw std::runtime_error("sprani oracle requires OR2_SPRANI_DIR (inflated ani_*.bin files)");
     const bool inject=argc>6&&std::string(argv[6])=="inject-mismatch";
     if(argc<=7||std::string(argv[7])=="-")throw std::runtime_error("sprani oracle requires pinned d3dx9_29.dll");
-    map_original_arithmetic_bridge(file);
     init_matrix_oracle_globals();wire_d3dx_imports(map_d3dx29(argv[7]));
     {   // D3DXVec4Transform (IAT 596284) -> generic 44067A; the rotation-Z dispatch slot 6100CC -> generic 441521.
         auto* page=reinterpret_cast<void*>(0x596000u);
@@ -41,22 +43,90 @@ if(only=="sprite_2d_sprani_probe"||only=="sprite_2d_pool_probe"){
     auto g32=[](std::uint32_t a){return *reinterpret_cast<const std::uint32_t*>(a);};
     auto p32=[](std::uint32_t a,std::uint32_t v){*reinterpret_cast<std::uint32_t*>(a)=v;};
     auto fb=[](float f){std::uint32_t u;std::memcpy(&u,&f,4);return u;};
-    // Banks.
-    std::vector<std::string> names;
-    for(const auto& e:std::filesystem::directory_iterator(dir)){const auto n=e.path().filename().string();if(n.rfind("ani_",0)==0&&e.path().extension()==".bin")names.push_back(e.path().string());}
-    std::sort(names.begin(),names.end());
-    if(names.empty()||names.size()>PcSpriteBankCount)throw std::runtime_error("sprani oracle: bad OR2_SPRANI_DIR");
-    PcSprite2dState pristine;
-    struct Root{std::uint32_t bank,root;};std::vector<Root> roots;
-    for(std::uint32_t b=0;b<names.size();++b){
-        std::string err;if(!pc_sprite_bank_load_animation(pristine.banks[b],b,load_any(names[b].c_str()),err)){std::cerr<<"skipped "<<names[b]<<": "<<err<<char(10);continue;}
-        pristine.banks[b].state=2;
-        {const auto& a=pristine.banks[b].animation;
-         for(std::uint32_t i=0;i*4u+4u<=a.size();++i){std::uint32_t v;std::memcpy(&v,a.data()+i*4,4);if(!v)break;
-            if(const auto r=pc_sprani_scene_root(pristine,(b<<16)|i))roots.push_back({b,r});}}
-        const auto base=PcSpraniAnimationBase(b);map_at(base,(std::uint32_t(pristine.banks[b].animation.size())+0xfffu)&~0xfffu,PROT_READ|PROT_WRITE);
-        p32(0x9568b8+b*4,base);
+    // Actual PC path table755860[bank-0x20], with each raw spelling retained.
+    // Directory extras are not silently assigned arbitrary bank IDs.
+    auto filename_key=[](std::string n){
+        for(auto& c:n){if(c=='\\')c='/';else if(c>='A'&&c<='Z')c=char(c-'A'+'a');}
+        const auto slash=n.find_last_of('/');if(slash!=std::string::npos)n.erase(0,slash+1);
+        const auto dot=n.find_last_of('.');if(dot!=std::string::npos)n.erase(dot);
+        return n;
+    };
+    std::map<std::string,std::string> available;
+    for(const auto& e:std::filesystem::directory_iterator(dir)){
+        if(e.path().extension()!=".bin")continue;
+        if(!available.emplace(filename_key(e.path().filename().string()),e.path().string()).second)
+            throw std::runtime_error("ambiguous SPRANI fixture filename");
     }
+    struct BankInput{std::uint32_t bank;std::string path;};std::vector<BankInput> names;
+    unsigned null_banks=0,empty_banks=0,unavailable_banks=0;
+    for(std::uint32_t b=0;b<PcSpriteBankCount;++b)p32(0x9568b8u+b*4u,0);
+    for(std::uint32_t b=0x20u;b<PcSpriteBankCount;++b){
+        const auto ptr=g32(0x755860u+(b-0x20u)*4u);
+        if(!ptr){++null_banks;continue;}
+        const auto* path=reinterpret_cast<const char*>(std::uintptr_t(ptr));std::string raw;
+        for(unsigned j=0;j<256u&&path[j];++j)raw.push_back(path[j]);
+        if(raw.size()==256u)throw std::runtime_error("unbounded original SPRANI path");
+        if(raw.empty()){
+            ++empty_banks;std::cerr<<"unverified original non-null empty path bank "<<b<<": native runtime table uses nullptr"<<char(10);
+            if(b!=69u)throw std::runtime_error("unexpected original empty SPRANI path");
+            continue;
+        }
+        const auto key=filename_key(raw);const auto it=available.find(key);
+        if(it==available.end()){
+            ++unavailable_banks;std::cerr<<"unverified registered animation bank "<<b<<" path "<<raw<<": fixture unavailable"<<char(10);
+            if(b!=0x20u||key!="ani_spranioll_logo")throw std::runtime_error("unexpected missing registered SPRANI fixture");
+            continue;
+        }
+        names.push_back({b,it->second});
+    }
+    if(names.size()!=41u||null_banks!=0u||empty_banks!=1u||unavailable_banks!=1u)
+        throw std::runtime_error("registered SPRANI table/input inventory changed");
+    PcSprite2dState pristine;
+    std::array<std::vector<std::uint8_t>,PcSpriteBankCount> guest_pristine;
+    struct Root{std::uint32_t bank,root;};std::vector<Root> roots;
+    unsigned relocation_cases=0;std::uint64_t relocated_bytes=0;
+    const char* capture_dir=std::getenv("OR2_SPRANI_RELOCATION_OUTPUT");
+    if(capture_dir&&!std::filesystem::is_directory(capture_dir))throw std::runtime_error("SPRANI capture directory unavailable");
+    const char* mutation=std::getenv("OR2_SPRANI_LOADER_MUTATION");
+    if(mutation&&std::string(mutation)!="last-byte")throw std::runtime_error("unsupported loader detector mutation");
+    for(const auto& item:names){
+        const auto b=item.bank;const auto input=load_any(item.path.c_str());std::string error;
+        if(!pc_sprite_bank_load_animation(pristine.banks[b],b,input,error))
+            throw std::runtime_error("registered animation rejected: "+item.path+": "+error);
+        auto& native_image=pristine.banks[b].animation;
+        if(mutation&&!relocation_cases&&!native_image.empty())native_image.back()^=1u; // explicit negative control, native copy only
+        const auto base=PcSpraniAnimationBase(b);
+        map_at(base,(std::uint32_t(native_image.size())+0xfffu)&~0xfffu,PROT_READ|PROT_WRITE);
+        // Original input is the untouched raw file payload, never the native relocated image.
+        std::memcpy(reinterpret_cast<void*>(std::uintptr_t(base)),input.data()+4,input.size()-4u);
+        p32(0x9568b8u+b*4u,base);
+        prepare(0x429ac0u);guest_call.eax=b-0x20u;run_original32();
+        const auto* original=reinterpret_cast<const std::uint8_t*>(std::uintptr_t(base));
+        if(capture_dir){
+            auto capture=[&](const char* suffix,const std::uint8_t* bytes,std::size_t size){
+                const auto file=std::filesystem::path(capture_dir)/(std::to_string(b)+suffix);
+                auto* f=std::fopen(file.string().c_str(),"wb");if(!f)throw std::runtime_error("SPRANI capture open failed");
+                const bool ok=std::fwrite(bytes,1,size,f)==size;const auto closed=std::fclose(f);
+                if(!ok||closed)throw std::runtime_error("SPRANI capture write failed");
+            };
+            capture(".raw.bin",input.data()+4,input.size()-4u);
+            capture(".original.bin",original,native_image.size());capture(".native.bin",native_image.data(),native_image.size());
+        }
+        if(std::memcmp(original,native_image.data(),native_image.size())){
+            std::size_t at=0;while(at<native_image.size()&&original[at]==native_image[at])++at;
+            std::cerr<<"SPRANI relocation mismatch bank "<<b<<" offset "<<at<<" bytes "<<native_image.size()<<char(10);
+            throw std::runtime_error("independent original/native SPRANI relocation differs");
+        }
+        guest_pristine[b].assign(original,original+native_image.size());
+        ++relocation_cases;relocated_bytes+=native_image.size();pristine.banks[b].state=2;
+        for(std::uint32_t i=0;i*4u+4u<=native_image.size();++i){
+            std::uint32_t v;std::memcpy(&v,native_image.data()+i*4u,4);if(!v)break;
+            if(const auto root=pc_sprani_scene_root(pristine,(b<<16)|i))roots.push_back({b,root});
+        }
+    }
+    if(roots.empty())throw std::runtime_error("no registered SPRANI scene roots");
+    std::cerr<<"independent SPRANI relocations="<<relocation_cases<<" bytes="<<relocated_bytes
+             <<" registered-null="<<null_banks<<" registered-empty="<<empty_banks<<" registered-unavailable="<<unavailable_banks<<char(10);
     // Textures: 256 fake objects shared by every bank (42A030 returns them, 42DDF0 sizes them).
     struct NativeDevice final:PcD3D9Device{
         std::map<std::uint32_t,std::pair<std::uint32_t,std::uint32_t>> sizes;
@@ -99,7 +169,7 @@ if(only=="sprite_2d_sprani_probe"||only=="sprite_2d_pool_probe"){
         native.sizes[t]={w,h};tex.push_back(t);p32(TexArray+k*4,t);
     }
     for(std::uint32_t b=0;b<PcSpriteBankCount;++b){
-        const bool loaded=b<names.size()&&!pristine.banks[b].animation.empty();
+        const bool loaded=!pristine.banks[b].animation.empty();
         p32(0x956d88+b*0x2c,loaded?2u:0u);p32(0x956d88+b*0x2c+8,loaded?TexArray:0u);
         if(loaded)pristine.banks[b].textures=tex;
     }
@@ -111,8 +181,8 @@ if(only=="sprite_2d_sprani_probe"||only=="sprite_2d_pool_probe"){
     for(unsigned cs=0;cs<cases;++cs){
         const std::string tag=" case "+std::to_string(cs);
         PcSprite2dState s;
-        for(std::uint32_t b=0;b<names.size();++b){if(pristine.banks[b].animation.empty())continue;s.banks[b]=pristine.banks[b];
-            std::memcpy(reinterpret_cast<void*>(std::uintptr_t(PcSpraniAnimationBase(b))),s.banks[b].animation.data(),s.banks[b].animation.size());}
+        for(std::uint32_t b=0;b<PcSpriteBankCount;++b){if(pristine.banks[b].animation.empty())continue;s.banks[b]=pristine.banks[b];
+            std::memcpy(reinterpret_cast<void*>(std::uintptr_t(PcSpraniAnimationBase(b))),guest_pristine[b].data(),guest_pristine[b].size());}
         const auto& pick=roots[rng()%roots.size()];
         const float frame=uni(-5.f,300.f),scale=uni(0.f,1.3f);const std::uint32_t layer=rng()%0x16u;
         // Matrix stack top.
@@ -209,5 +279,5 @@ if(only=="sprite_2d_sprani_probe"||only=="sprite_2d_pool_probe"){
     }
     std::cerr<<"sprani 429460: roots="<<roots.size()<<" banks="<<names.size()<<" queued sprite nodes="<<queued<<" pending masks="<<masks<<" native faults="<<faults<<char(10);
     if(pool_mode)std::cerr<<"pool draws="<<pool_draws_total<<char(10);
-    std::cout<<"{\"routine\":\""<<only<<"\",\"total_cases\":"<<cases<<",\"total_mismatching_cases\":"<<mismatches<<"}"<<'\n';return 0;
+    std::cout<<"{\"routine\":\""<<only<<"\",\"total_cases\":"<<(cases+relocation_cases)<<",\"total_mismatching_cases\":"<<mismatches<<"}"<<'\n';return 0;
 }

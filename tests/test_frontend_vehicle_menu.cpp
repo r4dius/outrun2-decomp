@@ -1,4 +1,5 @@
 #include "platform/frontend_vehicle_menu.hpp"
+#include "enhancements/tweaks.hpp"
 #include <cstdio>
 #include <cstdlib>
 #include <vector>
@@ -27,7 +28,7 @@ struct Fixture {
     bool tick(unsigned keys=0,unsigned held=0,bool colour=false){input.feature_mask=keys;input.device_held=held;s.colour_held_4536c0=colour;s.timer+=1;return frontend_vehicle_menu_control_4c9290(menu,s,result);}
     const FrontendSprite& image(unsigned offset){const auto* p=sprites.get(b.u32(offset+8));CHECK(p);return *p;}
 };
-int main(){
+int main(){outrun::enhancements::set_tweak(outrun::enhancements::Tweak::MenuSelectionWrap,false);   // the PC: no wrap
     for(unsigned unlocked=0;unlocked<2;++unlocked)for(unsigned index=0;index<30;++index)for(unsigned colour=0;colour<8;++colour){
         Fixture f;f.profile.fill(unlocked?255:0);f.menu.cursor_84b0e8=std::int8_t(index%15);f.menu.variant_84b0e9=std::int8_t(index/15);
         f.menu.colours_68eca8[index]=std::int8_t(colour);
@@ -66,5 +67,22 @@ int main(){
         f.fail_pc=0;CHECK(!f.tick()&&f.menu.fault==pc);
     }
     {Fixture f;f.s.external=nullptr;CHECK(!frontend_vehicle_menu_init_4c9010(f.menu,f.s)&&f.menu.fault==0x48c170);}
+    {Fixture f;f.menu.extra_car_available=true;f.menu.cursor_84b0e8=14;
+        f.s.extra_card=[](void*,bool){return true;};
+        CHECK(frontend_vehicle_menu_init_4c9010(f.menu,f.s));
+        CHECK(f.tick(0x2000)&&f.menu.cursor_84b0e8==14);
+        CHECK(f.tick(0,0x2000)&&f.menu.variant_84b0e9==1);
+        CHECK(f.tick(0x2000)&&f.menu.cursor_84b0e8==15);
+        CHECK(frontend_vehicle_menu_display_4c8d70(f.menu,f.s));
+        CHECK(f.tick(4)&&f.result==4);
+        const auto n=f.calls.size();CHECK(f.calls[n-4][1]==ScudF40Model);
+        CHECK(f.calls[n-3][1]==0u);CHECK(f.calls[n-2][1]==1u);
+    }
+    {Fixture f;f.menu.extra_car_available=true;f.menu.variant_84b0e9=1;f.menu.cursor_84b0e8=15;
+        CHECK(frontend_vehicle_menu_init_4c9010(f.menu,f.s));
+        CHECK(f.tick(0x1000)&&f.menu.cursor_84b0e8==14);
+        CHECK(f.tick());CHECK(f.tick(0x2000)&&f.menu.cursor_84b0e8==15);
+        CHECK(f.tick(0,0x2000)&&f.menu.variant_84b0e9==0&&f.menu.cursor_84b0e8==11);
+    }
     std::printf("vehicle menu: %u checks; original sprites/input, all choices/colours, retained navigation and failures\n",checks);
 }

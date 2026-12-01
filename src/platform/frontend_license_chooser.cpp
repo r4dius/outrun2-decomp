@@ -26,18 +26,36 @@ void exit(Bytes b,LicenseChooserState& slide,Calls& c){
     slide.slide=0;slide.step=-38;slide.target=-380;
     c.release(0x258);c.release(0x2f8);b.put32(0x38,5);c(0x4e0d80);
 }
-bool select_mapping(Bytes b,FrontendProfiles& p,unsigned index){
-    if(index>=4)return false;
-    return frontend_profiles_select_448520(p,b.u32(0x9c94+12*index));
+// 448520's tail (448556..4485D5) on a selected license: its SE volume (+D4) through 42EFA0 as
+// v * 0.1 * 128 truncated, its BGM volume (+D0) through 42FC90 as v * 0.1; the two 49A650 calls
+// that follow are bare RETs.
+bool select_448520(FrontendProfiles& p,std::uint32_t slot,Calls* c){
+    if(!frontend_profiles_select_448520(p,slot))return false;
+    if(!c||slot==~0u||!p.active_loaded)return true;
+    std::uint32_t se,bgm;std::memcpy(&se,p.active.data()+0xd4,4);std::memcpy(&bgm,p.active.data()+0xd0,4);
+    volatile float s=float(std::int32_t(se))*0.100000001f;s=s*128.0f;
+    volatile float m=float(std::int32_t(bgm))*0.100000001f;
+    // The selection stands whether or not the screen's owner applies the volumes.
+    if(c->services.call){
+        unsigned ignored{};const unsigned v=unsigned(std::int32_t(s)),w=bits(m);const auto missing=c->services.missing_pc;
+        (void)c->services.call(c->services.user,0x42efa0,0,&v,1,ignored);
+        (void)c->services.call(c->services.user,0x42fc90,0,&w,1,ignored);
+        c->services.missing_pc=missing;
+    }
+    return true;
 }
-bool finish_exit(Bytes b,FrontendProfiles& p,LicenseChooserState& slide){
+bool select_mapping(Bytes b,FrontendProfiles& p,unsigned index,Calls* c){
+    if(index>=4)return false;
+    return select_448520(p,b.u32(0x9c94+12*index),c);
+}
+bool finish_exit(Bytes b,FrontendProfiles& p,LicenseChooserState& slide,Calls* c){
     b.put8(0x35,0);b.put32(0x38,0);b.put32(0x3c,~0u);b.put32(0x4c,0);b.put32(0x48,p.selected);
     if(p.selected!=~0u&&(p.active[0x3f4]&1u)==0){
         slide.restore_slot=b.i8(0x54);
         // This byte indexes the owner's mapping, NOT the save bank. Even -1
         // is a signed mapping read on PC, not an implicit deselect command.
         const auto off=std::size_t(0x9c94+12*int(slide.restore_slot));
-        return frontend_profiles_select_448520(p,b.u32(off));
+        return select_448520(p,b.u32(off),c);
     }return true;
 }
 }
@@ -67,23 +85,22 @@ float license_slide_4e0a70(LicenseChooserState& s){
 bool license_chooser_init_4e19e0(Bytes b,FrontendProfiles& p,LicenseChooserState& slide,LicenseEditorServices& services){
     b.check(0,PcLicenseChooserBytes);Calls c{services};
     if(slide.restore_slot!=-1){
-        if(!frontend_profiles_select_448520(p,unsigned(int(slide.restore_slot))))return false;
+        if(!select_448520(p,unsigned(int(slide.restore_slot)),&c))return false;
         slide.restore_slot=-1;
     }
     b.put8(0x35,0);b.put8(0x34,0);b.put32(0x578,2);b.put32(0x38,0);b.put32(0x3c,~0u);
     c(0x4e0c70);if(!c.ok)return false;
     b.put32(0x4c,0);b.put32(0x48,p.selected);b.put8(0x1323,0);
     c(0x442f20,0,{0,0});
-    // Original 103C803 pushes 0x296 (FC665E71 + 0399A425), then
-    // returns to 4E1A48: this is the eighth argument, not an empty bridge.
+    // 0x296 is the eighth argument.
     c(0x440ea0,0,{4,0x295,~0u,~0u,~0u,~0u,8,0x296});return c.ok;
 }
-bool license_chooser_reset_4e1a70(Bytes b,FrontendProfiles& p,LicenseChooserState& slide){
-    b.check(0,PcLicenseChooserBytes);return finish_exit(b,p,slide);
+bool license_chooser_reset_4e1a70(Bytes b,FrontendProfiles& p,LicenseChooserState& slide,LicenseEditorServices& services){
+    b.check(0,PcLicenseChooserBytes);Calls c{services};return finish_exit(b,p,slide,&c);
 }
 bool license_chooser_suspend_4e1ac0(Bytes b,FrontendProfiles& p,LicenseChooserState& slide,LicenseEditorServices& services){
     b.check(0,PcLicenseChooserBytes);Calls c{services};
-    c(16,0x9d54);c(0x4eda60,0xb004);if(!c.ok||!finish_exit(b,p,slide))return false;
+    c(16,0x9d54);c(0x4eda60,0xb004);if(!c.ok||!finish_exit(b,p,slide,&c))return false;
     // 4D8 and the special panel are deliberately absent from this PC suspend
     // entry. Their owner/destructor lifecycle must not be conflated with it.
     for(unsigned off:{0x1b8u,0x258u,0x2f8u,0x398u,0x438u})c.release(off);
@@ -111,10 +128,10 @@ bool license_chooser_context_4e1cf0(Bytes b,FrontendProfiles& p,LicenseChooserSt
             if(answer==1){
                 b.put8(0x1323,1);c(0x416500,0,{b.u32(mapping)});if(!c.ok)return false;
                 if(b.u32(mapping)==p.selected){
-                    if(index>0){b.put32(0x44,index-1);if(!select_mapping(b,p,index-1))return false;}
+                    if(index>0){b.put32(0x44,index-1);if(!select_mapping(b,p,index-1,&c))return false;}
                     else{b.put32(0x44,1);
-                        if(b.u32(0x3c)==1){if(!frontend_profiles_select_448520(p,~0u))return false;}
-                        else if(!select_mapping(b,p,1))return false;
+                        if(b.u32(0x3c)==1){if(!select_448520(p,~0u,&c))return false;}
+                        else if(!select_mapping(b,p,1,&c))return false;
                     }
                 }
                 c(0x416420);c(16);c(4);
@@ -128,7 +145,7 @@ bool license_chooser_context_4e1cf0(Bytes b,FrontendProfiles& p,LicenseChooserSt
         switch(b.u32(0xb004)){
         case 0:
             if(b.u8(mapping+8))break;
-            if(!select_mapping(b,p,index))return false;
+            if(!select_mapping(b,p,index,&c))return false;
             if(index==b.u32(0x3c)){
                 p.active[0x3f4]|=1;c(0x465eb0,0,{0x219});if(!c.ok)return false;
                 frontend_license_name_4dd590(p.active,services.name_text);b.put32(4,24);b.put32(0x578,4);
@@ -142,7 +159,7 @@ bool license_chooser_context_4e1cf0(Bytes b,FrontendProfiles& p,LicenseChooserSt
         case 1:
             b.put32(4,24);b.put32(0x578,4);services.editing_existing=1;
             if(b.u32(mapping)!=p.selected){slide.restore_slot=static_cast<std::int8_t>(p.selected);
-                if(!select_mapping(b,p,index))return false;}
+                if(!select_mapping(b,p,index,&c))return false;}
             // Editing an existing slot does not write common.dat here.
             slide.slide=0;slide.step=-38;slide.target=-380;c(0x4e1680);
             if(c.ok)exit(b,slide,c);
@@ -203,7 +220,7 @@ bool license_chooser_tick_4e2970(Bytes b,FrontendProfiles& p,LicenseChooserState
         if(action==0){
             if(b.u32(0x44)==b.u32(0x3c)){
                 b.put32(0x54,p.selected);
-                if(!select_mapping(b,p,b.u32(0x44)))return false;
+                if(!select_mapping(b,p,b.u32(0x44),&c))return false;
                 p.active[0x3f4]|=1;c(0x465eb0,0,{0x219});
                 if(c.ok)frontend_license_name_4dd590(p.active,services.name_text);
                 b.put32(4,24);b.put32(0x578,4);exit(b,slide,c);
@@ -226,7 +243,7 @@ bool license_chooser_tick_4e2970(Bytes b,FrontendProfiles& p,LicenseChooserState
     case 5:
         c.position(480,license_slide_4e0a70(slide));c.tick(0x1b8);
         if(slide.slide==-380){
-            if(!finish_exit(b,p,slide))return false;
+            if(!finish_exit(b,p,slide,&c))return false;
             c.release(0x1b8);result=b.u32(0x578);
         }break;
     case 6:case 7:{

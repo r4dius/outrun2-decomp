@@ -1,0 +1,11 @@
+--- a/src/platform/race_sound_runtime.cpp
++++ b/src/platform/race_sound_runtime.cpp
+@@ -25,7 +25,7 @@
+     NativeRaceSound& s;
+     PcRaceMemory& area;                       // AREA owner memory (7D2D80.. block, course records)
+     Binding(NativeRuntimeContext& ctx,NativeRaceSound& snd,PcRaceMemory& a):c(ctx),s(snd),area(a){}
+-    void routed(std::uint32_t pc){++s.routed[pc];}
++    void routed(std::uint32_t){}   // Vita R18m: no per-call map count
+     // 44C8D0 over the area memory (count [7D33C4], records [7D33BC]).
+     std::uint32_t find_stage(std::uint32_t key){
+         const std::int32_t n=area.i32(0x7d33c4u);if(n<=0)return 0u;

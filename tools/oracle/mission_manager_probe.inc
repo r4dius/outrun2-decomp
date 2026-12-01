@@ -8,7 +8,7 @@ if(only=="mission_manager_probe"){
     // and 47CF40 are capture stubs with scripted results.
     using namespace outrun::platform;
     constexpr unsigned base=0x3a700000,rows=base+0x2000,trace=base+0x8000,config=base+0xc000;
-    map_at(base,0x20000,PROT_READ|PROT_WRITE|PROT_EXEC);map_original_arithmetic_bridge(file);
+    map_at(base,0x20000,PROT_READ|PROT_WRITE|PROT_EXEC);
     for(unsigned page:{0x836000u,0x67e000u,0x688000u,0x7c2000u,0x780000u})
         if(mprotect(reinterpret_cast<void*>(page),4096,PROT_READ|PROT_WRITE))throw std::runtime_error("mission manager globals");
     auto stub=[](unsigned pc,unsigned value,unsigned short pop=0){std::array<std::uint8_t,8> code{0xb8,0,0,0,0,0xc2,0,0};
@@ -25,7 +25,7 @@ if(only=="mission_manager_probe"){
             code.insert(code.end(),{0x89,0x82});imm(trace+20+4*i);}
         code.insert(code.end(),{0xff,0x05});imm(trace);code.push_back(0xa1);imm(result_slot);code.push_back(0xc3);install(pc,code);};
     RaceAssetPack races;std::string error;
-    if(!load_race_asset_pack_file("../OutRun2006 Coast 2 Coast (FXT)/Scripts/bin/Races.bin",races,&error))throw std::runtime_error(error);
+    if(!load_race_asset_pack_file(oracle_asset_path("Scripts/bin/Races.bin").c_str(),races,&error))throw std::runtime_error(error);
     std::memcpy(reinterpret_cast<void*>(rows),races.bytes.data()+races.races_offset,races.race_count*0x44);
     stub(0x4f1a90,rows);stub(0x4f1ba0,races.race_count);stub(0x580c38,0); // CRT free of the (unallocated) 836354 buffer
     capture(0x4f12a0,4,config+0);capture(0x4f1210,2,config+4);capture(0x44d720,10,config+8);capture(0x47cf40,2,config+12);
@@ -102,7 +102,7 @@ if(only=="mission_manager_probe"){
     // Races record (tokens are the EXE descriptor addresses, readable here).
     {
         if(mprotect(reinterpret_cast<void*>(0x7d3000),4096,PROT_READ|PROT_WRITE))throw std::runtime_error("course globals");
-        CourseAssetPack course;{std::vector<std::uint8_t> csc,pack;std::FILE* f=std::fopen("../OutRun2006 Coast 2 Coast (FXT)/Scripts/bin/csc_data_cvt.bin","rb");if(!f)throw std::runtime_error("csc_data_cvt.bin");csc.resize(CourseCvtBlobBytes);const auto got=std::fread(csc.data(),1,csc.size(),f);std::fclose(f);if(got!=csc.size())throw std::runtime_error("csc_data_cvt.bin size");// descriptors from the player's EXE image (OR2_EXE), course records from the retail file
+        CourseAssetPack course;{std::vector<std::uint8_t> csc,pack;std::FILE* f=std::fopen(oracle_asset_path("Scripts/bin/csc_data_cvt.bin").c_str(),"rb");if(!f)throw std::runtime_error("csc_data_cvt.bin");csc.resize(CourseCvtBlobBytes);const auto got=std::fread(csc.data(),1,csc.size(),f);std::fclose(f);if(got!=csc.size())throw std::runtime_error("csc_data_cvt.bin size");// descriptors from the player's EXE image (OR2_EXE), course records from the retail file
         if(!build_course_asset_pack(csc,pack,&error)||!parse_course_asset_pack(pack.data(),pack.size(),course,&error))throw std::runtime_error(error);}
         const auto tables=outrun::driving::course_descriptor_tables_r078(course.descriptors);
         const unsigned records_guest=base+0x14000;

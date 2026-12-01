@@ -1,6 +1,8 @@
 #include "platform/course_world_runtime.hpp"
 #include "platform/pc_vehicle_control.hpp"
 #include "driving/pc_ground_collision.hpp"
+#include "driving/pc_car_services.hpp"
+#include "driving/pc_common_control.hpp"
 #include "driving/pc_suspension.hpp"
 #include "driving/pc_wheel_dynamics.hpp"
 #include <algorithm>
@@ -23,9 +25,46 @@ void put16(std::vector<std::uint8_t>& bytes,std::size_t at,std::uint16_t value){
 void put32(std::vector<std::uint8_t>& bytes,std::size_t at,std::uint32_t value){
     for(unsigned i=0;i<4u;++i)bytes[at+i]=std::uint8_t(value>>(i*8u));
 }
+void check_lighting_sections(){
+    constexpr unsigned count=2,base=0x20040;
+    const std::array<unsigned,8> sections{base,base+2,base+4,base+132,
+        base+228,base+230,base+234,base+266};
+    std::vector<std::uint8_t> raw(4u+sections[7]+count*4u);
+    put32(raw,0,unsigned(raw.size()-4u));std::memcpy(raw.data()+4,"COLI0200",8);
+    put32(raw,12,count);put32(raw,20,64);
+    for(unsigned i=0;i<8;++i)put32(raw,24+i*4,sections[i]);
+    raw[4+sections[4]]=9;raw[4+sections[4]+1]=10;
+    const std::array<std::uint8_t,8> authored{32,64,96,128,160,192,224,255};
+    std::memcpy(raw.data()+4+sections[7],authored.data(),authored.size());
+    platform::CourseCollisionPack pack{};std::string error;
+    require(platform::parse_pc_coli0200(raw.data(),raw.size(),pack,&error),"lighting fixture admitted");
+    const auto rates=platform::course_collision_light_rates(pack);
+    const auto surfaces=platform::course_collision_surface_codes(pack);
+    require(surfaces.u8(0)==9&&surfaces.u8(1)==10,"surface +24 starts after size prefix");
+    std::array<std::uint8_t,0x234> car{};driving::Bytes e(car.data(),car.size());
+    e.put32(0x1f4,201);
+    driving::PcOfsLeftLaneInputs in{};in.points={driving::CourseProbe{0,0,0},
+        driving::CourseProbe{10,0,0},driving::CourseProbe{20,0,0},driving::CourseProbe{30,0,0}};
+    for(unsigned polygon=0;polygon<count;++polygon){
+        in.selector=std::int32_t(polygon);in.rates=driving::pc_lane_rates_43d130(in.selector,&rates);
+        for(unsigned corner=0;corner<4;++corner){
+            e.putf(0x14,float(corner)*10.f);
+            driving::calc_ofs_left_lane_4a45f0(e,in);
+            require(e.f32(0x58)==float(authored[polygon*4u+corner])*0.0039215688593685627f,
+                    "nearest corner brightness reads authored lighting bytes");
+        }
+    }
+    const auto retained=pack.pc_coli0200;
+    raw.pop_back();put32(raw,0,unsigned(raw.size()-4u));
+    require(!platform::parse_pc_coli0200(raw.data(),raw.size(),pack,&error)&&pack.pc_coli0200==retained,
+            "truncated lighting section rejects without replacing retained course");
+}
 void check_layout(const platform::CourseCollisionPack& pack,unsigned total,unsigned primary,
                   unsigned lengths,unsigned lists){
     const auto table=platform::course_collision_tables(pack);
+    const auto direct_lengths=platform::course_collision_lengths(pack);
+    require(direct_lengths.data()==table.runs.lengths.data()&&direct_lengths.size()==table.runs.lengths.size(),
+            "length-only consumers retain the original source view without constructing unrelated tables");
     require(table.runs.header.u32(8u)==total&&table.runs.header.u32(12u)==primary,
             "native header must exclude file size prefix and distinguish primary/total");
     require(pack.pc_layout.primary_length_count==lengths&&
@@ -39,6 +78,18 @@ void check_layout(const platform::CourseCollisionPack& pack,unsigned total,unsig
         require(pack.quads[i].center_xz[0]==source.f32(at+48u)&&
                 pack.quads[i].center_xz[1]==source.f32(at+56u),
                 "source center is X/Z, not Y/Z");
+    }
+    const auto surfaces=platform::course_collision_surface_codes(pack);
+    const auto rates=platform::course_collision_light_rates(pack);
+    require(surfaces.size()==total&&rates.size()==std::size_t(total)*4u,
+            "surface and vehicle-lighting views cover exactly the source polygons");
+    for(unsigned polygon=0;polygon<total;++polygon){
+        require(surfaces.u8(polygon)==source.u8(4u+table.runs.header.u32(0x24)+polygon),
+                "wall surface codes exclude the file size prefix");
+        const auto values=driving::pc_lane_rates_43d130(std::int32_t(polygon),&rates);
+        for(unsigned corner=0;corner<4;++corner)
+            require(values[corner]==float(source.u8(4u+table.runs.header.u32(0x30)+polygon*4u+corner))*0.0039215688593685627f,
+                    "car brightness uses the original four lighting bytes, not neighbouring sections");
     }
     for(unsigned length=0;length<lengths;++length){
         std::int32_t first=-9,last=-9;
@@ -131,6 +182,12 @@ void check_owner(const platform::CourseCollisionPack& pack){
             moved.lane(0u).pc_coli0200==expected,"move detaches source and rebuilds views");
     auto assigned=platform::CourseWorldRuntime{};assigned=moved;
     moved.reset();require(assigned.query_ready(),"copy assignment has no self-pointer alias");
+    const auto local_generation=assigned.generation();assigned=assigned;
+    require(assigned.generation()==local_generation,"self-copy preserves live world generation");
+    auto replacement=assigned;assigned=replacement;
+    require(assigned.generation()>local_generation&&assigned.query_ready(),"copy replacement advances destination generation even when source matches");
+    const auto before_move_generation=assigned.generation();assigned=std::move(replacement);
+    require(assigned.generation()>before_move_generation&&assigned.query_ready()&&!replacement.lane_loaded(0),"move replacement advances destination generation and detaches source");
     const auto generation=assigned.generation();auto bad=expected;bad[0]^=1u;
     require(!assigned.admit_lane(0u,bad.data(),bad.size(),{},&error)&&
             assigned.generation()==generation&&assigned.query_ready()&&
@@ -208,6 +265,7 @@ int main(int argc,char** argv){
         if(argc!=7){std::fprintf(stderr,"usage: test_course_world_runtime COL2 DRV1 total primary lengths lists\n");return 2;}
         platform::CourseCollisionPack pack{};std::string error;
         require(platform::load_course_collision_pack_file(argv[1],pack,&error),"owned COLI0200 pack loads");
+        check_lighting_sections();
         check_layout(pack,unsigned(std::stoul(argv[3])),unsigned(std::stoul(argv[4])),
                      unsigned(std::stoul(argv[5])),unsigned(std::stoul(argv[6])));
         check_rejections(pack);check_owner(pack);check_ground_chain(pack,argv[2]);

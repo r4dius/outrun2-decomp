@@ -1,15 +1,18 @@
+#include <algorithm>
+#include <cstddef>
 // PART_EFC core: nlParticle source/particle management, init and the
 // function-pointer dispatch. See race_particles.hpp.
 #include "platform/race_particles_port.hpp"
 namespace outrun::platform {
 using namespace particles_detail;
 namespace particles_detail {
+std::uint32_t tire_smoke_work(PcParticleContext&,std::uint32_t&);
 // Effect functions (race_particles_effects.cpp).
 void make_plcar_param_41bd50(P&);
 void make_occar_param_41c190(P&);
 void pc_tire_smoke_init_41c420(P&);
-void pc_tire_smoke_req_41c570(P&);
-void oc_tire_smoke_req_41c940(P&);
+void pc_tire_smoke_req_41c570(P&,std::uint32_t&);
+void oc_tire_smoke_req_41c940(P&,std::uint32_t&);
 void spark_init_41d6b0(P&);
 void spark_req_41d810(P&);
 void gravel_init_41de20(P&);
@@ -69,11 +72,10 @@ void particles_born_418350(PcParticleContext& pc,std::uint32_t particle){
 }
 // 418420 nlParticleGetWork(EAX = id): a free record of source id (popped
 // from its free stack, or the first record without a function), 0 when
-// full; the source becomes the current one. The entry is a protected VM
-// jump ([103998C] -> 1043030); measured by the oracle: it performs
-// `imul eax,eax,0x84` and resumes at 418426 (the Lindbergh
-// nlParticleGetWork has the same body).
-std::uint32_t particles_get_work_418420(PcParticleContext& pc,std::uint32_t id){
+// full; the source becomes the current one (418420: imul eax,eax,0x84; the
+// Lindbergh nlParticleGetWork has the same body).
+namespace {
+std::uint32_t particle_work(PcParticleContext& pc,std::uint32_t id,std::uint32_t* prefix){
     P p(pc);
     const std::uint32_t source_at=source_address(id);
     auto& src=p.at<ParticleSource>(source_at);
@@ -83,9 +85,44 @@ std::uint32_t particles_get_work_418420(PcParticleContext& pc,std::uint32_t id){
         --src.free_count;
         return p.u(src.free_list+std::uint32_t(src.free_count)*4u);
     }
-    for(std::uint32_t k=0,a=src.buffer;k<src.slots;++k,a+=src.stride)
-        if(p.at<Particle>(a).function==0)return a;
-    return 0;
+    // Keep the original first-free-slot order. A single read view is only
+    // valid when every complete record belongs to the same mapped span.
+    constexpr auto callback_offset=offsetof(Particle,function);
+    static_assert(callback_offset==0x1cu);
+    const auto slots=src.slots, stride=src.stride, buffer=src.buffer;
+    // Lazy fills can change earlier records as a side effect of a read.
+    const bool reads_may_fill=p.m.current_prefix_view().reads_may_fill;
+    const auto first=prefix&&!reads_may_fill?std::min(*prefix,slots):0u;
+    auto index=first;
+    bool bounded=false;
+    if(index<slots&&stride>=sizeof(Particle)&&
+       !reads_may_fill){
+        const auto extent=std::uint64_t(slots-1u)*stride+sizeof(Particle);
+        if(extent<=std::size_t(-1)&&std::uint64_t(buffer)+extent<=0x100000000ull&&
+           p.m.mapped(buffer,static_cast<std::size_t>(extent))){
+            const driving::Bytes records(p.m.at(buffer,static_cast<std::size_t>(extent),true),static_cast<std::size_t>(extent));
+            bounded=true;
+            for(;index<slots;++index){
+                if(records.u32(std::size_t(index)*stride+callback_offset)==0u)break;
+            }
+        }
+    }
+    if(!bounded){
+        for(;index<slots;++index){
+            if(p.at<Particle>(buffer+index*stride).function==0u)break;
+        }
+    }
+    // A failed birth can leave the selected slot empty. Remember that slot,
+    // not its successor. Requests in this batch never free an earlier record.
+    if(prefix)*prefix=reads_may_fill?0u:index;
+    return index<slots?buffer+index*stride:0u;
+}
+}
+std::uint32_t particles_get_work_418420(PcParticleContext& pc,std::uint32_t id){
+    return particle_work(pc,id,nullptr);
+}
+std::uint32_t particles_detail::tire_smoke_work(PcParticleContext& pc,std::uint32_t& prefix){
+    return particle_work(pc,SourceTireSmoke,&prefix);
 }
 // 418540 (EAX = buffer, ESI = source): runs every particle's function and
 // counts the live ones; free records go on the free stack when the source
@@ -112,8 +149,7 @@ void particles_source_ctrl_418540(PcParticleContext& pc,std::uint32_t buffer,std
     src.live=live;
 }
 // 41FF70(EAX = colour, a, r, g, b): each channel (unsigned, x87) times its
-// factor, truncated by _ftol2, low byte. The 41FF78 relocated snippet
-// (40EAAD) is `and eax,[1039DE0]` = `and eax,0xFF` (EXE value).
+// factor, truncated by _ftol2, low byte (41FF78: and eax,0xFF).
 std::uint32_t particles_colour_scale_41ff70(PcParticleContext&,std::uint32_t colour,float fa,float fr,float fg,float fb_){
     auto chan=[](std::uint32_t v,float k){X x=X(std::int32_t(v));if(std::int32_t(v)<0)x=x+X(4294967296.0f);return ftol(x*X(k));};
     std::uint32_t ebx=chan((colour>>16)&0xffu,fr)&0xffu;
@@ -139,8 +175,10 @@ void particles_call(PcParticleContext& pc,std::uint32_t fn,std::uint32_t a0,std:
     // caller latches it); nothing is executed in its place.
     p.call(fn,{a0,a1});
 }
-// 41FB10 then 41C420 alone (the goal camera script op 21): the tire marks and the tire smoke reset.
-void particles_tire_reset_41fb10_41c420(PcParticleContext& pc){P p(pc);tire_mark_init_41fb10(p);pc_tire_smoke_init_41c420(p);}
+// 41FB10 (tire marks) and 41C420 (tire smoke) alone, outside 41BBF0: the goal camera script
+// calls 41FB10 in op 16 and 41FB10 then 41C420 in op 21.
+void particles_tire_marks_41fb10(PcParticleContext& pc){P p(pc);tire_mark_init_41fb10(p);}
+void particles_tire_smoke_41c420(PcParticleContext& pc){P p(pc);pc_tire_smoke_init_41c420(p);}
 // 41BBF0 ParticleEfc_Init: the eleven sources from the template, then each
 // effect's setup (the arcade ending mode 0x18 only has 420470).
 void particles_init_41bbf0(PcParticleContext& pc){
@@ -160,6 +198,7 @@ void particles_init_41bbf0(PcParticleContext& pc){
 // active source's particles.
 void particles_control_41bc60(PcParticleContext& pc){
     P p(pc);
+    particles_history_take_41bc60(p);   // port: frame_rate (particles_display_41bd10)
     const std::uint32_t car=p.u(PlayerCar);
     make_plcar_param_41bd50(p);
     make_occar_param_41c190(p);
@@ -177,7 +216,15 @@ void particles_control_41bc60(PcParticleContext& pc){
     if(spark)spark_req_41d810(p);
     if(requests){
         gravel_req_41df00(p);grass_req_41e440(p);water_req_41e9f0(p);misc_req_41ef00(p);backfire_req_41f5f0(p);
-        pc_tire_smoke_req_41c570(p);oc_tire_smoke_req_41c940(p);tire_mark_req_41fb50(p);
+        // Only this request batch may advance the prefix. The following
+        // source control can kill existing particles, so the next tick starts at zero.
+        std::uint32_t tire_smoke_prefix=0;
+        // Cabinet tires retain full grip through the countdown, including a
+        // normal (non-warped) start at full throttle. PC spins its wheels and
+        // fills the camera with burnout smoke. Keep that PC behavior, while
+        // the arcade visual profile waits for GO before requesting player smoke.
+        if(!pc.arcade_start_locked)pc_tire_smoke_req_41c570(p,tire_smoke_prefix);
+        oc_tire_smoke_req_41c940(p,tire_smoke_prefix);tire_mark_req_41fb50(p);
     }
     glow_colour_4160f0(p);
     for(std::uint32_t id=0;id<ParticleSourceCount;++id){

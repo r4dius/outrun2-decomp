@@ -7,7 +7,6 @@ if(only=="object_db_probe"){
     // 7D25E0, the flag 7D25E4, 7C27F0/7C27F4 and every lookup result.
     using namespace outrun::platform;
     const bool inject=argc>6&&std::string(argv[6])=="inject-mismatch";
-    map_original_arithmetic_bridge(file);   // 580CB0 qsort enters through jmp [1039C00]
     for(std::uint32_t page=0x62f000u;page<0x98d000u;page+=0x1000u)mprotect(reinterpret_cast<void*>(page),4096,PROT_READ|PROT_WRITE);
     constexpr std::uint32_t File=0x3a800000u,Stubs=0x3a850000u,Name=0x3a851000u;
     map_at(File,0x40000,PROT_READ|PROT_WRITE);map_at(Stubs,0x2000,PROT_READ|PROT_WRITE|PROT_EXEC);

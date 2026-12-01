@@ -2,8 +2,7 @@
 // Parent key 43 (factory 441AB0, 0x28FC bytes): the Showroom, where OutRun
 // Miles buy cars, colours, music and the other unlocks. Owner 4D4230, vtable
 // 5CBEE8: destroy 4D5B20 (4D5760), init 4D4A30, control 4D5880, display
-// 4D4350, suspend 4D4B70, input 48F5F0. Read from the Steam build (the
-// retail EXE routes this owner through its protection).
+// 4D4350, suspend 4D4B70, input 48F5F0. Read from the Steam build.
 //
 // Layout: 30 records of 0x1C bytes at +34 (+34 unlocked, +38 model, +3C
 // unlock bit, +40 menu index, +44 affordable, +45 preview colour, +46..+4D

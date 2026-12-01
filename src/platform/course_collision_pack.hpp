@@ -60,6 +60,12 @@ bool parse_pc_coli0200(const std::uint8_t* data,std::size_t size,
 driving::CourseCollisionTables course_collision_tables(
     const CourseCollisionPack& pack,std::uint32_t load_type=0u);
 driving::Bytes course_collision_grid(const CourseCollisionPack& pack);
+// The length-only consumers do not need polygon, normal, grid or range views.
+driving::Bytes course_collision_lengths(const CourseCollisionPack& pack);
+// Per-polygon attributes: header +24 (surface code) and +30 (four
+// lighting bytes). Both offsets exclude the file's four-byte size prefix.
+driving::Bytes course_collision_surface_codes(const CourseCollisionPack& pack);
+driving::Bytes course_collision_light_rates(const CourseCollisionPack& pack);
 
 bool parse_course_collision_pack(const std::uint8_t* data,std::size_t size,
                                  CourseCollisionPack& pack,std::string* error=nullptr);

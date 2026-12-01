@@ -1,4 +1,6 @@
 #include "driving/pc_race_camera.hpp"
+#include "enhancements/camera_znear.hpp"
+#include "enhancements/camera_views.hpp"
 #include <array>
 #include "driving/pc_x87.hpp"
 #include <cmath>
@@ -81,7 +83,7 @@ float race_camera_yaw_483110(Bytes cam,Bytes car){
 }
 void race_camera_car_matrices_484810(Bytes cam,Bytes car,PcMatrixStack& s,Bytes table){
     const std::int32_t view=cam.i8(0x34a);
-    const Bytes t=table.sub(std::size_t(std::int64_t(view)*0x34+0),0x34);            // bridge 484818
+    const Bytes t=table.sub(std::size_t(std::int64_t(view)*0x34+0),0x34);            // 484818
     pc_matrix_push(s);pc_matrix_identity(s);
     rotate_word_y(s,car,0x2e);rotate_word_x(s,car,0x2c);
     CourseProbe v{0.f,0.f,t.f32(0x2c)};v=pc_matrix_point(s,v);
@@ -115,7 +117,8 @@ void race_camera_save_4833e0(Bytes c,std::uint16_t cx){
     copy_words(c,0x110,c,0xe0,3);
     const std::int16_t before=c.i16(0x33c);
     copy_words(c,0x11c,c,0xec,3);
-    c.put32(0x134,c.u32(0x130));c.put32(0x350,c.u32(0x34c));c.put32(0xa8,c.u32(0xa4));
+    c.put32(0x134,c.u32(0x130));c.put32(0x350,c.u32(0x34c));
+    c.put32(0xa8,enhancements::camera_views_saved_fov(c.u32(0xa4),c.u32(0xac)));   // Port: smooth_view_blend (the base FOV)
     c.put32(0xcc,c.u32(0xc4));c.put32(0xd0,c.u32(0xc8));c.put32(0x35c,c.u32(0x358));
     c.put16(0x33c,cx);
     if(before>0)c.put16(0x368,std::uint16_t(c.i16(0x368)+1));else c.put16(0x368,0);
@@ -274,7 +277,7 @@ void view_blend_483600(Bytes c,Bytes car,Bytes e,float t,PcMatrixStack& s){
 }
 void race_camera_eye_look_485590(Bytes car,Bytes c,Bytes e,std::int32_t frames,PcMatrixStack& s,const PcRaceCameraInputs& in){
     std::array<std::uint32_t,6> saved{};for(unsigned k=0;k<6;++k)saved[k]=e.u32(k*4);
-    const std::int8_t view=c.i8(0x34a);                                          // bridge 4855C8
+    const std::int8_t view=c.i8(0x34a);                                          // 4855C8
     const std::int32_t model=car.i8(0x11);
     if(view==1){
         const Bytes m=in.live_818bb0.sub(std::size_t(model)*0x24,0x24);
@@ -283,12 +286,13 @@ void race_camera_eye_look_485590(Bytes car,Bytes c,Bytes e,std::int32_t frames,P
     }else if(view>=2&&view<=0x15){
         const Bytes m=in.live_813750.sub(std::size_t((view-2)*0x1e + model)*0x24,0x24);
         copy_words(e,0,m,0,3);copy_words(e,0xc,m,0xc,3);
+        enhancements::camera_views_custom_eye(c,e,view);                         // Port: CUSTOM VIEW's eye / target
     }else if(view==0x1b||view==0x1c)e.putf(0x10,car.f32(0x2dc)+e.f32(0x10));
     e.putf(8,e.f32(8)-e.f32(0x2c));
     eye_swing_483ce0(c,car,e,in.live_813750);
     const std::int16_t n=c.i16(0x33c);
     if(n!=0){
-        const float f=frames==0?1.f:float(std::int32_t(n))/float(frames);
+        const float f=enhancements::camera_views_blend_weight(frames==0?1.f:float(std::int32_t(n))/float(frames));   // Port: smooth_view_blend
         c.putf(0x364,f);
         view_blend_483600(c,car,e,f,s);
         c.put16(0x33c,std::uint16_t(c.i16(0x33c)-1));
@@ -320,12 +324,30 @@ void race_camera_start_485250(Bytes c,PcMatrixStack& s,PcCameraDevice& d,const P
 void race_camera_race_4858d0(Bytes c,PcMatrixStack& s,PcCameraDevice& d,const PcCameraScreen& screen,
     const PcCameraBlend& blend,const PcRaceCameraInputs& in){
     Bytes car=in.car;
+    const enhancements::CameraZnearScope znear(false,car.size()?car.i8(0x11):0);   // Port: z_precision_fix
     copy_words(c,0xd4,car,0x14,3);
     race_camera_car_matrices_484810(c,car,s,in.live_818fe8);
     if(c.i16(0x340)==0)race_camera_view_timers_4832f0(c,car,in.network_7f9460_60,in.game_variant_780258);
-    if(in.steering_82e7ec==0u)race_camera_view_switch_484a40(c,in.feature_mask_7d6778,in.byte_780270);
-    const std::int32_t view=c.i8(0x34a);
-    race_camera_eye_look_485590(car,c,in.live_818fe8.sub(std::size_t(std::int64_t(view)*0x34),0x34),0x1e,s,in);
+    if(in.steering_82e7ec==0u){
+        // Port: camera views (enhancements/camera_views.hpp): the player step of 484A40 (no crash
+        // view running) goes on through the added views.
+        const std::int8_t before=c.i8(0x34a);
+        const bool step=(in.feature_mask_7d6778&0x40000u)!=0u&&in.byte_780270==0u&&(c.i16(0x340)==0||c.u8(0x360)==0xeu)&&c.i16(0x344)==0;
+        race_camera_view_switch_484a40(c,in.feature_mask_7d6778,in.byte_780270);
+        enhancements::camera_views_step(c,before,step);
+    }
+    const std::int8_t game_view=c.i8(0x34a);
+    const std::int32_t view=enhancements::camera_views_frame_view(c);           // Port: look-back while held
+    if(view!=game_view)c.put8(0x34a,std::uint8_t(view));
+    race_camera_eye_look_485590(car,c,enhancements::camera_views_entry(c,in.live_818fe8.sub(std::size_t(std::int64_t(view)*0x34),0x34),std::int8_t(view)),0x1e,s,in);
+    if(view!=game_view)c.put8(0x34a,std::uint8_t(game_view));
+    enhancements::camera_views_tv(c,car,in.ground_43eb60);                      // Port: the TV view
+    enhancements::camera_views_orbit(c,car);                                    // Port: the right-stick look (camera_views.hpp)
+    // Port diagnostic: OR2_CAM_TRACE, the eye / target relative to the car, the view and the blend count.
+    if(static const bool trace=std::getenv("OR2_CAM_TRACE")!=nullptr;trace)
+        std::fprintf(stderr,"[cam] view %d blend %d eye %.3f %.3f %.3f target %.3f %.3f %.3f fov %.4f yaw %.4f\n",c.i8(0x34a),c.i16(0x33c),
+            c.f32(0xf8)-car.f32(0x14),c.f32(0xfc)-car.f32(0x18),c.f32(0x100)-car.f32(0x1c),
+            c.f32(0x104)-car.f32(0x14),c.f32(0x108)-car.f32(0x18),c.f32(0x10c)-car.f32(0x1c),c.f32(0xa4),c.f32(0x130));
     if(in.network_7f9460_60!=0u){                                               // 55A930: LAN session
         if(c.u32(0x354)!=0u){c.put32(0x37c,0);c.put32(0x378,0);}
         else{
@@ -358,6 +380,8 @@ void race_camera_race_4858d0(Bytes c,PcMatrixStack& s,PcCameraDevice& d,const Pc
     }
     race_camera_angles_484df0(c);
     camera_project_484bd0(c,s,d,screen,blend);
+    // Port: the cockpit head turn's cabin lock (camera_views.hpp), from the view this frame ran.
+    enhancements::camera_views_cockpit_lock(c,car,in.live_818fe8.sub(std::size_t(std::int64_t(view)*0x34),0x34).f32(0x2c));
 }
 void race_camera_start_lan_485300(Bytes c,PcMatrixStack& s,PcCameraDevice& d,const PcCameraScreen& screen,
     const PcCameraBlend& blend,const PcRaceCameraInputs& in){
@@ -432,6 +456,7 @@ void race_camera_demo_485b40(Bytes c,PcMatrixStack& s,PcCameraDevice& d,const Pc
 void race_camera_goal_4853d0(Bytes c,PcMatrixStack& s,PcCameraDevice& d,const PcCameraScreen& screen,
     const PcCameraBlend& blend,const PcRaceCameraInputs& in){
     Bytes car=in.car;
+    const enhancements::CameraZnearScope znear(true,car.size()?car.i8(0x11):0);    // Port: z_precision_fix
     copy_words(c,0xd4,car,0x14,3);
     race_camera_car_matrices_484810(c,car,s,in.live_818fe8);
     camera_fov_483c10(c,screen);
@@ -468,6 +493,7 @@ void race_camera_ending_485470(Bytes c,PcMatrixStack& s,PcCameraDevice& d,const 
 void race_camera_mode16(Bytes c,PcMatrixStack& s,PcCameraDevice& d,const PcCameraScreen& screen,
     const PcCameraBlend& blend,const PcRaceCameraInputs& in){
     if(std::int16_t(in.timer_8367bc)>0xb4){
+        enhancements::camera_views_reset();                                       // Port: a race starts on the game's view
         if(in.game_variant_780258==3||in.game_variant_780258==4)race_camera_start_lan_485300(c,s,d,screen,blend,in);
         else race_camera_start_485250(c,s,d,screen,blend,in);
     }else race_camera_race_4858d0(c,s,d,screen,blend,in);

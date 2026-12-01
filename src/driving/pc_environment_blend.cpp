@@ -151,9 +151,12 @@ void course_environment_lights_44a1d0(Bytes list,Bytes camera,Bytes nearest,Byte
     std::array<float,3> eye{},forward{};
     for(unsigned k=0;k<3;++k){eye[k]=camera.f32(0xf8+k*4);forward[k]=camera.f32(0x104+k*4)-eye[k];}
     if(list.size())for(unsigned index=0;;++index){
-        auto source=list.sub(index*0x2c,0x2c);
-        if(source.f32(0xc)==-999.9f)break;
-        if(source.f32(0xc)==-100.f)continue;
+        // 44A240: only +C of a record is read before the -999.9 end test (the course light lists
+        // end with a short record: 98 * 0x2C + 0x18 bytes).
+        const std::size_t at=std::size_t(index)*0x2c;
+        if(list.f32(at+0xc)==-999.9f)break;
+        if(list.f32(at+0xc)==-100.f)continue;
+        auto source=list.sub(at,0x2c);
         std::array<X87,3> delta{};std::array<float,3> vector{};
         for(unsigned k=0;k<3;++k){delta[k]=X87(eye[k])-source.f32(0x10+k*4);vector[k]=source.f32(0x10+k*4)-eye[k];}
         const float distance=float(x87_sqrt((delta[2]*delta[2]+delta[0]*delta[0])+delta[1]*delta[1]));

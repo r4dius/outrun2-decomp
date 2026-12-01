@@ -1,0 +1,10 @@
+--- a/src/platform/race_area.cpp
++++ b/src/platform/race_area.cpp
+@@ -157,6 +157,7 @@
+     return nullptr;
+ }
+ std::uint8_t* PcRaceMemory::at_slow(std::uint32_t a,std::size_t n,bool write) const {
++    ++g_vita_memory_misses;
+     // A memory remapped with the same layout twice gets the missed page's entry.
+     if(kept_>=2u&&!dirty_&&table_&&regions_.size()==built_&&!remap_)fill_page(a);
+     const auto* r=find(a,n);if(!r)throw PcRaceUnmapped(a,n);

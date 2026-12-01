@@ -2,6 +2,7 @@
 #include <xaudio2.h>
 #include <wrl/client.h>
 #include <deque>
+#include <cstdlib>
 #include <mutex>
 
 namespace outrun::xbox_runtime {
@@ -29,6 +30,8 @@ bool XboxAudio::open(std::string& error){
     auto* o=new Output;
     if(FAILED(XAudio2Create(&o->engine,0,XAUDIO2_DEFAULT_PROCESSOR))){error="XAudio2Create failed";delete o;return false;}
     if(FAILED(o->engine->CreateMasteringVoice(&o->master,2,48000))){error="XAudio2 mastering voice failed";delete o;return false;}
+    // Development: OR2_MUTE=1 plays silently (scripted checks on the PC test build).
+    if(std::getenv("OR2_MUTE"))o->master->SetVolume(0.f);
     WAVEFORMATEX f{};f.wFormatTag=WAVE_FORMAT_PCM;f.nChannels=2;f.nSamplesPerSec=48000;f.wBitsPerSample=16;
     f.nBlockAlign=4;f.nAvgBytesPerSec=48000*4;
     if(FAILED(o->engine->CreateSourceVoice(&o->voice,&f))){error="XAudio2 source voice failed";o->master->DestroyVoice();delete o;return false;}

@@ -25,6 +25,10 @@ public:
     // when the file is not an Ogg Vorbis stream or no decoder was built.
     bool open(std::vector<std::uint8_t> file,bool loop,std::string& error);
     void stop();
+    // Prepare the first decoder block without consuming the playback clock.
+    bool prime(std::string& error);
+    // Transfers the stable Impl address: Vorbis callbacks point into it.
+    void swap(MusicStream&) noexcept;
     bool playing()const;
     // Adds `frames` 48 kHz stereo frames (scaled by gain) to acc (interleaved).
     bool mix_add(double* acc,std::size_t frames,double gain,std::string& error);

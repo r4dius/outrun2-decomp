@@ -123,6 +123,17 @@ int main(){
         CHECK(frontend_vehicle_menu_init_4c9010(menu,api));f.fail=0x448960;
         CHECK(!frontend_vehicle_menu_control_4c9290(menu,api,action)&&menu.fault==0x448960);
     }
+    {Fixture f;f.s.extra_car_available=true;
+        CHECK(frontend_vehicle_preview_init_48c170(f.b,ScudF40MenuIndex,true,f.s));
+        CHECK(f.l.u32(8)==ScudF40Model&&f.l.u32(4)==VehicleMenuModels[29]&&f.l.u32(12)==VehicleMenuModels[0]);
+        for(unsigned i=0;i<12;++i)f.tick();
+        CHECK(frontend_vehicle_loader_ready_48bf80(f.loader,ScudF40Model));
+        CHECK(f.b.u32(0)==1u);
+        bool opened=false;for(const auto& call:f.calls)if(call[0]==0x4406f0&&call[1]==ScudF40Model)opened=true;
+        CHECK(opened);
+        CHECK(frontend_vehicle_preview_select_48c290(f.b,29,1,true,f.s));
+        CHECK(f.l.u32(12)==ScudF40Model);
+    }
     {VehicleCreationQueue q;q.object.fill(0xa5);CHECK(vehicle_creation_reset_49fa60(q));
         CHECK(q.object[0]==0xa5&&q.object[0x100]==0xa5&&q.object[0x108]==0&&q.object[0x109]==0&&q.object[0x10a]==0xa5&&q.object[0x4d0]==0xa5);
         for(unsigned i=0;i<16;++i)CHECK(vehicle_creation_append_49fa80(q,i,i,i,i,i));

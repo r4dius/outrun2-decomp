@@ -1,12 +1,21 @@
 #pragma once
 #include "driving/pc_driving.hpp"
 #include <array>
+#include <map>
 namespace outrun::platform {
 // Shared 841AC0..841F9F request/list state. The original reset deliberately
 // leaves the old sixteen request records intact and resets their count only.
 struct VehicleCreationQueue {
     std::array<std::uint8_t,0x4e0> object{};
     unsigned fault{};
+    bool scud_f40_available{};
+    bool scud_f40_selected{};
+    // Owned by this creation generation, cleared with the original queue.
+    std::map<const std::uint8_t*,unsigned> visual_models;
+    unsigned visual_model(driving::Bytes car)const{
+        const auto it=visual_models.find(car.data());
+        return it==visual_models.end()?unsigned(car.u8(0x11)):it->second;
+    }
 };
 bool vehicle_creation_reset_49fa60(VehicleCreationQueue&);
 bool vehicle_creation_append_49fa80(VehicleCreationQueue&,unsigned event,unsigned lane,unsigned model,unsigned colour,unsigned flags);

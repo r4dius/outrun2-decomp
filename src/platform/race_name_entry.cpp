@@ -106,7 +106,7 @@ void rows(PcRaceContext& c,std::uint32_t kind,std::uint32_t count,std::uint32_t 
 }
 // 4B22F0(EAX = style, ECX = text, x, y, layer): one 429530 digit per decimal character of
 // text, every character advancing x by [5C6348 + style*8]; the token is [5C6344 + style*8]
-// (the protected VM entry 4B22F1: mov ebx,[eax*8+5C6344]).
+// (4B22F1: mov ebx,[eax*8+5C6344]).
 void digits_4b22f0(PcRaceContext& c,std::uint32_t style,const std::string& text,std::int32_t x,std::int32_t y,std::uint32_t layer){
     auto& m=c.m;
     const std::uint32_t token=m.u32(0x5c6344u+style*8u);const std::int32_t step=m.i32(0x5c6348u+style*8u);
@@ -405,23 +405,63 @@ void name_entry_display_4b46f0(PcRaceContext& c){
         if(m.i32(0x8427f4u)<0)m.put32(0x8427f4u,0);
         m.put32(0x842720u,6u);
     }
-    if(m.u32(0x8427e4u))throw PcRaceEndUnreachable{0x4b4830u};
-    const std::int32_t line=m.i32(0x842720u);
-    if(line==6){
-        if(preset==2u)call(c,0x429530u,{0x3d0000u,0x42100000u,0x41000000u,2u,0u});
-        else if(preset==3u)call(c,0x429530u,{0x3d0001u,0x42100000u,0x41000000u,2u,0u});
-    }else call(c,0x429530u,{m.u32(m.u32(t+0xcu)+std::uint32_t(line)*4u),0u,0u,2u,0u});
-    if(m.i32(0x8426f0u)<5)call(c,0x429530u,{0x3d0015u,0u,0u,2u,0x12au});
-    else for(std::uint32_t p=0x5c6298u;p<0x5c62acu;p+=4)call(c,0x429530u,{0x3d0016u,0u,m.u32(p),2u,0x12au});   // 8427E4 = 0: the 5C6298 list
-    if(m.i32(0x842724u)<0&&m.i32(0x8426d8u)>=0)
-        m.put32(0x842724u,call(c,0x428320u,{m.u32(0x5c5c98u+std::uint32_t(m.i32(0x8426d8u)%5)*4u),3u,0u}));
-    if(m.i32(0x842720u)<0)return;
-    (void)call(c,0x428840u,{m.u32(0x842718u)});                       // its frame is only read with 8427E4 set
-    const std::uint32_t table=m.i32(0x8426f0u)<5?0x5c5ef8u:0x5c6028u;
+    // The letter-input layout (8427E4 != 0, 4B4830..4B4AC4): no PC code sets 8427E4, ported as the
+    // EXE runs it. The rows appear one by one: the head sprite 84271C and the row animation 842718
+    // per line 842720 (4B1B40 fills the line), line 6 the ranking rows by the stage 8427F4.
+    const bool letters=m.u32(0x8427e4u)!=0u;
+    if(letters){
+        enum class Step{Next,Show,Draw} step=Step::Next;
+        if(!m.u32(0x8427f0u)||(m.i32(0x8427f4u)!=5&&m.i32(0x842720u)==6)){
+            if(call(c,0x428880u,{m.u32(0x842718u)})==3u){
+                if(m.i32(0x842718u)>=0){
+                    call(c,0x4285a0u,{m.u32(0x842718u)});call(c,0x4285a0u,{m.u32(0x84271cu)});
+                    const std::int32_t k=m.i32(0x842720u)+1;
+                    m.put32(0x842718u,0xffffffffu);m.put32(0x84271cu,0xffffffffu);m.put32(0x842720u,std::uint32_t(k));
+                    if(k==6&&preset!=2u&&preset!=3u)m.put32(0x842720u,0xffffffffu);
+                    if(m.i32(0x8427f4u)>=0){m.put32(0x842720u,6u);step=Step::Show;}
+                }
+            }else if(m.i32(0x842718u)>=0)step=Step::Draw;
+        }else if(m.i32(0x842718u)>=0)step=Step::Draw;
+        if(step==Step::Next){
+            if(m.i32(0x842720u)<0)step=Step::Draw;
+            else{
+                if(m.i32(0x842720u)<=4)m.put32(0x84271cu,call(c,0x428320u,{m.u32(m.u32(t+0xcu)+m.u32(0x842720u)*4u),2u,1u}));
+                step=Step::Show;
+            }
+        }
+        if(step==Step::Show){
+            call(c,0x4b1b40u,{m.u32(0x8426ecu),m.u32(0x842720u),0u});
+            const std::uint32_t rows=m.u32(t+8u);
+            if(m.i32(0x842720u)==6){
+                switch(m.u32(0x8427f4u)){
+                case 0:m.put32(0x842718u,call(c,0x428460u,{m.u32(rows+0x18u),2u,1u,0u,0xe5u}));break;
+                case 1:case 2:case 3:m.put32(0x842718u,call(c,0x428460u,{m.u32(rows+0x18u),2u,1u,0xe6u,0x30bu}));break;
+                case 4:m.put32(0x842718u,call(c,0x428460u,{m.u32(rows+0x18u),2u,1u,0x30cu,0x3bfu}));break;
+                default:break;
+                }
+                const std::int32_t stage=m.i32(0x8427f4u)+1;m.put32(0x8427f4u,std::uint32_t(stage>5?5:stage));
+            }else m.put32(0x842718u,call(c,0x428320u,{m.u32(rows+m.u32(0x842720u)*4u),2u,1u}));
+        }
+    }else{
+        const std::int32_t line=m.i32(0x842720u);
+        if(line==6){
+            if(preset==2u)call(c,0x429530u,{0x3d0000u,0x42100000u,0x41000000u,2u,0u});
+            else if(preset==3u)call(c,0x429530u,{0x3d0001u,0x42100000u,0x41000000u,2u,0u});
+        }else call(c,0x429530u,{m.u32(m.u32(t+0xcu)+std::uint32_t(line)*4u),0u,0u,2u,0u});
+        if(m.i32(0x8426f0u)<5)call(c,0x429530u,{0x3d0015u,0u,0u,2u,0x12au});
+        else for(std::uint32_t p=0x5c6298u;p<0x5c62acu;p+=4)call(c,0x429530u,{0x3d0016u,0u,m.u32(p),2u,0x12au});   // 8427E4 = 0: the 5C6298 list
+        if(m.i32(0x842724u)<0&&m.i32(0x8426d8u)>=0)
+            m.put32(0x842724u,call(c,0x428320u,{m.u32(0x5c5c98u+std::uint32_t(m.i32(0x8426d8u)%5)*4u),3u,0u}));
+    }
+    if((letters&&m.i32(0x842718u)<0)||m.i32(0x842720u)<0)return;
+    float frame;{const std::uint32_t u=call(c,0x428840u,{m.u32(0x842718u)});std::memcpy(&frame,&u,4);}   // x87 result as float bits
+    const bool rows_up=letters&&m.i32(0x842720u)>=5;                   // the letter layout's ranking rows, top down
+    const std::uint32_t table=rows_up?0x5c6158u:m.i32(0x8426f0u)<5?0x5c5ef8u:0x5c6028u;
     for(std::uint32_t i=0;i<5u;++i){
         const std::uint32_t base=0x8423c0u+std::uint32_t(m.i32(0x8426f0u)/5)*0x168u;
-        const std::uint32_t row=base+(4u-i)*0x48u;
+        const std::uint32_t row=base+(rows_up?i:4u-i)*0x48u;
         const std::uint32_t at=table+i*0x3cu;
+        if(letters&&!(frame>=float(m.i32(at))&&780.0f>=frame))continue;   // the row's start frame .. 780
         call(c,0x42ccb0u,{4u});call(c,0x42ca60u,{2u});call(c,0x42cca0u,{0xffffff00u});call(c,0x49a650u,{0x1au});
         call(c,0x42cc00u,{std::uint32_t(cvtt(m.f32(at+4u))),std::uint32_t(cvtt(m.f32(at+8u)))});
         {Locals l(m);
@@ -443,7 +483,13 @@ void name_entry_display_4b46f0(PcRaceContext& c){
             translation(m,Locals::Matrix,float(cvtt(m.f32(at+0x1cu))),float(cvtt(m.f32(at+0x20u))),0.0f);
             call(c,0x4289b0u,{0x3d0011u,3u,Locals::Matrix,0u});
         }
-        switch(m.u32(row+0x44u)){
+        if(letters&&(preset==2u||preset==3u)){
+            if(i==0u)score_4b4010(c,cvtt(m.f32(at+0x28u)),cvtt(m.f32(at+0x24u)),row);
+            else{
+                call(c,0x429530u,{0x3d0028u,m.u32(at+0x34u),m.u32(at+0x38u),3u,m.u32(0x5c68f8u+std::uint32_t(std::int32_t(m.i8(row+0x1cu)))*4u)});
+                time_4b1fa0(c,cvtt(m.f32(at+0x24u)),cvtt(m.f32(at+0x28u)),row);
+            }
+        }else switch(m.u32(row+0x44u)){
         case 0:
             call(c,0x429530u,{0x3d0028u,m.u32(at+0x34u),m.u32(at+0x38u),3u,m.u32(0x5c68f8u+std::uint32_t(std::int32_t(m.i8(row+0x1cu)))*4u)});
             time_4b1fa0(c,cvtt(m.f32(at+0x24u)),cvtt(m.f32(at+0x28u)),row);break;
@@ -452,7 +498,7 @@ void name_entry_display_4b46f0(PcRaceContext& c){
         default:break;
         }
     }
-    if(m.i32(0x8426d8u)>=0)return;
+    if(letters||m.i32(0x8426d8u)>=0)return;
     // Outside the ranking: the "no entry" banner and the result in the 842690 row.
     call(c,0x42d5c0u,{0x150010u,0u,0x193u,0x3f800000u,0xffffffffu});
     call(c,0x42ccb0u,{4u});call(c,0x42ca60u,{3u});
@@ -472,9 +518,22 @@ void name_entry_display_4b46f0(PcRaceContext& c){
     default:break;
     }
 }
+void letter_board(PcRaceContext&);
+void letter_entry(PcRaceContext&,std::int32_t rank);
+// 4B4F20: the ranking board, then the letter-input board while 8423B0 is set (no PC code sets it):
+// 4B4550's wheel and letters, the entry's rank number (ranks 4 / 5, modes other than 4 / 5), its row.
 void name_entry_display_4b4f20(PcRaceContext& c){
+    auto& m=c.m;
     name_entry_display_4b46f0(c);
-    if(c.m.u32(0x8423b0u))throw PcRaceEndUnreachable{0x4b4f35u};       // letter input board
+    if(!m.u32(0x8423b0u))return;
+    letter_board(c);
+    const std::int32_t n=m.i32(0x8426d8u),mode=m.i32(0x842704u);
+    if(mode!=5&&mode!=4&&n>=3&&n<=4){
+        const std::string text=format_int(0x5c2130u,n+1);
+        if(n>=9){digits_4b22f0(c,0u,text,0xda,0x5c,6u);call(c,0x429530u,{0x360003u,0x43a80000u,0x42ce0000u,6u,0xdu});}
+        else{digits_4b22f0(c,0u,text,0xf4,0x5c,6u);call(c,0x429530u,{0x360003u,0x439a8000u,0x42ce0000u,6u,0xdu});}
+    }
+    letter_entry(c,n<0?10:n);
 }
 // 4B0950: 428600, [842804] = 0.
 void name_entry_destroy_4b0950(PcRaceContext& c){call(c,0x428600u,{});c.m.put32(0x842804u,0);}
@@ -979,8 +1038,14 @@ void name_entry2_control_4b42c0(PcRaceContext& c){
     }
 }
 void name_entry2_display_4b4550(PcRaceContext& c){
+    if(!c.m.u32(0x8423b0u))return;
+    letter_board(c);
+    const std::int32_t rank=c.m.i32(0x8426d8u);
+    letter_entry(c,rank<0?10:rank);
+}
+// 4B4550 / 4B4F20: the letter wheel and the typed letters.
+void letter_board(PcRaceContext& c){
     auto& m=c.m;
-    if(!m.u32(0x8423b0u))return;
     // The letter wheel: turning 4 frames toward the cursor's letter (5C5378 frames).
     const std::uint32_t at=m.u32(0x84229cu);
     std::uint32_t turn;
@@ -1008,7 +1073,10 @@ void name_entry2_display_4b4550(PcRaceContext& c){
         call(c,0x42cfe0u,{NameEntry2Image,0x40e00000u});
         m.release(mark);
     }
-    std::int32_t rank=m.i32(0x8426d8u);if(rank<0)rank=10;
+}
+// 4B4550 / 4B4F20: the entry's row (time / score / count) and the countdown in seconds.
+void letter_entry(PcRaceContext& c,std::int32_t rank){
+    auto& m=c.m;
     const std::uint32_t row=0x8423c0u+std::uint32_t(rank)*0x48u;
     switch(m.u32(row+0x44u)){
     case 0:board_time_4b3770(c,row);break;

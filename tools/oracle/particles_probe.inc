@@ -14,7 +14,6 @@ if(only=="particles_probe"){
     // matrix arena and pointer, the ordered service calls.
     using namespace outrun::platform;
     if(argc<=7||std::string(argv[7])=="-")throw std::runtime_error("particles oracle requires pinned d3dx9_29.dll");
-    map_original_arithmetic_bridge(file);
     {   unsigned restored=0;
         const std::size_t text_file=pe_file_offset(file,0x401000u);
         for(std::uint32_t a=0x401000u;a<0x401000u+0x194881u;a+=0x100u){
@@ -35,10 +34,7 @@ if(only=="particles_probe"){
         // their vertex bytes / matrix to the data log.
         using namespace fake_d3d9;
         auto put=[&](unsigned slot,const Emit& e){const unsigned at=Stubs+0x10000u+slot*0x100u;write_stub(at,e);*reinterpret_cast<std::uint32_t*>(DeviceVt+slot*4)=at;};
-        {Emit e;prologue(e,83,5);
-         e.u8({0x8b,0x44,0x24,0x18,0x8b,0x4c,0x24,0x1c,0x83,0xf8,0x04,0x75,0x05,0x8d,0x0c,0x49,0xeb,0x08,0x83,0xf8,0x05,0x75,0x03,0x83,0xc1,0x02,
-               0x0f,0xaf,0x4c,0x24,0x24,0x8b,0x74,0x24,0x20,0x8b,0x3d});e.u32(DataPtr);e.u8({0xf3,0xa4,0x89,0x3d});e.u32(DataPtr);e.u8({0x31,0xc0});
-         epilogue(e,5);put(83,e);}
+        // Slot83 uses the complete, bounded common trace implementation.
         {Emit e;prologue(e,44,3);
          e.u8({0x8b,0x74,0x24,0x1c,0xb9,0x10,0,0,0,0x8b,0x3d});e.u32(DataPtr);e.u8({0xf3,0xa5,0x89,0x3d});e.u32(DataPtr);e.u8({0x31,0xc0});
          epilogue(e,3);put(44,e);}
@@ -92,6 +88,7 @@ if(only=="particles_probe"){
         if(e.pc==PcParticleGetLevelDesc)level_desc_stub=at;
         else r046_write_rel32(e.pc,0xe9,at);
     }
+    outrun::enhancements::set_tweak(outrun::enhancements::Tweak::ParticleRenderingFix,false);   // particle_rendering_fix: the PC's 418CF0
     std::mt19937 rng(0x41bbf000u);
     auto rnd=[&](std::uint32_t n){return n?std::uint32_t(rng()%n):0u;};
     auto real=[&](float lo,float hi){return lo+(hi-lo)*(float(rng()&0xffffu)/65535.f);};
@@ -261,6 +258,17 @@ if(only=="particles_probe"){
         std::vector<NCall> calls;
         PcRaceService service=[&](const PcRaceCall& k)->std::uint32_t{
             if(k.pc==PcParticleRenderGlobal){mem.put32(k.args[0],k.args[1]);return 0;}
+            // The SPRANI pool services the native spark flash (41D810) calls where the original
+            // works on the pool records inline: the original 4287B0 / 428880 / 4285A0 on the
+            // native mirror of 95E000.. / 956500.. (record (layer * 64 + slot) * 0x7C).
+            if(k.pc==0x4287b0u||k.pc==0x428880u||k.pc==0x4285a0u){
+                const std::int32_t h=std::int32_t(k.args[0]);if(h<0)return 0;
+                const std::uint32_t layer=std::uint32_t(h)>>6,slot=std::uint32_t(h)&63u,rec=(layer*64u+slot)*0x7cu;
+                if(k.pc==0x428880u)return mem.u32(0x95e04cu+rec);
+                if(k.pc==0x4287b0u){for(unsigned w=0;w<64;w+=4)mem.put32(0x95e058u+rec+w,mem.u32(k.args[1]+w));return 0;}
+                mem.put32(0x95e028u+rec,0);const std::int32_t n=mem.i32(0x956558u+layer*4u);if(n>0)mem.put32(0x956558u+layer*4u,std::uint32_t(n-1));
+                mem.put32(0x956500u+layer*4u,slot);return 0;
+            }
             if(!slot_of.count(k.pc)){std::ostringstream e;e<<"native called an unstubbed service "<<std::hex<<k.pc;throw std::runtime_error(e.str());}
             calls.push_back({k.pc,k.args,k.argc});
             if(k.pc==0x43e3b0u)for(unsigned w=0;w<0x64;w+=4)mem.put32(k.args[0]+w,g32(ROAD+w));
@@ -283,7 +291,7 @@ if(only=="particles_probe"){
             void set_sampler_state(std::uint32_t s,std::uint32_t t,std::uint32_t v)override{rec(69,{s,t,v});sampler[si(s,t)]=v;}
             void set_transform(std::uint32_t s,const float* m)override{rec(44,{s,0});const auto* b=reinterpret_cast<const std::uint8_t*>(m);data.insert(data.end(),b,b+64);}
             void draw_primitive_up(std::uint32_t type,std::uint32_t count,const std::uint8_t* d,std::uint32_t stride)override{
-                rec(83,{type,count,0,stride});const std::uint32_t v=type==4u?count*3u:(type==5u?count+2u:count);data.insert(data.end(),d,d+std::size_t(v)*stride);}
+                rec(83,{type,count,0,stride});const auto n=oracle_draw::primitive_up_bytes(type,count,stride);if(n)data.insert(data.end(),d,d+n);}
             void set_fvf(std::uint32_t f)override{rec(89,{f});}
             void set_vertex_shader(std::uint32_t v)override{rec(92,{v});}
             void set_pixel_shader(std::uint32_t v)override{rec(107,{v});}

@@ -1,3 +1,4 @@
+#include "platform/diagnostic_wireframe.hpp"
 // Uses the retained CPU vertex programs with a dense per-draw cache.
 // Constants are copied once per draw and homogeneous clipping runs on Metal.
 #include "metal_d3d9.hpp"
@@ -36,6 +37,11 @@ bool MetalD3D9Device::shade_cached_vertex(std::uint32_t index,std::int32_t base,
 }
 
 std::uint32_t MetalD3D9Device::draw_indexed_primitive(std::uint32_t type,std::int32_t base,std::uint32_t min_index,std::uint32_t vertices,std::uint32_t start,std::uint32_t count){
+    const platform::gameplay_diag::DrawScope diagnostic_draw(count);if(!diagnostic_draw)return 0;
+    diagnostic_draw_bindings();
+    std::uint32_t wire_result=0;
+    if(platform::diagnostic_wire_draw(*this,colour_target_==BackBuffer&&vertex_shader!=0&&type>=4u,
+        [&]{wire_result=draw_indexed_primitive(type,base,min_index,vertices,start,count);}))return wire_result;
     (void)min_index;(void)vertices;batch_.clear();
     auto* ib=object(indices);if(!ib)return 1;
     const std::size_t total=type==5?std::size_t(count)+2:type==4?std::size_t(count)*3:0;

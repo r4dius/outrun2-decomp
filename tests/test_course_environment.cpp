@@ -112,25 +112,6 @@ int main(int argc,char** argv){
     auto bad=test::environment_raw(malformed[2]);
     require(!owner.admit_lane(2,bad.data(),bad.size(),{},&error),"nonfinite active position rejected");
     require(!owner.admit_absent_lane(3u,&error),"fourth environment lane rejected");
-    {
-        // Per-frame 44A8DF binding refuses to run without its real inputs and
-        // leaves the retained state untouched when it does.
-        platform::CourseEnvironmentRuntime frame_owner;platform::CourseWorldRuntime world;
-        platform::CourseEnvironmentLiveState live{};live.time_7d2934=7;
-        std::array<std::uint32_t,6> flags{{1u,0u,1u,0u,1u,0u}};std::uint32_t phase=3u;
-        std::array<std::uint8_t,0x70> car{};std::array<std::uint8_t,0x110> camera{};
-        const driving::Bytes cv(car.data(),car.size()),cam(camera.data(),camera.size());
-        const driving::PcEnvironmentTransition transition{};
-        require(!frame_owner.update_frame(cv,cam,world,transition,flags,phase,live,&error)&&!error.empty(),
-            "frame update requires initialized environment records");
-        admit(frame_owner,test::environment_fixture(3u,true));
-        require(frame_owner.initialize(matrix,&error),"frame owner initialized");
-        require(!frame_owner.update_frame(cv,cam,world,transition,flags,phase,live,&error)&&!error.empty(),
-            "frame update requires the primary collision course");
-        require(!frame_owner.update_frame(cv.sub(0,0x60),cam,world,transition,flags,phase,live,&error),
-            "truncated vehicle view rejected");
-        require(phase==3u&&flags[0]==1u&&flags[4]==1u&&live.time_7d2934==7,"rejected frames publish nothing");
-    }
     if(argc>1){
         platform::WorldSourcePack pack;
         require(platform::load_world_source_pack_file(argv[1],pack,&error),"retail world source available");

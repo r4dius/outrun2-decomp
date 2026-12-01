@@ -1,0 +1,9 @@
+{
+  "scope": "Retained diagnostic queue/transform metadata for the owned regular coastal CPU test; original458coastal+84interleaved DIPs, order unchanged.",
+  "source_capture_sha256": "5990753be0786e930c708a84fd6bf0f6c06a39aef639a88e163edec4ea4825ec",
+  "owned_PMT_relative": "Stage/BEAC/cs_CS_BEAC_pmt.sz",
+  "owned_PMT_sha256": "ded3d60b17de82a0c01c4991efc16d29b549d65b72d1563429659b60cfde9160",
+  "queue_sha256": "f8af9a8bcf7eb58966230c001150de42766c8517cdbe56bf94cfa07a68be966d",
+  "camera_sha256": "aef0e8f31049d108f42587e60bbcef1b65a3abd6f71ed5faccb2ff58a48eb526",
+  "provider": "Controlled fresh negative/None provider with retainednonzero list0x5d0fbc/index32; not a historical race-memory-table reconstruction."
+}

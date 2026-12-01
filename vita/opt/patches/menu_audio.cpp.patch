@@ -1,0 +1,62 @@
+--- a/src/platform/menu_audio.cpp
++++ b/src/platform/menu_audio.cpp
+@@ -1,4 +1,5 @@
+-#include "menu_audio.hpp"
++#include "system/perf.hpp"
++#include "platform/menu_audio.hpp"
+ #include "enhancements/config.hpp"
+ #include <algorithm>
+ #include <cmath>
+@@ -137,8 +138,24 @@
+ std::size_t MenuAudio::active_voices()const{
+     std::size_t result=0;for(const auto& s:sounds_)for(const auto& v:s.voices)result+=v.playing;return result;
+ }
++void MenuAudio::skip(std::size_t frames){
++    for(auto& s:sounds_)for(auto& v:s.voices)if(v.playing){
++        const std::uint64_t length=s.pcm.size()*48000ull;
++        if(!length){v.playing=false;continue;}
++        v.phase+=std::uint64_t(s.rate)*frames;
++        if(v.phase>=length){if(v.loop)v.phase%=length;else v.playing=false;}
++    }
++    movie_offset_=std::min(movie_.size(),movie_offset_+frames*2u);
++    if(movie_offset_==movie_.size())stop_movie();
++    if(driver_)driver_->skip_mix(frames);
++    stats.mixed_frames+=frames;
++}
+ bool MenuAudio::mix(std::size_t frames,std::vector<std::int16_t>& out,std::string& error){
++    OR2_PERF_ZONE("audio menu mixer");
+     if(!loaded_||frames>96000)return fail(error,"menu mixer unavailable or scheduling stall");
++    // Saturate before conversion; VFP's truncation plus a half unit implements
++    // the previous lround (ties away from zero) without two libc calls per frame.
++    auto quantize=[](double x){x=std::clamp(x,-32768.0,32767.0);return std::int16_t(int(x+(x>=0.0?0.5:-0.5)));};
+     out.resize(frames*2);
+     // The playing voices only (the bank holds every MENU sound): voices start
+     // between mix calls, so the set is fixed for this call.
+@@ -152,20 +169,22 @@
+         if(!music_.mix_add(music_mix_.data(),frames,std::pow(10.,double(music_volume_95b240_)/2000.),e)){
+             music_error_=e;music_.stop();music_mix_.assign(frames*2,0.0);}}
+     if(driver_)driver_->mix_add(music_mix_.data(),frames);
++    {OR2_PERF_ZONE("audio output quantize + menu voices");
+     for(std::size_t frame=0;frame<frames;++frame){
+         double left=music_mix_[frame*2],right=music_mix_[frame*2+1];
+         if(movie_offset_<movie_.size()){left=movie_[movie_offset_++];right=movie_[movie_offset_++];++stats.movie_frames;}
+         for(auto [sp,vp]:active_){auto& s=*sp;auto& v=*vp;
+             if(!v.playing)continue;
+             const auto index=std::size_t(v.phase/48000),next=index+1<s.pcm.size()?index+1:v.loop?0:index;
+-            const double fraction=double(v.phase%48000)/48000.;
+-            const double value=s.pcm[index]+(s.pcm[next]-s.pcm[index])*fraction;
+-            left+=value*v.left;right+=value*v.right;v.phase+=s.rate;
++            const float fraction=float(v.phase%48000)/48000.f;
++            const float value=float(s.pcm[index])+float(s.pcm[next]-s.pcm[index])*fraction;
++            left+=value*float(v.left);right+=value*float(v.right);v.phase+=s.rate;
+             const std::uint64_t length=s.pcm.size()*48000ull;
+             if(v.phase>=length){if(v.loop)v.phase%=length;else v.playing=false;}
+         }
+-        out[frame*2]=std::int16_t(std::clamp(std::lround(left),-32768L,32767L));
+-        out[frame*2+1]=std::int16_t(std::clamp(std::lround(right),-32768L,32767L));
++        out[frame*2]=quantize(left);
++        out[frame*2+1]=quantize(right);
++    }
+     }
+     if(movie_offset_==movie_.size())stop_movie();
+     stats.mixed_frames+=frames;return true;

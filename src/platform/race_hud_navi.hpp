@@ -32,6 +32,8 @@ namespace outrun::platform {
 // Race-end text: the glyphs [args[0], args[1]) of the display's glyph list,
 // queued at this point of the draw sequence (42CDD0 / 42CCE0 / 42CCC0 call order).
 constexpr std::uint32_t RaceHudGlyphRange=0xf0000001u;
+// Port: the cd_switcher_title text (record), right-aligned in the bottom right corner of the screen.
+constexpr std::uint32_t RaceHudCdTitle=0xf0000002u;
 struct RaceHudDraw {
     std::uint32_t pc{};
     std::array<std::uint32_t,7> args{};
@@ -99,6 +101,9 @@ bool navi_sprite_428ac0(NaviPubServices&,std::uint32_t token,const std::array<fl
 // One recorded 429530 / 429580 / 4289B0 submission executed as this module's own draws.
 void navi_emit_draw(NaviPubServices&,const RaceHudDraw&);
 // Pieces exposed for the oracle.
+bool navi_checkpoint_banner_4b9630(NaviPubServices&);
+// 4BB9E0(row, value): a request row (the C2C request manager's panel 481A40 draws it).
+bool navi_request_row_4bb9e0(NaviPubServices&,std::uint32_t row,std::int32_t value);
 bool navi_digits_4ba9d0(NaviPubServices&,std::uint32_t style,std::int32_t x,std::int32_t y,
                         const std::string& text,std::uint32_t layer,float alpha);
 bool navi_rival_labels_4bad20(NaviPubServices&,std::uint32_t car_pc);

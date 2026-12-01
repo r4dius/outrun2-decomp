@@ -48,7 +48,7 @@ void cop_coli_point(const CourseWorldTables& w,std::uint32_t polygon,std::uint32
     for(auto v:out)v.check(0,12);
     check_push(stack);
     std::array<CourseProbe,4> p{};
-    // Original protected public entry loads the selected polygon root, copies
+    // The PC entry loads the selected polygon root, copies
     // every vertex before publishing ANY output, then Push/Load/4*Point/Pop.
     // Precompute from the same explicit matrix to reject malformed views first.
     for(unsigned k=0;k<4;++k)p[k]=pc_transform_point(transform,read(rec,k*12));

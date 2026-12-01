@@ -1,4 +1,8 @@
+#include "runtime/frame_profile.hpp"   // stutter log key ev3016 (development)
+#include "system/dev_hooks.hpp"
 #include "enhancements/frame_rate.hpp"
+#include "system/port_fault.hpp"
+#include "system/fault_log.hpp"
 #include "platform/race_end_runtime.hpp"
 #include "platform/bulk_fallback.hpp"
 #include "platform/race_ghosts_runtime.hpp"
@@ -7,6 +11,7 @@
 #include "platform/race_traffic_runtime.hpp"
 #include "platform/race_area_runtime.hpp"
 #include "platform/pc_scene_renderer.hpp"
+#include "platform/pc_network.hpp"
 #include "platform/retail_asset_store.hpp"
 #include "driving/pc_wrecker.hpp"
 #include "driving/pc_camera.hpp"
@@ -60,6 +65,7 @@ void NativeGhostRuntime::map(PcRaceMemory& m){
     static const std::array<std::uint8_t,4> bss_842044{};m.map_const(0x842044u,bss_842044.data(),bss_842044.size());
     m.map(GhostSaveObjectBase,save_object.data(),save_object.size());
     for(auto& [base,bytes]:heap)m.map(base,bytes.data(),bytes.size());
+    if(!fault)records.map_inline(m);
 }
 NativeGhostRuntime& native_race_ghosts(NativeRuntimeContext& c){
     if(!c.race_ghosts)c.race_ghosts=std::make_shared<NativeGhostRuntime>();
@@ -72,8 +78,9 @@ template<class F> bool run_ghost(NativeRuntimeContext& c,F&& body,driving::PcMat
     if(g.save_directory.empty())g.save_directory=c.event_function36.frontend_save_directory;
     PcRaceMemory m;g.map(m);ghost_map_car_tables(m);   // 4866C0 model records 650500 (46F350, 480220)
     {auto& works=c.race.manager.car_works_7815a0;m.map(NativeGhostRuntime::CarBase,works.data(),4u*0x10f0u);}   // events 9..12
-    std::uint32_t variant=c.game_mode.game_variant,download=0x54u;   // 672DF0: .data 0x54 unless a network download set it
-    m.map(0x780258u,reinterpret_cast<std::uint8_t*>(&variant),4);m.map(0x672df0u,reinterpret_cast<std::uint8_t*>(&download),4);
+    std::uint32_t variant=c.game_mode.game_variant;
+    m.map(0x780258u,reinterpret_cast<std::uint8_t*>(&variant),4);
+    {const auto& rec=c.event_function36.frontend_records.records;m.map_const(0x65f0c0u,rec.data(),rec.size());}   // 672DF0 download id, 672E08 ghost
     std::uint32_t preset=c.start_mode.course_preset;m.map_const(0x78024cu,reinterpret_cast<const std::uint8_t*>(&preset),4);
     std::array<std::uint8_t,0x40> matrix_bytes{};driving::PcMatrixStack local_matrices{driving::Bytes(matrix_bytes.data(),matrix_bytes.size())};
     driving::PcMatrixStack& matrices=race_matrices?*race_matrices:local_matrices;
@@ -84,6 +91,11 @@ template<class F> bool run_ghost(NativeRuntimeContext& c,F&& body,driving::PcMat
     auto& player=c.event_function36.car_select.car_799d18;
     if(player.size()>=0x10f0u){m.map(0x799d18u,reinterpret_cast<std::uint8_t*>(&player_ptr),4);m.map(0x7804b0u,player.data(),0x10f0u);}
     auto& license=c.event_function36.frontend_profiles.active;m.map(0x7c23e0u,license.data(),license.size());   // 4675F0 ghost name
+    // 830C10: the online player name 467A50 gives 4675F0 and 4664B0 / 4665E0 copy (.bss written
+    // only by the network layer: zero without a session).
+    std::array<std::uint8_t,0x20> name_830c10{};
+    if(std::uint8_t* online=native_network_view(0x830c10u,0x20u))m.map(0x830c10u,online,0x20u);
+    else m.map_const(0x830c10u,name_830c10.data(),name_830c10.size());
     m.map(0x7d2da0u,c.game_mode.course_runtime.matrix_7d2da0.data(),64);
     m.map(0x7d3190u,c.game_mode.course_runtime.matrix_7d3190.data(),64);
     // Event flags 79FB48 and records 799B30 (+8 work) as read-only snapshots (47ED00 reads them).
@@ -91,13 +103,23 @@ template<class F> bool run_ghost(NativeRuntimeContext& c,F&& body,driving::PcMat
     for(std::uint32_t i=0;i<410u;++i){event_flags[i]=std::uint8_t(c.event_state.slots[i].flags);
         put32(event_records.data()+i*0x3cu+8u,c.event_state.slots[i].work_token);}
     m.map_const(0x79fb48u,event_flags.data(),event_flags.size());m.map_const(0x799b30u,event_records.data(),event_records.size());
+    std::map<std::uint32_t,std::vector<std::uint8_t>> released;   // blocks freed during this call
     auto allocate=[&](std::uint32_t size)->std::uint32_t{
         if(!size||size>GhostHeapWindow)throw GhostUnported(0x580253u,"ghost heap: allocation size "+std::to_string(size));
-        const std::uint32_t base=g.next_block;g.next_block+=GhostHeapWindow;
+        // The lowest window that is neither live nor freed during this call (a
+        // freed block stays mapped in m until the call returns): the windows of
+        // every race are reused, as the PC heap does, instead of climbing
+        // toward the robot ranges at 0x70000000.
+        std::uint32_t base=GhostHeapBase;
+        while(g.heap.count(base)||released.count(base))base+=GhostHeapWindow;
+        if(std::uint64_t(base)+GhostHeapWindow>GhostHeapEnd)throw GhostUnported(0x580253u,"ghost heap: every window in use");
+        if(base>=g.next_block)g.next_block=base+GhostHeapWindow;      // high-water mark
         auto& bytes=g.heap[base];bytes.assign(size,0);m.map(base,bytes.data(),bytes.size());
         return base;
     };
-    auto release=[&](std::uint32_t p){if(p)g.heap.erase(p);};   // the block stays mapped in m until the call returns
+    auto release=[&](std::uint32_t p){   // keep the storage alive while m still maps it
+        if(!p)return;const auto it=g.heap.find(p);if(it==g.heap.end())return;
+        released.emplace(p,std::move(it->second));g.heap.erase(it);};
     auto file=[&](std::uint32_t h)->const std::vector<std::uint8_t>&{
         if(h<0x74000001u||h-0x74000001u>=g.files.size()||!g.files[h-0x74000001u])throw GhostUnported(0x423f10u,"ghost files: bad handle");
         return *g.files[h-0x74000001u];};
@@ -108,6 +130,15 @@ template<class F> bool run_ghost(NativeRuntimeContext& c,F&& body,driving::PcMat
         case 0x580253u:case 0x580c33u:return allocate(a[0]);
         case 0x580bc2u:case 0x580c38u:release(a[0]);return 0u;
         case 0x48b320u:return c.start_mode.frontend_prepare.output_code_656234;
+        // The ranking upload's callees (467A50 / 466DD0, native_ghost_ranking_call).
+        case 0x465ec0u:return 1u;   // launcher handshake answered "present", as race_end_runtime does
+        case 0x4675f0u:ghost_finalize_4675f0(*current,std::uint16_t(k.eax),a[0]);return 0u;   // BX = AX; its callers drop EAX
+        case 0x449a60u:{   // 449A60(dst, src, n): rep movsd n / 4, rep movsb n & 3 (forward); EAX = n
+            std::uint32_t i=0;
+            for(;i+4u<=a[2];i+=4u)m.put32(a[0]+i,m.u32(a[1]+i));
+            for(;i<a[2];++i)m.put8(a[0]+i,m.u8(a[1]+i));
+            return a[2];}
+        case 0x449a80u:return ghost_crc_449a80(m,a[0],std::int32_t(a[1]));   // EAX zero-extended (xor edx,edx; mov dh,al)
         case 0x416700u:{std::array<std::uint32_t,7> v{};for(unsigned i=0;i<7;++i)v[i]=a[i];return ghost_save_open_416700(*current,v);}
         case 0x416930u:{std::array<std::uint32_t,9> v{};for(unsigned i=0;i<9;++i)v[i]=a[i];ghost_save_read_416930(*current,v);return 0u;}
         case 0x416830u:ghost_save_close_416830(*current);return 0u;
@@ -115,7 +146,7 @@ template<class F> bool run_ghost(NativeRuntimeContext& c,F&& body,driving::PcMat
         case 0x47f1a0u:return records_frame_47f1a0(m,a[0]);
         case 0x47f140u:return records_state_47f140(m,a[0]);
         case 0x480220u:return records_play_480220(*current,a[0],a[1],a[2]);
-        case 0x43f370u:{   // 43F370(p) (VM push measured: 43EB60(0x100, &copy, &arg slot, 0, 0)): course length word
+        case 0x43f370u:{   // 43F370(p) (43EB60(0x100, &copy, &arg slot, 0, 0)): course length word
             const auto tables=c.start_mode.scene_owner_course_world.tables();
             driving::CourseProbe point{m.f32(a[0]),m.f32(a[0]+4),m.f32(a[0]+8)};
             std::uint32_t polygon=a[0];
@@ -168,7 +199,7 @@ template<class F> bool run_ghost(NativeRuntimeContext& c,F&& body,driving::PcMat
         case 0x4505d0u:case 0x451180u:case 0x450610u:case 0x450320u:case 0x450130u:case 0x451350u:case 0x450780u:
         case 0x44ff10u:case 0x450750u:case 0x4505a0u:case 0x450630u:{   // race manager accessors (event-359 owner)
             std::uint32_t eax{};
-            if(!native_race_manager_call(c,k.pc,k.args.data(),k.argc,eax,true))throw GhostUnported(k.pc,"ghost module: race manager accessor refused");
+            if(!native_race_manager_call(c,k.pc,k.args.data(),k.argc,eax,true,&matrices))throw GhostUnported(k.pc,"ghost module: race manager accessor refused");
             return eax;}
         case 0x424940u:{   // race sound request: the player car queue 9563E8 gated by event 383
             auto& w=c.race.car_world;
@@ -212,9 +243,9 @@ template<class F> bool run_ghost(NativeRuntimeContext& c,F&& body,driving::PcMat
     },nullptr};
     current=&ctx;
     try{body(ctx);g.files.clear();return true;}
-    catch(const GhostUnported& e){g.fault=e.pc;g.error=e.what();}
-    catch(const PcRaceUnmapped& e){g.fault=e.address;g.error=std::string("ghost module: unmapped PC address: ")+e.what();}
-    catch(const std::exception& e){g.fault=0x467ac0u;g.error=e.what();}
+    catch(const GhostUnported& e){fault_log("%s: %s","ghosts",e.what());g.fault=e.pc;g.error=e.what();}
+    catch(const PcRaceUnmapped& e){OR2_PORT_FAULT();g.fault=e.address;g.error=std::string("ghost module: unmapped PC address: ")+e.what();}
+    catch(const std::exception& e){OR2_PORT_FAULT();g.fault=0x467ac0u;g.error=e.what();}
     g.files.clear();return false;
 }
 }
@@ -229,6 +260,13 @@ bool native_records_init_480fe0(NativeRuntimeContext& c,std::uint32_t a,std::uin
 bool native_records_load_481230(NativeRuntimeContext& c,std::uint32_t a,std::uint32_t b,std::uint32_t k){
     ++native_race_ghosts(c).record_loads;
     return run_ghost(c,[&](PcRaceContext& ctx){records_load_481230(ctx,a,b,k);});
+}
+bool native_records_inline_load_480bc0(NativeRuntimeContext& c,std::uint32_t rec,
+    std::uint32_t index,std::uint32_t level,std::uint32_t kind,std::uint32_t half){
+    // This bridge must never manufacture an owner to satisfy the END caller.
+    if(!c.race_ghosts||c.race_ghosts->fault||
+        (rec!=0x83db70u&&rec!=0x83eb44u))return false;
+    return run_ghost(c,[&](PcRaceContext& ctx){records_load_480bc0(ctx,rec,index,level,kind,half);});
 }
 bool native_ghost_load_4686c0(NativeRuntimeContext& c){
     ++native_race_ghosts(c).load_calls;
@@ -283,15 +321,27 @@ void native_ghost_queue_reset_4acfb0(NativeRuntimeContext& c){
 }
 bool native_ghost_car_invoke(NativeRuntimeContext& c,std::uint32_t callback,driving::PcMatrixStack& matrices){
     if(callback!=0x4ad000u&&callback!=0x4ace40u&&callback!=0x470560u&&callback!=0x4ad1f0u&&callback!=0x4ad080u)return false;
-    auto& g=native_race_ghosts(c);
     const std::uint32_t event=c.event_state.current_slot;
+    if(callback==0x470560u){
+        // 470560 (mov [arg+10D0],-1) is every car function's destroy, not only the ghosts': the
+        // traffic / Heart Attack cars of a previous race reach it when the next START closes their
+        // events. Its argument is the slot's work, one of the car works 7815A0.. (events 9..31).
+        if(event>=c.event_state.slots.size())return false;
+        std::uint32_t work=c.event_state.slots[event].work_token;
+        if(event>=9u&&event<=12u)work=NativeGhostRuntime::CarBase+(event-9u)*0x10f0u;   // the TA ghost cars' fixed works
+        auto& works=c.race.manager.car_works_7815a0;
+        if(work<NativeGhostRuntime::CarBase||work-NativeGhostRuntime::CarBase+0x10f0u>works.size()||(work-NativeGhostRuntime::CarBase)%0x10f0u)return false;
+        driving::Bytes(works.data()+(work-NativeGhostRuntime::CarBase),0x10f0u).put32(0x10d0,0xffffffffu);
+        if(c.race_ghosts)++c.race_ghosts->car_destroys;
+        return true;
+    }
+    auto& g=native_race_ghosts(c);
     if(event<9u||event>12u){g.fault=callback;g.error="ghost car callback outside events 9..12";return true;}
     const std::uint32_t car=NativeGhostRuntime::CarBase+(event-9u)*0x10f0u;
     if(callback==0x4ad000u){++g.car_inits;(void)run_ghost(c,[&](PcRaceContext& ctx){ghost_car_init_4ad000(ctx,car);},&matrices);}
     else if(callback==0x4ace40u){++g.car_controls;(void)run_ghost(c,[&](PcRaceContext& ctx){ghost_car_control_4ace40(ctx,car);},&matrices);}
     else if(callback==0x4ad1f0u){++g.car_inits;(void)run_ghost(c,[&](PcRaceContext& ctx){record_car_init_4ad1f0(ctx,car);},&matrices);}
     else if(callback==0x4ad080u){++g.car_controls;(void)run_ghost(c,[&](PcRaceContext& ctx){record_car_control_4ad080(ctx,car);},&matrices);}
-    else{++g.car_destroys;auto& works=c.race.manager.car_works_7815a0;driving::Bytes(works.data()+(event-9u)*0x10f0u,0x10f0u).put32(0x10d0,0xffffffffu);}   // 470560
     return true;
 }
 bool native_records_player_47f780(NativeRuntimeContext& c,driving::PcMatrixStack& matrices){
@@ -325,6 +375,10 @@ bool native_ghost_save_467880(NativeRuntimeContext& c){
     ++native_race_ghosts(c).save_prepares;
     return run_ghost(c,[](PcRaceContext& ctx){ghost_save_prepare_467880(ctx);});
 }
+bool native_ghost_ranking_call(NativeRuntimeContext& c,const PcRaceCall& k,std::uint32_t& eax){
+    if(k.pc!=0x467a50u&&k.pc!=0x466dd0u)return false;
+    return run_ghost(c,[&](PcRaceContext& ctx){eax=bulk_call(ctx.m,ctx.service,k,&ctx.matrices,&c.event_function36.pc_crt_random_state);});
+}
 bool native_ghost_save_467960(NativeRuntimeContext& c){
     if(!c.race_ghosts)return true;
     ++native_race_ghosts(c).save_stores;
@@ -343,6 +397,10 @@ bool native_ghost_save_close_416830(NativeRuntimeContext& c){
 void native_ghost_release_465fa0(NativeRuntimeContext& c){
     ++native_race_ghosts(c).releases;
     (void)run_ghost(c,[](PcRaceContext& ctx){ghost_release_465fa0(ctx);});
+}
+void native_records_release_47ed40(NativeRuntimeContext& c){
+    if(!c.race_ghosts)return;   // no record module yet: 47ECA0 never allocated the tables
+    (void)run_ghost(c,[](PcRaceContext& ctx){records_release_47ed40(ctx);});
 }
 void native_ghost_frame_4666a0(NativeRuntimeContext& c){
     if(!c.race_ghosts)return;                                   // 7F9224 is 0 until 467AC0 allocates it
@@ -364,18 +422,41 @@ bool native_ghost_car_display(NativeRuntimeContext& c,PcSceneRenderer& r,std::ui
     auto& matrices=r.matrices();
     const auto depth=matrices.depth;
     g.draw_list.clear();
+    // stutter log "ev3016:<1 display list | 2 its execution>" (development)
+    const bool timed=outrun::runtime::frame_profile_hitches();std::uint64_t lap_t0=timed?OR2_PROFILE_TICK():0u;
+    auto lap=[&](std::uint32_t k){if(!timed)return;const auto now=OR2_PROFILE_TICK();
+        outrun::runtime::hitch_frame().add(outrun::runtime::profile_key(outrun::runtime::ProfileEvent,3016u,k),now-lap_t0);lap_t0=now;};
     try{
-        PcRaceMemory m;g.map(m);ghost_map_car_tables(m);
+        auto& m=g.display_memory;m.clear();g.map(m);ghost_map_car_tables(m);
         auto& works=c.race.manager.car_works_7815a0;m.map(NativeGhostRuntime::CarBase,works.data(),23u*0x10f0u);
-        std::uint32_t variant=c.game_mode.game_variant,mode=c.mode_state.current,player_ptr=0x7804b0u,net=c.start_mode.manager_state_7f94c0;
-        m.map(0x780258u,reinterpret_cast<std::uint8_t*>(&variant),4);m.map(0x78026cu,reinterpret_cast<std::uint8_t*>(&mode),4);
-        m.map(0x7f94c0u,reinterpret_cast<std::uint8_t*>(&net),4);
+        // Original callees can read the selected-mission getters directly,
+        // while the typed display calls their service equivalents below.
+        const std::uint8_t selected=c.start_mode.selection_active_836374?1u:0u;
+        m.map_const(0x836374u,&selected,1);
+        std::uint32_t mission_record=0;
+        if(const auto* races=c.start_mode.scene_owner_race_assets){
+            const auto i=c.mission.manager.record_83637c;
+            if(i>=0&&std::uint32_t(i)<races->race_count){
+                mission_record=NativeRacesBlobBase+races->races_offset+std::uint32_t(i)*0x44u;
+                const auto& data=c.mission.races_relocated.empty()?races->bytes:c.mission.races_relocated;
+                m.map_const(NativeRacesBlobBase,data.data(),data.size());
+            }
+        }
+        m.map_const(0x83637cu,reinterpret_cast<const std::uint8_t*>(&mission_record),4);
+        auto& w=g.display_words;
+        w.variant=c.game_mode.game_variant;w.mode=c.mode_state.current;w.player_ptr=0x7804b0u;w.net=c.start_mode.manager_state_7f94c0;
+        m.map(0x780258u,reinterpret_cast<std::uint8_t*>(&w.variant),4);m.map(0x78026cu,reinterpret_cast<std::uint8_t*>(&w.mode),4);
+        m.map(0x7f94c0u,reinterpret_cast<std::uint8_t*>(&w.net),4);
         auto& player=c.event_function36.car_select.car_799d18;
-        m.map(0x799d18u,reinterpret_cast<std::uint8_t*>(&player_ptr),4);m.map(0x7804b0u,player.data(),0x10f0u);
+        m.map(0x799d18u,reinterpret_cast<std::uint8_t*>(&w.player_ptr),4);m.map(0x7804b0u,player.data(),0x10f0u);
         m.map(RaceManagerState::base,reinterpret_cast<std::uint8_t*>(&c.race.manager.state),sizeof(RaceManagerState));   // 7D39F0 (44FF10)
         m.map(0x7c23e0u,c.event_function36.frontend_profiles.active.data(),c.event_function36.frontend_profiles.active.size());   // 7C24C9 option byte
-        std::array<std::uint8_t,0x200> flags{};for(std::size_t i=0;i<flags.size();++i)flags[i]=std::uint8_t(c.event_state.slots[i].flags);
-        m.map(0x79fb48u,flags.data(),flags.size());
+        // The reusable buffer has spare capacity; only 410 event slots
+        // exist. Iterating its 512 bytes reads past the live event owner.
+        auto& flags=w.flags;
+        static_assert(std::tuple_size<decltype(w.flags)>::value>=driving::PcEventSlotCount);
+        for(std::size_t i=0;i<c.event_state.slots.size();++i)flags[i]=std::uint8_t(c.event_state.slots[i].flags);
+        m.map(0x79fb48u,flags.data(),c.event_state.slots.size());
         m.map(0x842038u,g.alpha_842038.data(),g.alpha_842038.size());
         PcRaceContext ctx{m,matrices,[&](const PcRaceCall& k)->std::uint32_t{
             if(k.pc==0x4957f0u)return c.start_mode.selection_active_836374?1u:0u;
@@ -397,21 +478,23 @@ bool native_ghost_car_display(NativeRuntimeContext& c,PcSceneRenderer& r,std::ui
             throw GhostUnported(k.pc,std::string("car display: PC service ")+pcs+" not ported");},&g.draw_list};
         if(callback==0x4ae5f0u){ghost_car_display_4ae5f0(ctx,work);++g.displays;}
         else{ghost_car_shadow_4adac0(ctx,work);++g.shadows;}
-    }catch(const std::exception& e){
+    }catch(const std::exception& e){OR2_PORT_FAULT();
         while(matrices.depth>depth)driving::pc_matrix_pop(matrices);
         ++g.display_faults;g.display_error=e.what();g.draw_list.clear();return true;
     }
-    if(std::getenv("OR2_GHOST_TRACE")){const driving::Bytes gc(c.race.manager.car_works_7815a0.data()+(work-NativeGhostRuntime::CarBase),0x10f0);
+    if(OR2_ENV_ON("OR2_GHOST_TRACE")){const driving::Bytes gc(c.race.manager.car_works_7815a0.data()+(work-NativeGhostRuntime::CarBase),0x10f0);
         const driving::Bytes pl(c.event_function36.car_select.car_799d18.data(),c.event_function36.car_select.car_799d18.size());
         std::fprintf(stderr,"[ghost] pos=(%.2f,%.2f,%.2f) m=(%.2f,%.2f,%.2f) player=(%.2f,%.2f,%.2f) lod=%d model=%d\n",gc.f32(0x14),gc.f32(0x18),gc.f32(0x1c),
             gc.f32(0xb0+0x30),gc.f32(0xb0+0x34),gc.f32(0xb0+0x38),pl.f32(0x14),pl.f32(0x18),pl.f32(0x1c),int(gc.i8(0x328)),int(gc.i8(0x11)));}
-    if(std::getenv("OR2_GHOST_TRACE"))std::fprintf(stderr,"[ghost] %s work=%x draws=%zu flags4=%x c5c=%x b68=%f\n",callback==0x4ae5f0u?"disp":"shadow",work,g.draw_list.size(),
+    if(OR2_ENV_ON("OR2_GHOST_TRACE"))std::fprintf(stderr,"[ghost] %s work=%x draws=%zu flags4=%x c5c=%x b68=%f\n",callback==0x4ae5f0u?"disp":"shadow",work,g.draw_list.size(),
         driving::Bytes(c.race.manager.car_works_7815a0.data()+(work-NativeGhostRuntime::CarBase),0x10f0).u32(4),
         driving::Bytes(c.race.manager.car_works_7815a0.data()+(work-NativeGhostRuntime::CarBase),0x10f0).u32(0xc5c),
         double(driving::Bytes(c.race.manager.car_works_7815a0.data()+(work-NativeGhostRuntime::CarBase),0x10f0).f32(0xb68)));
+    lap(1);
     try{g.objects_drawn+=native_race_draw_list_execute(c,r,g.draw_list);}
-    catch(const std::exception& e){++g.display_faults;g.display_error=std::string("draw list: ")+e.what();}
-    if(std::getenv("OR2_GHOST_TRACE")){auto& o=native_race_area(c);std::fprintf(stderr,"[ghost]   skipped=%u bank_failures=%u first=%x last=%s\n",o.skipped_objects,o.bank_failures,
+    catch(const std::exception& e){OR2_PORT_FAULT();++g.display_faults;g.display_error=std::string("draw list: ")+e.what();}
+    lap(2);
+    if(OR2_ENV_ON("OR2_GHOST_TRACE")){auto& o=native_race_area(c);std::fprintf(stderr,"[ghost]   skipped=%u bank_failures=%u first=%x last=%s\n",o.skipped_objects,o.bank_failures,
         g.draw_list.size()>1?g.draw_list[1].args[0]:0u,o.last_error.c_str());
         for(const auto& d:g.draw_list)std::fprintf(stderr," %x(%x,%x,%x)",d.pc,d.args[0],d.args[1],d.args[2]);std::fprintf(stderr,"\n");}
     return true;

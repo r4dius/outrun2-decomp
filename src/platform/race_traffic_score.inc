@@ -1,8 +1,8 @@
     // ==== Score control (race manager 4F2DF0 per frame, 4F2B20 stage bonus) ===================
     // The score block 84DEF8.. (4F2AC0) and the NAVI words 8428B8 / 8444C8 / 8446FC / 8447DC are
     // mapped by the HUD owner (native_race_hud_map_heart); 84BCF8 is the race end's.
-    // 4B9770(car, other, points, kind): the car's score [8447DC + id * 4] += points (protected
-    // 1039C1C: ecx = that word); kinds 1..4 / 6 queue a NAVI message in the first free one of the
+    // 4B9770(car, other, points, kind): the car's score [8447DC + id * 4] += points (4B9776: ecx =
+    // that word); kinds 1..4 / 6 queue a NAVI message in the first free one of the
     // ten 8444C8 slots (+C <= 0), with the passed car's model / colour for kinds 1..3.
     void score_4b9770(std::uint32_t car,std::uint32_t other,std::int32_t points,std::int32_t kind){
         const std::uint32_t id=u32(car);
@@ -111,7 +111,7 @@
         if(u32(0x78026cu)!=0x10u)return;
         const std::uint32_t pl=player();
         std::uint32_t drift;
-        if(((u32(0x7d39f0u)>>1)&1u)||(u8(pl+4)&8u)){   // 450130 (protected 4484A7: [7D39F0])
+        if(((u32(0x7d39f0u)>>1)&1u)||(u8(pl+4)&8u)){   // 450130: [7D39F0] bit 1
             drift=0;for(std::uint32_t a=0x84df1cu;a<=0x84df34u;a+=4)p32(a,0);
         }else drift=u32(0x84df34u);
         if(!(u8(pl+0x244)&2u))p32(0x84df28u,u32(0x84df28u)+1u);

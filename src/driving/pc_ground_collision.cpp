@@ -1,4 +1,5 @@
 #include "driving/pc_ground_collision.hpp"
+#include "driving/pc_d3dx.hpp"
 #include "driving/pc_x87.hpp"
 #include <cmath>
 #include <limits>
@@ -23,6 +24,9 @@ CourseProbe cross(const CourseProbe& a,const CourseProbe& b){
             static_cast<float>(X87(a.x)*b.y-X87(a.y)*b.x)};
 }
 CourseProbe normalized(CourseProbe v){
+    if(pc_d3dx_cpu_profile()==PcD3dxCpuProfile::ReferenceSse){
+        const auto n=pc_d3dx_vec3_normalize({v.x,v.y,v.z});return {n[0],n[1],n[2]};
+    }
     // PC mxNormalizeVector calls the pinned generic D3DX29 Normalize helper.
     // The square sum spills to binary32 before the epsilon/zero tests.
     X87 sum=X87(v.x)*v.x;

@@ -2,8 +2,11 @@
 // XAudio2 and gamepad layers, for testing on a PC before the console. The
 // executable goes in the Steam game folder, like the original one.
 #include "native_window.hpp"
+#include "system/log_file.hpp"   // the single log, LOG FILE
+#include "render/d3d11/d3d11_display.hpp"
 #include <windows.h>
 #include <shellapi.h>
+#include <cstdlib>
 #include <winrt/base.h>
 #include <cstdio>
 #include <string>
@@ -27,7 +30,9 @@ NativeWindow& native_window(){
     WNDCLASSW c{};c.lpfnWndProc=window_proc;c.hInstance=instance;c.lpszClassName=L"OutRunXbox";c.hCursor=LoadCursor(nullptr,IDC_ARROW);
     RegisterClassW(&c);
     RECT r{0,0,1280,720};AdjustWindowRect(&r,WS_OVERLAPPEDWINDOW,FALSE);
-    w.hwnd=CreateWindowW(L"OutRunXbox",L"OutRun 2006 Coast 2 Coast",WS_OVERLAPPEDWINDOW|WS_VISIBLE,CW_USEDEFAULT,CW_USEDEFAULT,
+    // Development: OR2_XBOX_HIDDEN=1 keeps the window hidden (scripted checks off the desktop).
+    const DWORD visible=std::getenv("OR2_XBOX_HIDDEN")?0u:WS_VISIBLE;
+    w.hwnd=CreateWindowW(L"OutRunXbox",L"OutRun 2006 Coast 2 Coast",WS_OVERLAPPEDWINDOW|visible,CW_USEDEFAULT,CW_USEDEFAULT,
                          r.right-r.left,r.bottom-r.top,nullptr,nullptr,instance,nullptr);
     w.width=1280;w.height=720;
     return w;
@@ -42,6 +47,8 @@ std::string launch_folder(){
     const auto slash=path.find_last_of(L"\\/");return utf8(slash==std::wstring::npos?L".":path.substr(0,slash));
 }
 std::string local_state_folder(){return {};}
+// A desktop window keeps the monitor's mode.
+void prefer_output(unsigned,unsigned){}
 unsigned select_refresh_rate(unsigned){
     // A desktop window presents at the monitor's rate; the PC build never changes the mode.
     MONITORINFOEXW info{};info.cbSize=sizeof info;
@@ -72,12 +79,16 @@ static LONG WINAPI crash_report(EXCEPTION_POINTERS* e){
     std::fflush(stderr);
     return EXCEPTION_CONTINUE_SEARCH;
 }
+// The window for the shared Direct3D 11 back end (render/d3d11/d3d11_display.hpp).
+namespace outrun::render {
+D3D11Window d3d11_window(){const auto& w=outrun::xbox_runtime::native_window();return {w.hwnd,w.core_window,w.width,w.height};}
+bool d3d11_pump_window_events(){return outrun::xbox_runtime::pump_window_events();}
+unsigned d3d11_select_refresh_rate(unsigned hz){return outrun::xbox_runtime::select_refresh_rate(hz);}
+}
 int WINAPI wWinMain(HINSTANCE,HINSTANCE,PWSTR,int){
     SetUnhandledExceptionFilter(crash_report);
     winrt::init_apartment();   // Windows.Gaming.Input
-    const auto log=outrun::xbox_runtime::launch_folder()+"/runtime.log";
-    if(std::freopen(log.c_str(),"w",stdout))std::setvbuf(stdout,nullptr,_IONBF,0);
-    if(std::freopen(log.c_str(),"a",stderr))std::setvbuf(stderr,nullptr,_IONBF,0);
+    outrun::platform::log_file_open(outrun::xbox_runtime::launch_folder());   // outrun2006.log when LOG FILE is on
     std::vector<std::string> args;int count=0;
     if(wchar_t** argv=CommandLineToArgvW(GetCommandLineW(),&count)){
         for(int i=0;i<count;++i)args.push_back(outrun::xbox_runtime::utf8(argv[i]));LocalFree(argv);}

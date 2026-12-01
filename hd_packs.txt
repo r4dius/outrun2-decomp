@@ -1,0 +1,7 @@
+# HD packs offered by ENHANCEMENTS > GRAPHICS > HD PACK ("<name> (download)"), each downloaded
+# into packs/<name>/ and then chosen. One "name = url" line each: an https link to a .zip, or
+# github:owner/repo for the first .zip of that repository's latest release.
+# The packs of the OutRun2006Tweaks texture pack thread (github.com/emoose/OutRun2006Tweaks/issues/20).
+# Each one replaces the same menu / HUD textures in its own style: HD PACK uses one at a time.
+HD GUI by envido32 = github:envido32/OR2006Sprites
+Sprite Fixes by thegreatprophetzarquon = https://gamebanana.com/dl/1415609

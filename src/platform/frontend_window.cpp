@@ -1,4 +1,8 @@
 #include "frontend_window.hpp"
+#include "enhancements/enhancements_menu.hpp"
+#include "enhancements/settings_rows.hpp"
+#include "enhancements/ui_text.hpp"
+#include "enhancements/button_icons.hpp"   // the RESET button's icon
 #include <algorithm>
 #include <cmath>
 
@@ -72,13 +76,37 @@ bool frontend_title_init_4d5e40(Bytes owner,FrontendChoiceList& list,const Front
     const auto* yes=text.get(0x295);const auto* no=text.get(0x296);if(!yes||!no)return false;
     std::array<std::uint8_t,0x438> data{};Bytes format(data.data(),data.size());frontend_text_format_construct_48d570(format);
     format.put32(0x404,layers.scene_ids[2]);format.put32(0x408,0x20);format.put8(0x41c,0);
-    format.putf(0x42c,-70);format.putf(0x430,-7);
+    // Port: pause and Options labels use the same font and baseline as their submenus.
+    // Keep the original image-label path in builds without enhancements.
+    format.putf(0x42c,enhancements::OptionTextLabels?-71.5f:enhancements::EnhancementsTitleEntry?-71.5f:-70.f);
+    format.putf(0x430,enhancements::OptionTextLabels?-7.5f:enhancements::EnhancementsTitleEntry?-8.8f:-7.f);
+    if(enhancements::OptionTextLabels)format.putf(0x428,1.f);
     if(!list.initialize_48d970(0x5cbf10,frontend_title_sprite_table(),1,2,1,0,96,&format,1))return false;
     auto header=owner.sub(0x34,PcFrontendChoiceListBytes);header.putf(0x24,layout.list_x);header.putf(0x28,layout.list_y);
     header.puti(0x468,layout.indent);header.put32(0x2c,layers.scene_ids[1]);
     globals.delay_692c9c=globals.root_state==3?15.05f:0;
     const auto records=title_menu_records(globals);unsigned index{};
-    for(unsigned i=0;i<records.entry_count;++i)if(!list.add_sprite_48e390(records.entries[i],repeat,index))return false;
+    unsigned rows=records.entry_count;
+    for(unsigned i=0;i<records.entry_count;++i){
+        // Port: no DONE row (entry 14, the main menu's Options): BACK does the same (r4dius 2026-10-20).
+        // It is the last row, so the rows above keep their indices for 4D7300.
+        if(enhancements::EnhancementsTitleEntry&&records.entries[i]==14u){--rows;continue;}
+        if(enhancements::OptionTextLabels){
+            const char* label=nullptr;
+            switch(records.entries[i]){
+            case 6:label="QUIT";break;case 7:label="RETRY";break;
+            case 8:label="RETURN TO GAME";break;case 9:label="RETRY MISSION";break;
+            case 10:label="SETTINGS";break;case 11:label="CONTROLS";break;
+            case 13:label="AUDIO OPTIONS";break;case 14:label="DONE";break;
+            default:return false;
+            }
+            if(!list.add_text_48db30(enhancements::ui_text(label),repeat,index))return false;
+        }else if(!list.add_sprite_48e390(records.entries[i],repeat,index))return false;
+        // Port: ENHANCEMENTS (enhancements_menu.hpp) is a text row after AUDIO.
+        if(enhancements::EnhancementsTitleEntry&&records.entries[i]==TitleMenuAudioEntry){
+            if(!list.add_text_48db30(enhancements::ui_text(enhancements::EnhancementsMenuName),repeat,index))return false;
+            ++rows;}
+    }
     auto window=owner.sub(0x9bc,PcFrontendWindowBytes);
     if(!frontend_window_init_48d0c0(window,fonts,text,lines,"","",3,float(layout.window_x),float(layout.window_y),
         float(layout.width),float(layout.height),layers.scene_ids[0],0))return false;
@@ -87,12 +115,13 @@ bool frontend_title_init_4d5e40(Bytes owner,FrontendChoiceList& list,const Front
        !frontend_text_set_48f280(no_widget,*no,no_widget.u32(0x450),no_widget.u32(0x474)))return false;
     // 48E200 visible count, then 48CAC0 adds its own 80 pixels. No layout
     // tick after this height write: original positions update next frame.
-    const float height=float(records.entry_count)*header.f32(0x20)+24.f;
+    const float height=float(rows)*header.f32(0x20)+24.f;
     window.put16(0x38,std::uint16_t(unsigned(int(height))+80));
     owner.put32(0x9ac,owner.u32(0x9ac)+1);return true;
 }
 bool frontend_window_display_48c5f0(Bytes b,const FrontendFontPack& fonts,FrontendTextLines& lines,
-    std::vector<FrontendGlyph>& glyphs,std::vector<FrontendListImage>& images,std::vector<FrontendWindowIcon>& icons){
+    std::vector<FrontendGlyph>& glyphs,std::vector<FrontendListImage>& images,std::vector<FrontendWindowIcon>& icons,
+    const FrontendWindowFooterLayout& footer){
     b.check(0,PcFrontendWindowBytes);if(!b.u8(0x34))return true;
     if(!integer(b.f32(0x1280))||!integer(b.f32(0x1284)))return false;
     const int x=int(b.f32(0x1280)),y=int(b.f32(0x1284)),w=b.i16(0x36),h=b.i16(0x38);
@@ -107,19 +136,50 @@ bool frontend_window_display_48c5f0(Bytes b,const FrontendFontPack& fonts,Fronte
     image(0,0x30042,x,y,9,26);image(0,0x30041,x+w-106,y,106,26);
     image(0,0x30045,x,y+h-16,9,16);image(0,0x30044,x+w-11,y+h-16,11,16);
     image(2,0x3004f,x,y+26,3,float(h-42));image(2,0x3004e,x+w-6,y+26,6,float(h-42));
-    auto draw=[&](unsigned off){return frontend_text_display_48f3c0(b.sub(off,PcTextWidgetBytes),fonts,lines,glyphs);};
+    const bool pad=enhancements::button_family()!=enhancements::ButtonFamily::None;
+    auto draw=[&](unsigned off){
+        const float shift=!pad?0.0f:off==0xdecu?2.0f:off==0x960u?3.0f:0.0f;
+        auto t=b.sub(off,PcTextWidgetBytes);const float x0=t.f32(0x34);
+        const auto first=glyphs.size();
+        if(shift!=0.0f)t.putf(0x34,x0+shift);
+        const bool ok=frontend_text_display_48f3c0(t,fonts,lines,glyphs);
+        if(shift!=0.0f)t.putf(0x34,x0);
+        const bool left=off==0xdecu,right=off==0x960u;
+        if(ok&&(left||right)&&t.u32(0x450)<fonts.fonts.size()){
+            const auto& font=fonts.fonts[t.u32(0x450)];
+            if(!font.layout_ink.empty()){
+                float edge=left?INFINITY:-INFINITY;
+                for(auto i=first;i<glyphs.size();++i){
+                    const auto& g=glyphs[i];if(g.token!=font.token)continue;
+                    const auto cell=(g.top/font.atlas_cell_height)*16+g.left/font.atlas_cell_width;
+                    if(std::size_t(cell)>=font.layout_ink.size())continue;
+                    const auto ink=font.layout_ink[cell];if(ink[1]<=ink[0])continue;
+                    const float px=g.x+ink[left?0:1]*g.scale_x;
+                    edge=left?std::min(edge,px):std::max(edge,px);
+                }
+                if(std::isfinite(edge)){
+                    const float icon=b.f32(0x1280)+(left?footer.left_icon_x:float(w)+footer.right_icon_x);
+                    const float desired=icon+(left?1.f:-1.f)*(footer.icon_size*.5f+footer.text_gap)
+                        +(left?footer.left_text_offset:footer.right_text_offset);
+                    for(auto i=first;i<glyphs.size();++i)glyphs[i].x+=desired-edge;
+                }
+            }
+        }
+        return ok;};
     if(!draw(0x48)||!draw(0x4d4))return false;
     // Button token table and icon coordinates are checked against 48C5F0.
     if(b.u8(0x41)){
         if(!draw(0x960))return false;
-        icons.push_back({0x2c013a,(float(w)+b.f32(0x1280)-27)-320,(float(h)+b.f32(0x1284)-30)-240,b.i32(0x3c)+1,25});
+        icons.push_back({0x2c013a,(float(w)+b.f32(0x1280)+footer.right_icon_x)-320,
+            (float(h)+b.f32(0x1284)+footer.icon_y)-240,b.i32(0x3c)+1,25,footer.icon_size});
     }
     if(b.u8(0x42)){
         if(!draw(0xdec))return false;
-        const auto index=b.u32(0x127c);if(index>=12)return false;
-        // Filled from the retail button table rather than a diagnostic icon.
-        const unsigned token=index<4?0x2c013a:index<8?0x2c013b:0x2c0139;
-        icons.push_back({token,(b.f32(0x1280)+27)-320,(float(h)+b.f32(0x1284)-30)-240,b.i32(0x3c)+1,25});
+        const auto index=b.u32(0x127c);if(index>12)return false;
+        // RESET uses the same top-face sprite as the help bar, including HD atlases.
+        const unsigned token=index==12&&pad?0x2c0138:index<4?0x2c013a:index<8?0x2c013b:0x2c0139;
+        icons.push_back({token,(b.f32(0x1280)+footer.left_icon_x)-320,
+            (float(h)+b.f32(0x1284)+footer.icon_y)-240,b.i32(0x3c)+1,25,footer.icon_size});
     }return true;
 }
 }

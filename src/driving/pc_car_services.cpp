@@ -100,7 +100,7 @@ std::int32_t pc_ofs_left_lane_selector_4a45f9(Bytes event){return event.i32(0x23
 
 std::uint32_t pc_comm_race_get_rank_45a2b0(std::uint32_t id,Bytes table,std::uint32_t mode,std::uint32_t variant){
     if(mode==0x10u){
-        if(variant==3u||variant==4u)throw std::logic_error("45A2B0 network rank path (456870/459D10/459E10) not ported");
+        if(variant==3u||variant==4u)throw std::logic_error("45A2B0 network rank: the callers route variants 3/4 to the LAN rank");
         return variant&0xffffff00u;
     }
     return (id&0xffffff00u)|table.u8(id);

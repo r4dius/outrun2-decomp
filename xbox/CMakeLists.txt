@@ -1,7 +1,10 @@
+# Xbox bonus stages (xbox_stages.cpp / xbox_course_slot.cpp) are provided by
+# the root outrun_native_runtime target; do not compile a second copy here.
 # Xbox port (xbox/): the game on Xbox One / Series X|S in Developer Mode
 # (UWP, CMAKE_SYSTEM_NAME=WindowsStore) and the same platform layer as a
 # Win32 program for testing on a PC. Direct3D 11 over the D3D9 device,
-# XAudio2, Windows.Gaming.Input. See xbox/README.md.
+# XAudio2, Windows.Gaming.Input. The Direct3D 11 back end is shared with the
+# Windows port (src/render/d3d11). See xbox/README.md.
 #
 # Two configurations. The PC one (clang-cl) builds the engine and every Xbox
 # source except the UWP entry into static libraries, and the PC test
@@ -18,11 +21,13 @@ if(NOT CMAKE_SYSTEM_NAME STREQUAL "WindowsStore")
     find_package(Python3 COMPONENTS Interpreter REQUIRED)
     set(OR2_XBOX_SHADERS "${CMAKE_CURRENT_BINARY_DIR}/generated/pc_hlsl_shaders.hpp")
     add_custom_command(OUTPUT "${OR2_XBOX_SHADERS}"
-        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/generate_hlsl_shaders.py" "${OR2_XBOX_SHADERS}"
-        DEPENDS tools/generate_hlsl_shaders.py ../switch/shaders/pc_ffp_fsh.glsl ../switch/shaders/pc_ps11_uber_fsh.glsl ../switch/shaders/pc_ps14_uber_fsh.glsl)
+        COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/generate_hlsl_shaders.py" "${OR2_XBOX_SHADERS}"
+        DEPENDS "${PROJECT_SOURCE_DIR}/tools/generate_hlsl_shaders.py" ../switch/shaders/pc_ffp_fsh.glsl ../switch/shaders/pc_ps11_uber_fsh.glsl ../switch/shaders/pc_ps14_uber_fsh.glsl ../switch/shaders/pc_vs_uber_vsh.glsl)
     add_library(outrun_xbox_core STATIC
-        source/main.cpp source/renderer.cpp source/setup_display.cpp source/audio.cpp source/platform_api.cpp
-        source/d3d11_display.cpp source/d3d11_d3d9.cpp "${PROJECT_SOURCE_DIR}/src/runtime/game_host.cpp" "${OR2_XBOX_SHADERS}")
+        source/main.cpp source/renderer.cpp source/setup_display.cpp source/audio.cpp source/platform_api.cpp source/pack_http.cpp
+        "${PROJECT_SOURCE_DIR}/src/render/d3d11/d3d11_display.cpp" "${PROJECT_SOURCE_DIR}/src/render/d3d11/d3d11_d3d9.cpp"
+        "${PROJECT_SOURCE_DIR}/src/render/hlsl_cache.cpp" "${PROJECT_SOURCE_DIR}/src/render/d3d9_relay.cpp"
+        "${PROJECT_SOURCE_DIR}/src/runtime/game_host.cpp" "${OR2_XBOX_SHADERS}")
     # C++/WinRT needs C++20 coroutines under clang-cl.
     target_compile_features(outrun_xbox_core PUBLIC cxx_std_20)
     target_include_directories(outrun_xbox_core PUBLIC source PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
@@ -73,9 +78,11 @@ else()
     add_executable(OutRunXbox WIN32 source/window_uwp.cpp package/Package.appxmanifest ${OR2_XBOX_ASSETS})
     target_compile_features(OutRunXbox PRIVATE cxx_std_20)
     target_compile_options(OutRunXbox PRIVATE /EHsc)
+    # window_uwp.cpp includes the shared D3D11 window hooks (src/render/d3d11).
+    target_include_directories(OutRunXbox PRIVATE source "${PROJECT_SOURCE_DIR}/src")
     target_compile_definitions(OutRunXbox PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN _CRT_SECURE_NO_WARNINGS)
     target_link_libraries(OutRunXbox PRIVATE
         "${_lib}/xbox/Release/outrun_xbox_core.lib" "${_lib}/ps5/Release/outrun_ps5_platform.lib"
-        "${_lib}/Release/outrun_native_runtime.lib" "${_lib}/Release/outrun_driving.lib" "${_lib}/Release/outrun_pc_pmt.lib"
+        "${_lib}/Release/outrun_native_runtime.lib" "${_lib}/src/enhancements/fsr_build/Release/outrun_fsr.lib" "${_lib}/Release/outrun_driving.lib" "${_lib}/Release/outrun_pc_pmt.lib"
         ${ZLIB_LIBRARY} ${OR2_XBOX_MEDIA_LIBRARIES} ${OR2_CLANG_BUILTINS} d3d11 dxgi d3dcompiler xaudio2 windowsapp)
 endif()

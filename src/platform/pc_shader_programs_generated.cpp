@@ -1430,6 +1430,286 @@ void vs_72(VsState& s){ // 623E38
     V4 t3=dp4(s.V[0],s.C[67]);
     wmask(s.oPos,t3,8);
 }
+void vs_73(VsState& s){ // 7F000080
+    V4 t0=dp3(neg(s.R[10]),s.C[37]);
+    wmask(s.R[5],t0,1);
+    V4 t1=mul(s.R[9],s.C[21]);
+    wmask(s.R[2],t1,15);
+    V4 t2=max(swz(s.R[5],0,0,0,0),s.C[0]);
+    wmask(s.R[0],t2,15);
+    V4 t3=mul(swz(s.R[5],0,0,0,0),s.C[26]);
+    wmask(s.R[1],t3,15);
+    V4 t4=add(s.R[1],s.C[27]);
+    wmask(s.R[1],t4,15);
+    V4 t5=mad(s.R[1],s.R[8],s.C[20]);
+    wmask(s.R[1],t5,15);
+    V4 t6=mul(s.R[1],s.C[16]);
+    wmask(s.R[1],t6,15);
+    V4 t7=mad(s.R[0],s.R[2],s.R[1]);
+    wmask(s.oD[0],t7,15);
+    V4 t8=swz(s.C[0],0,0,0,0);
+    wmask(s.oD[1],t8,15);
+    V4 t9=dp3(s.R[10],s.C[37]);
+    wmask(s.R[5],t9,1);
+    V4 t10=mul(s.R[9],s.C[21]);
+    wmask(s.R[2],t10,15);
+    V4 t11=mul(swz(s.R[5],0,0,0,0),s.C[26]);
+    wmask(s.R[6],t11,15);
+    V4 t12=add(s.R[6],s.C[27]);
+    wmask(s.R[1],t12,15);
+    V4 t13=max(swz(s.R[5],0,0,0,0),s.C[0]);
+    wmask(s.R[0],t13,15);
+    V4 t14=mad(s.R[1],s.R[8],s.C[20]);
+    wmask(s.R[1],t14,15);
+    V4 t15=mul(s.R[1],s.C[16]);
+    wmask(s.R[1],t15,15);
+    V4 t16=mad(s.R[0],s.R[2],s.R[1]);
+    wmask(s.oT[6],sat(t16),15);
+    V4 t17=swz(s.C[0],0,0,0,0);
+    wmask(s.oT[7],sat(t17),15);
+    V4 t18=neg(swz(s.C[0],3,3,3,3));
+    wmask(s.oT[5],mul(t18,v4(8.0f)),15);
+}
+void vs_74(VsState& s){ // 7F0000A0
+    V4 t0=add(s.R[11],neg(s.C[17]));
+    wmask(s.R[0],t0,15);
+    V4 t1=dp3(s.R[0],s.R[0]);
+    wmask(s.R[1],t1,8);
+    V4 t2=swz(s.C[32],3,3,3,3);
+    wmask(s.R[5],t2,8);
+    V4 t3=d3d_rsq(swz(s.R[1],3,3,3,3).w);
+    wmask(s.R[1],t3,8);
+    V4 t4=mul(s.R[0],swz(s.R[1],3,3,3,3));
+    wmask(s.R[2],t4,15);
+    V4 t5=add(s.R[2],s.C[37]);
+    wmask(s.R[0],t5,15);
+    V4 t6=dp3(s.R[0],s.R[0]);
+    wmask(s.R[1],t6,8);
+    V4 t7=d3d_rsq(swz(s.R[1],3,3,3,3).w);
+    wmask(s.R[1],t7,8);
+    V4 t8=mul(s.R[0],swz(s.R[1],3,3,3,3));
+    wmask(s.R[3],t8,15);
+    V4 t9=dp3(neg(s.R[10]),s.R[3]);
+    wmask(s.R[5],t9,2);
+    V4 t10=dp3(neg(s.R[10]),s.C[37]);
+    wmask(s.R[5],t10,1);
+    V4 t11=max(swz(s.R[5],0,0,0,0),s.C[0]);
+    wmask(s.R[0],t11,15);
+    V4 t12=mul(swz(s.R[5],0,0,0,0),s.C[26]);
+    wmask(s.R[1],t12,15);
+    V4 t13=add(s.R[1],s.C[27]);
+    wmask(s.R[1],t13,15);
+    V4 t14=mad(s.R[1],s.R[8],s.C[20]);
+    wmask(s.R[1],t14,15);
+    V4 t15=mul(s.R[1],s.C[16]);
+    wmask(s.R[1],t15,15);
+    V4 t16=mul(s.R[9],s.C[21]);
+    wmask(s.R[2],t16,15);
+    V4 t17=mad(s.R[0],s.R[2],s.R[1]);
+    wmask(s.oD[0],t17,15);
+    V4 t18=d3d_lit(s.R[5]);
+    wmask(s.R[0],t18,15);
+    V4 t19=mul(swz(s.R[0],2,2,2,2),s.C[32]);
+    wmask(s.oD[1],t19,7);
+    V4 t20=add(s.R[11],neg(s.C[17]));
+    wmask(s.R[0],t20,15);
+    V4 t21=dp3(s.R[0],s.R[0]);
+    wmask(s.R[1],t21,8);
+    V4 t22=swz(s.C[32],3,3,3,3);
+    wmask(s.R[5],t22,8);
+    V4 t23=d3d_rsq(swz(s.R[1],3,3,3,3).w);
+    wmask(s.R[1],t23,8);
+    V4 t24=mul(s.R[0],swz(s.R[1],3,3,3,3));
+    wmask(s.R[2],t24,15);
+    V4 t25=add(s.R[2],s.C[37]);
+    wmask(s.R[0],t25,15);
+    V4 t26=dp3(s.R[0],s.R[0]);
+    wmask(s.R[1],t26,8);
+    V4 t27=swz(s.C[32],3,3,3,3);
+    wmask(s.R[4],t27,8);
+    V4 t28=d3d_rsq(swz(s.R[1],3,3,3,3).w);
+    wmask(s.R[1],t28,8);
+    V4 t29=mul(s.R[0],swz(s.R[1],3,3,3,3));
+    wmask(s.R[3],t29,15);
+    V4 t30=dp3(s.R[10],s.R[3]);
+    wmask(s.R[5],t30,2);
+    V4 t31=dp3(s.R[10],s.C[37]);
+    wmask(s.R[5],t31,1);
+    V4 t32=mul(swz(s.R[5],0,0,0,0),s.C[26]);
+    wmask(s.R[6],t32,15);
+    V4 t33=add(s.R[6],s.C[27]);
+    wmask(s.R[1],t33,15);
+    V4 t34=max(swz(s.R[5],0,0,0,0),s.C[0]);
+    wmask(s.R[0],t34,15);
+    V4 t35=mad(s.R[1],s.R[8],s.C[20]);
+    wmask(s.R[1],t35,15);
+    V4 t36=neg(swz(s.R[5],0,0,0,0));
+    wmask(s.R[4],t36,1);
+    V4 t37=mul(s.R[1],s.C[16]);
+    wmask(s.R[1],t37,15);
+    V4 t38=mul(s.R[9],s.C[21]);
+    wmask(s.R[2],t38,15);
+    V4 t39=mad(s.R[0],s.R[2],s.R[1]);
+    wmask(s.oT[6],sat(t39),15);
+    V4 t40=d3d_lit(s.R[5]);
+    wmask(s.R[0],t40,15);
+    V4 t41=mul(swz(s.R[0],2,2,2,2),s.C[32]);
+    wmask(s.oT[7],sat(t41),7);
+    V4 t42=neg(swz(s.C[0],3,3,3,3));
+    wmask(s.oT[5],mul(t42,v4(8.0f)),15);
+}
+void vs_75(VsState& s){ // 7F0000C0
+    V4 t0=add(s.R[11],neg(s.C[17]));
+    wmask(s.R[0],t0,15);
+    V4 t1=dp3(s.R[0],s.R[0]);
+    wmask(s.R[1],t1,8);
+    V4 t2=swz(s.C[32],3,3,3,3);
+    wmask(s.R[5],t2,8);
+    V4 t3=d3d_rsq(swz(s.R[1],3,3,3,3).w);
+    wmask(s.R[1],t3,8);
+    V4 t4=mul(s.R[0],swz(s.R[1],3,3,3,3));
+    wmask(s.R[2],t4,15);
+    V4 t5=add(s.R[2],s.C[37]);
+    wmask(s.R[0],t5,15);
+    V4 t6=dp3(s.R[0],s.R[0]);
+    wmask(s.R[1],t6,8);
+    V4 t7=d3d_rsq(swz(s.R[1],3,3,3,3).w);
+    wmask(s.R[1],t7,8);
+    V4 t8=mul(s.R[0],swz(s.R[1],3,3,3,3));
+    wmask(s.R[3],t8,15);
+    V4 t9=dp3(neg(s.R[10]),s.R[3]);
+    wmask(s.R[5],t9,2);
+    V4 t10=dp3(neg(s.R[10]),s.C[37]);
+    wmask(s.R[5],t10,1);
+    V4 t11=max(swz(s.R[5],0,0,0,0),s.C[0]);
+    wmask(s.R[0],t11,15);
+    V4 t12=mul(swz(s.R[5],0,0,0,0),s.C[26]);
+    wmask(s.R[1],t12,15);
+    V4 t13=add(s.R[1],s.C[27]);
+    wmask(s.R[1],t13,15);
+    V4 t14=mad(s.R[1],s.R[8],s.C[20]);
+    wmask(s.R[1],t14,15);
+    V4 t15=mul(s.R[1],s.C[16]);
+    wmask(s.R[1],t15,15);
+    V4 t16=mul(s.R[9],s.C[21]);
+    wmask(s.R[2],t16,15);
+    V4 t17=mad(s.R[0],s.R[2],s.R[1]);
+    wmask(s.oD[0],t17,15);
+    V4 t18=d3d_lit(s.R[5]);
+    wmask(s.R[0],t18,15);
+    V4 t19=mul(swz(s.R[0],2,2,2,2),s.C[32]);
+    wmask(s.oD[1],t19,7);
+}
+void vs_76(VsState& s){ // 7F0000E0
+    V4 t0=v4(dp4(s.V[0],s.C[64]).x,dp4(s.V[0],s.C[65]).x,dp4(s.V[0],s.C[66]).x,dp4(s.V[0],s.C[67]).x);
+    wmask(s.oPos,t0,15);
+    V4 t1=add(s.V[0],neg(s.C[17]));
+    wmask(s.R[7],t1,15);
+    V4 t2=dp3(s.R[7],s.R[7]);
+    wmask(s.R[1],t2,8);
+    V4 t3=swz(s.C[32],3,3,3,3);
+    wmask(s.R[9],t3,8);
+    V4 t4=d3d_rsq(swz(s.R[1],3,3,3,3).w);
+    wmask(s.R[1],t4,8);
+    V4 t5=mul(s.R[7],swz(s.R[1],3,3,3,3));
+    wmask(s.R[0],t5,15);
+    V4 t6=add(s.R[0],s.C[37]);
+    wmask(s.R[0],t6,15);
+    V4 t7=dp3(s.R[0],s.R[0]);
+    wmask(s.R[1],t7,8);
+    V4 t8=swz(s.C[32],3,3,3,3);
+    wmask(s.R[8],t8,8);
+    V4 t9=d3d_rsq(swz(s.R[1],3,3,3,3).w);
+    wmask(s.R[1],t9,8);
+    V4 t10=mul(s.R[0],swz(s.R[1],3,3,3,3));
+    wmask(s.R[6],t10,15);
+    V4 t11=dp3(neg(s.V[3]),s.R[6]);
+    wmask(s.R[9],t11,2);
+    V4 t12=dp3(s.V[3],s.R[6]);
+    wmask(s.R[8],t12,2);
+    V4 t13=dp3(neg(s.V[3]),s.C[37]);
+    wmask(s.R[9],t13,1);
+    V4 t14=max(swz(s.R[9],0,0,0,0),s.C[0]);
+    wmask(s.R[0],t14,15);
+    V4 t15=mul(swz(s.R[9],0,0,0,0),s.C[26]);
+    wmask(s.R[1],t15,15);
+    V4 t16=add(s.R[1],s.C[27]);
+    wmask(s.R[1],t16,15);
+    V4 t17=mul(s.R[1],s.C[19]);
+    wmask(s.R[1],t17,15);
+    V4 t18=add(s.R[1],s.C[20]);
+    wmask(s.R[1],t18,15);
+    V4 t19=s.C[18];
+    wmask(s.R[2],t19,15);
+    V4 t20=mul(s.R[2],s.C[21]);
+    wmask(s.R[2],t20,15);
+    V4 t21=mad(s.R[0],s.R[2],s.R[1]);
+    wmask(s.oD[0],t21,15);
+    V4 t22=dp3(s.V[3],s.C[37]);
+    wmask(s.R[8],t22,1);
+    V4 t23=max(swz(s.R[8],0,0,0,0),s.C[0]);
+    wmask(s.R[0],t23,15);
+    V4 t24=mad(s.R[0],s.R[2],s.R[1]);
+    wmask(s.oT[6],t24,15);
+    V4 t25=d3d_lit(s.R[9]);
+    wmask(s.R[0],t25,15);
+    V4 t26=d3d_lit(s.R[8]);
+    wmask(s.R[1],t26,15);
+    V4 t27=mul(swz(s.R[0],2,2,2,2),swz(s.C[32],0,1,2,2));
+    wmask(s.oD[1],t27,15);
+    V4 t28=s.V[3];
+    wmask(s.R[2],t28,15);
+    V4 t29=s.V[9];
+    wmask(s.R[3],t29,15);
+    V4 t30=s.V[7];
+    wmask(s.oT[0],t30,15);
+    V4 t31=mul(swz(s.R[3],2,0,1,1),swz(s.R[2],1,2,0,0));
+    wmask(s.R[0],t31,15);
+    V4 t32=mad(swz(s.R[3],1,2,0,0),swz(s.R[2],2,0,1,1),neg(s.R[0]));
+    wmask(s.R[4],t32,15);
+    V4 t33=mul(swz(s.R[4],2,0,1,1),swz(s.R[3],1,2,0,0));
+    wmask(s.R[0],t33,15);
+    V4 t34=mad(swz(s.R[4],1,2,0,0),swz(s.R[3],2,0,1,1),neg(s.R[0]));
+    wmask(s.R[5],t34,15);
+    V4 t35=dp3(s.R[4],s.C[72]);
+    wmask(s.oT[1],t35,1);
+    V4 t36=dp3(s.R[3],s.C[72]);
+    wmask(s.oT[1],t36,2);
+    V4 t37=dp3(s.R[5],s.C[72]);
+    wmask(s.oT[1],t37,4);
+    V4 t38=neg(swz(s.R[7],0,0,0,0));
+    wmask(s.oT[1],t38,8);
+    V4 t39=dp3(s.R[4],s.C[73]);
+    wmask(s.oT[2],t39,1);
+    V4 t40=dp3(s.R[3],s.C[73]);
+    wmask(s.oT[2],t40,2);
+    V4 t41=dp3(s.R[5],s.C[73]);
+    wmask(s.oT[2],t41,4);
+    V4 t42=neg(swz(s.R[7],1,1,1,1));
+    wmask(s.oT[2],t42,8);
+    V4 t43=dp3(s.R[4],s.C[74]);
+    wmask(s.oT[3],t43,1);
+    V4 t44=dp3(s.R[3],s.C[74]);
+    wmask(s.oT[3],t44,2);
+    V4 t45=dp3(s.R[5],s.C[74]);
+    wmask(s.oT[3],t45,4);
+    V4 t46=neg(swz(s.R[7],2,2,2,2));
+    wmask(s.oT[3],t46,8);
+    V4 t47=mul(swz(s.R[1],2,2,2,2),s.C[32]);
+    wmask(s.oT[7],t47,15);
+    V4 t48=swz(s.C[0],3,3,3,3);
+    wmask(s.oD[1],t48,8);
+    V4 t49=swz(s.C[0],3,3,3,3);
+    wmask(s.oT[7],t49,8);
+    V4 t50=neg(swz(s.C[0],3,3,3,3));
+    wmask(s.R[0],mul(t50,v4(8.0f)),15);
+    V4 t51=add(s.R[0],s.R[0]);
+    wmask(s.oT[5],t51,15);
+}
+void vs_77(VsState& s){ // 7F000100
+    V4 t0=neg(swz(s.C[0],3,3,3,3));
+    wmask(s.oT[4],mul(t0,v4(4.0f)),15);
+}
 void ps14_0(Ps14State& s){ // 61EDE8
     (void)s;
 }
@@ -1480,6 +1760,7 @@ void ps14_11(Ps14State& s){ // 61EF18
 void ps14_12(Ps14State& s){ // 61EF30
     V4 t0=s.VC[0];
     wmask(s.R[4],t0,7);
+    if(s.io&&s.io->arcade_projector)s.R[4]=sat(s.R[4]);
 }
 void ps14_13(Ps14State& s){ // 61EF44
     V4 t0=mul(s.VC[1],s.R[0]);
@@ -1492,24 +1773,29 @@ void ps14_14(Ps14State& s){ // 61EF5C
 void ps14_15(Ps14State& s){ // 61EF74
     V4 t0=mul(s.R[0],s.VC[0]);
     wmask(s.R[4],t0,7);
+    if(s.io&&s.io->arcade_projector)s.R[4]=sat(s.R[4]);
 }
 void ps14_16(Ps14State& s){ // 61EF8C
     V4 t0=mul(s.R[0],s.VC[0]);
     wmask(s.R[4],t0,7);
+    if(s.io&&s.io->arcade_projector)s.R[4]=sat(s.R[4]);
 }
 void ps14_17(Ps14State& s){ // 61EFA4
     V4 t0=mad(s.R[0],s.R[5],s.VC[0]);
     wmask(s.R[4],t0,7);
+    if(s.io&&s.io->arcade_projector)s.R[4]=sat(s.R[4]);
 }
 void ps14_18(Ps14State& s){ // 61EFC0
     V4 t0=mul(s.R[0],swz(s.R[0],3,3,3,3));
     wmask(s.R[5],t0,7);
     V4 t1=mad(s.VC[0],sub(v4(1.0),swz(s.R[0],3,3,3,3)),s.R[5]);
     wmask(s.R[4],t1,7);
+    if(s.io&&s.io->arcade_projector)s.R[4]=sat(s.R[4]);
 }
 void ps14_19(Ps14State& s){ // 61EFEC
     V4 t0=s.R[0];
     wmask(s.R[4],t0,7);
+    if(s.io&&s.io->arcade_projector)s.R[4]=sat(s.R[4]);
 }
 void ps14_20(Ps14State& s){ // 61F000
     V4 t0=mul(s.R[1],s.VC[1]);
@@ -1518,32 +1804,39 @@ void ps14_20(Ps14State& s){ // 61F000
 void ps14_21(Ps14State& s){ // 61F018
     V4 t0=mul(s.R[1],s.R[4]);
     wmask(s.R[4],t0,7);
+    if(s.io&&s.io->arcade_projector)s.R[4]=sat(s.R[4]);
 }
 void ps14_22(Ps14State& s){ // 61F030
     V4 t0=mul(s.R[1],s.R[4]);
     wmask(s.R[4],mul(t0,v4(2.0f)),7);
+    if(s.io&&s.io->arcade_projector)s.R[4]=sat(s.R[4]);
 }
 void ps14_23(Ps14State& s){ // 61F048
     V4 t0=mul(s.R[2],s.R[4]);
     wmask(s.R[4],t0,7);
+    if(s.io&&s.io->arcade_projector)s.R[4]=sat(s.R[4]);
 }
 void ps14_24(Ps14State& s){ // 61F060
     V4 t0=mad(s.R[1],s.R[5],s.R[4]);
     wmask(s.R[4],t0,7);
+    if(s.io&&s.io->arcade_projector)s.R[4]=sat(s.R[4]);
 }
 void ps14_25(Ps14State& s){ // 61F07C
     V4 t0=mul(s.R[1],swz(s.R[1],3,3,3,3));
     wmask(s.R[5],t0,7);
     V4 t1=mad(s.R[4],sub(v4(1.0),swz(s.R[1],3,3,3,3)),s.R[5]);
     wmask(s.R[4],t1,7);
+    if(s.io&&s.io->arcade_projector)s.R[4]=sat(s.R[4]);
 }
 void ps14_26(Ps14State& s){ // 61F0A8
     V4 t0=add(s.R[1],s.R[4]);
     wmask(s.R[4],t0,7);
+    if(s.io&&s.io->arcade_projector)s.R[4]=sat(s.R[4]);
 }
 void ps14_27(Ps14State& s){ // 61F0C0
     V4 t0=mul(s.R[4],s.R[5]);
     wmask(s.R[4],t0,7);
+    if(s.io&&s.io->arcade_projector)s.R[4]=sat(s.R[4]);
 }
 void ps14_28(Ps14State& s){ // 61F0D8
     (void)s;
@@ -1551,14 +1844,17 @@ void ps14_28(Ps14State& s){ // 61F0D8
 void ps14_29(Ps14State& s){ // 61F0E0
     V4 t0=mad(s.R[3],s.PC[6],s.R[4]);
     wmask(s.R[4],t0,7);
+    if(s.io&&s.io->arcade_projector)s.R[4]=sat(s.R[4]);
 }
 void ps14_30(Ps14State& s){ // 61F0FC
     V4 t0=mad(swz(s.R[4],3,3,3,3),s.R[1],s.R[4]);
     wmask(s.R[4],t0,7);
+    if(s.io&&s.io->arcade_projector)s.R[4]=sat(s.R[4]);
 }
 void ps14_31(Ps14State& s){ // 61F118
     V4 t0=mad(swz(s.R[4],3,3,3,3),s.R[2],s.R[4]);
     wmask(s.R[4],t0,7);
+    if(s.io&&s.io->arcade_projector)s.R[4]=sat(s.R[4]);
 }
 void ps14_32(Ps14State& s){ // 61F134
     V4 t0=add(swz(s.PC[6],3,3,3,3),swz(s.R[3],3,3,3,3));
@@ -1607,15 +1903,46 @@ void ps14_43(Ps14State& s){ // 61F218
     V4 t1=swz(s.R[4],3,3,3,3);
     wmask(s.R[0],t0,7);
     wmask(s.R[0],t1,8);
+    if(s.io&&s.io->arcade_projector){wmask(s.R[0],s.R[4],7);wmask(s.secondary_after_fog,s.VC[1],7);}
+}
+void ps14_44(Ps14State& s){ // 7F000020
+    V4 t0=mul(swz(s.R[4],3,3,3,3),swz(s.PC[7],3,3,3,3));
+    wmask(s.R[4],t0,8);
+}
+void ps14_45(Ps14State& s){ // 7F000060
+    V4 t0=mul(s.R[0],s.VC[0]);
+    wmask(s.R[4],mul(t0,v4(2.0f)),7);
+    if(s.io&&s.io->arcade_projector)s.R[4]=sat(s.R[4]);
+}
+void ps14_46(Ps14State& s){ // 7F000160
+    V4 t0=mul(s.VC[1],s.R[0]);
+    wmask(s.R[5],sat(t0),7);
+    V4 t1=mul(s.R[5],sub(v4(1.0),swz(s.R[0],3,3,3,3)));
+    wmask(s.R[5],sat(mul(t1,v4(4.0f))),7);
+    V4 t2=add(s.R[4],s.R[5]);
+    wmask(s.R[0],t2,7);
+    V4 t3=swz(s.R[4],3,3,3,3);
+    wmask(s.R[0],t3,8);
+    if(s.io&&s.io->arcade_projector){wmask(s.R[0],s.R[4],7);wmask(s.secondary_after_fog,s.R[5],7);}
+}
+void ps14_47(Ps14State& s){ // 7F0001A0
+    V4 t0=s.R[4];
+    wmask(s.R[0],t0,15);
+}
+void ps14_48(Ps14State& s){ // 7F0001E0
+    V4 t0=cmp(sub(swz(s.R[4],3,3,3,3),v4(0.5)),swz(s.PC[7],3,3,3,3),swz(s.PC[7],0,0,0,0));
+    wmask(s.R[4],t0,8);
 }
 void ps11_0(Ps11State& s){ // 61E7C4
     V4 t0=s.VC[0];
     wmask(s.R[0],t0,15);
+    if(s.io&&s.io->arcade_projector)s.R[0]=sat(s.R[0]);
 }
 void ps11_1(Ps11State& s){ // 61E7D8
     s.T[0]=s.sample(0,s.TC[0]);
     V4 t0=mul(s.T[0],s.VC[0]);
     wmask(s.R[0],t0,15);
+    if(s.io&&s.io->arcade_projector)s.R[0]=sat(s.R[0]);
 }
 void ps11_2(Ps11State& s){ // 61E7F8
     s.T[0]=s.sample(0,s.TC[0]);
@@ -1624,6 +1951,7 @@ void ps11_2(Ps11State& s){ // 61E7F8
     wmask(s.R[0],t0,15);
     V4 t1=mul(s.T[1],s.R[0]);
     wmask(s.R[0],t1,15);
+    if(s.io&&s.io->arcade_projector)s.R[0]=sat(s.R[0]);
 }
 void ps11_3(Ps11State& s){ // 61E830
     s.T[0]=s.sample(0,s.TC[0]);
@@ -1635,6 +1963,7 @@ void ps11_3(Ps11State& s){ // 61E830
     wmask(s.R[0],t1,15);
     V4 t2=mul(s.T[2],s.R[0]);
     wmask(s.R[0],t2,15);
+    if(s.io&&s.io->arcade_projector)s.R[0]=sat(s.R[0]);
 }
 void ps11_4(Ps11State& s){ // 61E880
     s.T[0]=s.sample(0,s.TC[0]);
@@ -1649,6 +1978,7 @@ void ps11_4(Ps11State& s){ // 61E880
     wmask(s.R[0],t2,15);
     V4 t3=mul(s.T[3],s.R[0]);
     wmask(s.R[0],t3,15);
+    if(s.io&&s.io->arcade_projector)s.R[0]=sat(s.R[0]);
 }
 void ps11_5(Ps11State& s){ // 61E8E8
     s.T[2]=s.sample(2,s.TC[2]);
@@ -1667,6 +1997,7 @@ void ps11_5(Ps11State& s){ // 61E8E8
     V4 t6=mul(swz(s.R[1],3,3,3,3),swz(s.VC[0],3,3,3,3));
     wmask(s.R[0],t5,7);
     wmask(s.R[0],t6,8);
+    if(s.io&&s.io->arcade_projector)s.R[0]=sat(s.R[0]);
 }
 void ps11_6(Ps11State& s){ // 61E9C4
     (void)s;
@@ -1718,6 +2049,7 @@ void ps11_17(Ps11State& s){ // 61EAC4
 void ps11_18(Ps11State& s){ // 61EADC
     V4 t0=s.VC[0];
     wmask(s.R[0],t0,7);
+    if(s.io&&s.io->arcade_projector)s.R[0]=sat(s.R[0]);
 }
 void ps11_19(Ps11State& s){ // 61EAF0
     V4 t0=mul(s.VC[1],s.T[0]);
@@ -1730,24 +2062,29 @@ void ps11_20(Ps11State& s){ // 61EB08
 void ps11_21(Ps11State& s){ // 61EB20
     V4 t0=mul(s.T[0],s.VC[0]);
     wmask(s.R[0],t0,7);
+    if(s.io&&s.io->arcade_projector)s.R[0]=sat(s.R[0]);
 }
 void ps11_22(Ps11State& s){ // 61EB38
     V4 t0=mul(s.T[0],s.VC[0]);
     wmask(s.R[0],t0,7);
+    if(s.io&&s.io->arcade_projector)s.R[0]=sat(s.R[0]);
 }
 void ps11_23(Ps11State& s){ // 61EB50
     V4 t0=mad(s.T[0],s.R[1],s.VC[0]);
     wmask(s.R[0],t0,7);
+    if(s.io&&s.io->arcade_projector)s.R[0]=sat(s.R[0]);
 }
 void ps11_24(Ps11State& s){ // 61EB6C
     V4 t0=mul(s.T[0],swz(s.T[0],3,3,3,3));
     wmask(s.R[1],t0,7);
     V4 t1=mad(s.VC[0],sub(v4(1.0),swz(s.T[1],3,3,3,3)),s.R[1]);
     wmask(s.R[0],t1,7);
+    if(s.io&&s.io->arcade_projector)s.R[0]=sat(s.R[0]);
 }
 void ps11_25(Ps11State& s){ // 61EB98
     V4 t0=s.T[0];
     wmask(s.R[0],t0,7);
+    if(s.io&&s.io->arcade_projector)s.R[0]=sat(s.R[0]);
 }
 void ps11_26(Ps11State& s){ // 61EBAC
     V4 t0=mul(s.T[1],s.VC[1]);
@@ -1756,32 +2093,39 @@ void ps11_26(Ps11State& s){ // 61EBAC
 void ps11_27(Ps11State& s){ // 61EBC4
     V4 t0=mul(s.T[1],s.R[0]);
     wmask(s.R[0],t0,7);
+    if(s.io&&s.io->arcade_projector)s.R[0]=sat(s.R[0]);
 }
 void ps11_28(Ps11State& s){ // 61EBDC
     V4 t0=mul(s.T[1],s.R[0]);
     wmask(s.R[0],mul(t0,v4(2.0f)),7);
+    if(s.io&&s.io->arcade_projector)s.R[0]=sat(s.R[0]);
 }
 void ps11_29(Ps11State& s){ // 61EBF4
     V4 t0=mul(s.T[2],s.R[0]);
     wmask(s.R[0],t0,7);
+    if(s.io&&s.io->arcade_projector)s.R[0]=sat(s.R[0]);
 }
 void ps11_30(Ps11State& s){ // 61EC0C
     V4 t0=mad(s.T[1],s.R[1],s.R[0]);
     wmask(s.R[0],t0,7);
+    if(s.io&&s.io->arcade_projector)s.R[0]=sat(s.R[0]);
 }
 void ps11_31(Ps11State& s){ // 61EC28
     V4 t0=mul(s.T[1],swz(s.T[1],3,3,3,3));
     wmask(s.R[1],t0,7);
     V4 t1=mad(s.R[0],sub(v4(1.0),swz(s.T[1],3,3,3,3)),s.R[1]);
     wmask(s.R[0],t1,7);
+    if(s.io&&s.io->arcade_projector)s.R[0]=sat(s.R[0]);
 }
 void ps11_32(Ps11State& s){ // 61EC54
     V4 t0=add(s.T[1],s.R[0]);
     wmask(s.R[0],t0,7);
+    if(s.io&&s.io->arcade_projector)s.R[0]=sat(s.R[0]);
 }
 void ps11_33(Ps11State& s){ // 61EC6C
     V4 t0=mul(s.R[0],s.R[1]);
     wmask(s.R[0],t0,7);
+    if(s.io&&s.io->arcade_projector)s.R[0]=sat(s.R[0]);
 }
 void ps11_34(Ps11State& s){ // 61EC84
     (void)s;
@@ -1789,14 +2133,17 @@ void ps11_34(Ps11State& s){ // 61EC84
 void ps11_35(Ps11State& s){ // 61EC8C
     V4 t0=mad(s.T[3],s.PC[6],s.R[0]);
     wmask(s.R[0],t0,7);
+    if(s.io&&s.io->arcade_projector)s.R[0]=sat(s.R[0]);
 }
 void ps11_36(Ps11State& s){ // 61ECA8
     V4 t0=mad(swz(s.R[0],3,3,3,3),s.T[1],s.R[0]);
     wmask(s.R[0],t0,7);
+    if(s.io&&s.io->arcade_projector)s.R[0]=sat(s.R[0]);
 }
 void ps11_37(Ps11State& s){ // 61ECC4
     V4 t0=mad(swz(s.R[0],3,3,3,3),s.T[2],s.R[0]);
     wmask(s.R[0],t0,7);
+    if(s.io&&s.io->arcade_projector)s.R[0]=sat(s.R[0]);
 }
 void ps11_38(Ps11State& s){ // 61ECE0
     V4 t0=add(swz(s.PC[6],3,3,3,3),swz(s.T[3],3,3,3,3));
@@ -1845,6 +2192,7 @@ void ps11_49(Ps11State& s){ // 61EDC4
     V4 t1=swz(s.R[0],3,3,3,3);
     wmask(s.R[0],t0,7);
     wmask(s.R[0],t1,8);
+    if(s.io&&s.io->arcade_projector){wmask(s.R[0],sub(s.R[0],s.VC[1]),7);wmask(s.secondary_after_fog,s.VC[1],7);}
 }
 void ps11_50(Ps11State& s){ // 622348
     s.T[0]=s.sample(0,s.TC[0]);
@@ -1934,15 +2282,16 @@ void ps11_55(Ps11State& s){ // 623BB0
 }
 void ps11_56(Ps11State& s){ // 623C88
     s.T[0]=s.sample(0,s.TC[0]);
-    s.M3[1]=dp3(s.TC[1],s.T[0]).x;
-    s.M3[2]=dp3(s.TC[2],s.T[0]).x;
-    s.T[3]=s.sample_vspec(3,s.M3[1],s.M3[2],dp3(s.TC[3],s.T[0]).x,v4(s.TC[1].w,s.TC[2].w,s.TC[3].w,0.f));
+    s.M3[1]=dp3(s.TC[1],s.arcade_water_normal(sub(mul(s.T[0],v4(2.0)),v4(1.0)))).x;
+    s.M3[2]=dp3(s.TC[2],s.arcade_water_normal(sub(mul(s.T[0],v4(2.0)),v4(1.0)))).x;
+    s.T[3]=s.sample_vspec(3,s.M3[1],s.M3[2],dp3(s.TC[3],s.arcade_water_normal(sub(mul(s.T[0],v4(2.0)),v4(1.0)))).x,v4(s.TC[1].w,s.TC[2].w,s.TC[3].w,0.f));
     V4 t0=mul(s.VC[0],sub(v4(1.0),swz(s.T[3],3,3,3,3)));
     wmask(s.R[1],t0,7);
     V4 t1=mad(s.T[3],swz(s.T[3],3,3,3,3),s.R[1]);
     V4 t2=swz(s.VC[0],3,3,3,3);
     wmask(s.R[0],t1,7);
     wmask(s.R[0],t2,8);
+    if(s.io&&s.io->arcade_water)wmask(s.secondary_after_fog,s.VC[1],7);
 }
 void ps11_57(Ps11State& s){ // 623CF0
     s.T[0]=s.sample(0,s.TC[0]);
@@ -1985,12 +2334,61 @@ void ps11_59(Ps11State& s){ // 623DA8
     wmask(s.R[0],t4,7);
     wmask(s.R[0],t5,8);
 }
+void ps11_60(Ps11State& s){ // 7F000120
+    s.T[0]=s.sample(0,s.TC[0]);
+    V4 t0=mul(swz(s.T[0],3,3,3,3),sub(mul(s.T[0],v4(2.0)),v4(1.0)));
+    wmask(s.R[1],t0,7);
+    V4 t1=s.PC[0];
+    wmask(s.R[0],t1,15);
+    V4 t2=sub(s.R[1],sub(mul(s.R[0],v4(2.0)),v4(1.0)));
+    wmask(s.R[1],t2,7);
+    V4 t3=s.PC[1];
+    wmask(s.R[0],t3,15);
+    V4 t4=dp3(s.R[1],sub(mul(s.R[0],v4(2.0)),v4(1.0)));
+    wmask(s.R[1],mul(t4,v4(2.0f)),7);
+    V4 t5=add(neg(swz(s.R[1],2,2,2,2)),swz(v4(1.0f,1.0f,1.0f,0.5f),3,3,3,3));
+    wmask(s.R[0],t5,8);
+    V4 t6=cnd(swz(s.R[0],3,3,3,3),swz(v4(0.0f,0.0f,0.0f,0.0f),3,3,3,3),s.T[0]);
+    V4 t7=cnd(swz(s.R[0],3,3,3,3),v4(0.0f,0.0f,0.0f,0.0f),swz(v4(1.0f,1.0f,1.0f,0.5f),0,0,0,0));
+    wmask(s.R[0],t6,7);
+    wmask(s.R[0],t7,8);
+    V4 t8=sub(swz(s.T[0],3,3,3,3),s.PC[2]);
+    wmask(s.R[1],sat(mul(t8,v4(4.0f))),7);
+    V4 t9=sub(s.R[0],sub(v4(1.0),s.R[1]));
+    wmask(s.R[0],t9,7);
 }
-const PcShaderBlobFn<VsState> PcShaderBlobFns_vs[73]={vs_0,vs_1,vs_2,vs_3,vs_4,vs_5,vs_6,vs_7,vs_8,vs_9,vs_10,vs_11,vs_12,vs_13,vs_14,vs_15,vs_16,vs_17,vs_18,vs_19,vs_20,vs_21,vs_22,vs_23,vs_24,vs_25,vs_26,vs_27,vs_28,vs_29,vs_30,vs_31,vs_32,vs_33,vs_34,vs_35,vs_36,vs_37,vs_38,vs_39,vs_40,vs_41,vs_42,vs_43,vs_44,vs_45,vs_46,vs_47,vs_48,vs_49,vs_50,vs_51,vs_52,vs_53,vs_54,vs_55,vs_56,vs_57,vs_58,vs_59,vs_60,vs_61,vs_62,vs_63,vs_64,vs_65,vs_66,vs_67,vs_68,vs_69,vs_70,vs_71,vs_72};
-const PcShaderBlobFn<Ps14State> PcShaderBlobFns_ps14[44]={ps14_0,ps14_1,ps14_2,ps14_3,ps14_4,ps14_5,ps14_6,ps14_7,ps14_8,ps14_9,ps14_10,ps14_11,ps14_12,ps14_13,ps14_14,ps14_15,ps14_16,ps14_17,ps14_18,ps14_19,ps14_20,ps14_21,ps14_22,ps14_23,ps14_24,ps14_25,ps14_26,ps14_27,ps14_28,ps14_29,ps14_30,ps14_31,ps14_32,ps14_33,ps14_34,ps14_35,ps14_36,ps14_37,ps14_38,ps14_39,ps14_40,ps14_41,ps14_42,ps14_43};
-const PcShaderBlobFn<Ps11State> PcShaderBlobFns_ps11[60]={ps11_0,ps11_1,ps11_2,ps11_3,ps11_4,ps11_5,ps11_6,ps11_7,ps11_8,ps11_9,ps11_10,ps11_11,ps11_12,ps11_13,ps11_14,ps11_15,ps11_16,ps11_17,ps11_18,ps11_19,ps11_20,ps11_21,ps11_22,ps11_23,ps11_24,ps11_25,ps11_26,ps11_27,ps11_28,ps11_29,ps11_30,ps11_31,ps11_32,ps11_33,ps11_34,ps11_35,ps11_36,ps11_37,ps11_38,ps11_39,ps11_40,ps11_41,ps11_42,ps11_43,ps11_44,ps11_45,ps11_46,ps11_47,ps11_48,ps11_49,ps11_50,ps11_51,ps11_52,ps11_53,ps11_54,ps11_55,ps11_56,ps11_57,ps11_58,ps11_59};
-std::uint32_t PcShaderBlobTokens[3452]{};
-const PcShaderBlob PcShaderBlobs[177]={
+void ps11_61(Ps11State& s){ // 7F000000
+    V4 t0=mul(swz(s.R[0],3,3,3,3),swz(s.PC[7],3,3,3,3));
+    wmask(s.R[0],t0,8);
+}
+void ps11_62(Ps11State& s){ // 7F000040
+    V4 t0=mul(s.T[0],s.VC[0]);
+    wmask(s.R[0],mul(t0,v4(2.0f)),7);
+    if(s.io&&s.io->arcade_projector)s.R[0]=sat(s.R[0]);
+}
+void ps11_63(Ps11State& s){ // 7F000140
+    V4 t0=mul(s.VC[1],s.T[0]);
+    wmask(s.R[1],sat(t0),7);
+    V4 t1=mul(s.R[1],sub(v4(1.0),swz(s.T[0],3,3,3,3)));
+    wmask(s.R[1],sat(mul(t1,v4(4.0f))),7);
+    V4 t2=add(s.R[0],s.R[1]);
+    wmask(s.R[0],t2,7);
+    if(s.io&&s.io->arcade_projector){wmask(s.R[0],sub(s.R[0],s.R[1]),7);wmask(s.secondary_after_fog,s.R[1],7);}
+}
+void ps11_64(Ps11State& s){ // 7F000180
+    V4 t0=s.R[0];
+    wmask(s.R[0],t0,15);
+}
+void ps11_65(Ps11State& s){ // 7F0001C0
+    V4 t0=cmp(sub(swz(s.R[0],3,3,3,3),v4(0.5)),swz(s.PC[7],3,3,3,3),swz(s.PC[7],0,0,0,0));
+    wmask(s.R[0],t0,8);
+}
+}
+const PcShaderBlobFn<VsState> PcShaderBlobFns_vs[78]={vs_0,vs_1,vs_2,vs_3,vs_4,vs_5,vs_6,vs_7,vs_8,vs_9,vs_10,vs_11,vs_12,vs_13,vs_14,vs_15,vs_16,vs_17,vs_18,vs_19,vs_20,vs_21,vs_22,vs_23,vs_24,vs_25,vs_26,vs_27,vs_28,vs_29,vs_30,vs_31,vs_32,vs_33,vs_34,vs_35,vs_36,vs_37,vs_38,vs_39,vs_40,vs_41,vs_42,vs_43,vs_44,vs_45,vs_46,vs_47,vs_48,vs_49,vs_50,vs_51,vs_52,vs_53,vs_54,vs_55,vs_56,vs_57,vs_58,vs_59,vs_60,vs_61,vs_62,vs_63,vs_64,vs_65,vs_66,vs_67,vs_68,vs_69,vs_70,vs_71,vs_72,vs_73,vs_74,vs_75,vs_76,vs_77};
+const PcShaderBlobFn<Ps14State> PcShaderBlobFns_ps14[49]={ps14_0,ps14_1,ps14_2,ps14_3,ps14_4,ps14_5,ps14_6,ps14_7,ps14_8,ps14_9,ps14_10,ps14_11,ps14_12,ps14_13,ps14_14,ps14_15,ps14_16,ps14_17,ps14_18,ps14_19,ps14_20,ps14_21,ps14_22,ps14_23,ps14_24,ps14_25,ps14_26,ps14_27,ps14_28,ps14_29,ps14_30,ps14_31,ps14_32,ps14_33,ps14_34,ps14_35,ps14_36,ps14_37,ps14_38,ps14_39,ps14_40,ps14_41,ps14_42,ps14_43,ps14_44,ps14_45,ps14_46,ps14_47,ps14_48};
+const PcShaderBlobFn<Ps11State> PcShaderBlobFns_ps11[66]={ps11_0,ps11_1,ps11_2,ps11_3,ps11_4,ps11_5,ps11_6,ps11_7,ps11_8,ps11_9,ps11_10,ps11_11,ps11_12,ps11_13,ps11_14,ps11_15,ps11_16,ps11_17,ps11_18,ps11_19,ps11_20,ps11_21,ps11_22,ps11_23,ps11_24,ps11_25,ps11_26,ps11_27,ps11_28,ps11_29,ps11_30,ps11_31,ps11_32,ps11_33,ps11_34,ps11_35,ps11_36,ps11_37,ps11_38,ps11_39,ps11_40,ps11_41,ps11_42,ps11_43,ps11_44,ps11_45,ps11_46,ps11_47,ps11_48,ps11_49,ps11_50,ps11_51,ps11_52,ps11_53,ps11_54,ps11_55,ps11_56,ps11_57,ps11_58,ps11_59,ps11_60,ps11_61,ps11_62,ps11_63,ps11_64,ps11_65};
+std::uint32_t PcShaderBlobTokens[4096]{};
+const PcShaderBlob PcShaderBlobs[193]={
     {0x61F64CU,0xFFFE0101U,0U,0U,10U},
     {0x61F67CU,0xFFFE0101U,1U,10U,6U},
     {0x61F6A0U,0xFFFE0101U,2U,16U,22U},
@@ -2064,120 +2462,142 @@ const PcShaderBlob PcShaderBlobs[177]={
     {0x622210U,0xFFFE0101U,70U,2627U,19U},
     {0x622268U,0xFFFE0101U,71U,2646U,23U},
     {0x623E38U,0xFFFE0101U,72U,2669U,19U},
-    {0x61E7C4U,0xFFFF0101U,0U,2688U,3U},
-    {0x61E7D8U,0xFFFF0101U,1U,2691U,6U},
-    {0x61E7F8U,0xFFFF0101U,2U,2697U,12U},
-    {0x61E830U,0xFFFF0101U,3U,2709U,18U},
-    {0x61E880U,0xFFFF0101U,4U,2727U,24U},
-    {0x61E8E8U,0xFFFF0101U,5U,2751U,53U},
-    {0x61E9C4U,0xFFFF0101U,6U,2804U,6U},
-    {0x61E9E4U,0xFFFF0101U,7U,2810U,0U},
-    {0x61E9ECU,0xFFFF0101U,8U,2810U,2U},
-    {0x61E9FCU,0xFFFF0101U,9U,2812U,4U},
-    {0x61EA14U,0xFFFF0101U,10U,2816U,4U},
-    {0x61EA2CU,0xFFFF0101U,11U,2820U,6U},
-    {0x61EA4CU,0xFFFF0101U,12U,2826U,2U},
-    {0x61EA5CU,0xFFFF0101U,13U,2828U,4U},
-    {0x61EA74U,0xFFFF0101U,14U,2832U,6U},
-    {0x61EA94U,0xFFFF0101U,15U,2838U,8U},
-    {0x61EABCU,0xFFFF0101U,16U,2846U,0U},
-    {0x61EAC4U,0xFFFF0101U,17U,2846U,4U},
-    {0x61EADCU,0xFFFF0101U,18U,2850U,3U},
-    {0x61EAF0U,0xFFFF0101U,19U,2853U,4U},
-    {0x61EB08U,0xFFFF0101U,20U,2857U,4U},
-    {0x61EB20U,0xFFFF0101U,21U,2861U,4U},
-    {0x61EB38U,0xFFFF0101U,22U,2865U,4U},
-    {0x61EB50U,0xFFFF0101U,23U,2869U,5U},
-    {0x61EB6CU,0xFFFF0101U,24U,2874U,9U},
-    {0x61EB98U,0xFFFF0101U,25U,2883U,3U},
-    {0x61EBACU,0xFFFF0101U,26U,2886U,4U},
-    {0x61EBC4U,0xFFFF0101U,27U,2890U,4U},
-    {0x61EBDCU,0xFFFF0101U,28U,2894U,4U},
-    {0x61EBF4U,0xFFFF0101U,29U,2898U,4U},
-    {0x61EC0CU,0xFFFF0101U,30U,2902U,5U},
-    {0x61EC28U,0xFFFF0101U,31U,2907U,9U},
-    {0x61EC54U,0xFFFF0101U,32U,2916U,4U},
-    {0x61EC6CU,0xFFFF0101U,33U,2920U,4U},
-    {0x61EC84U,0xFFFF0101U,34U,2924U,0U},
-    {0x61EC8CU,0xFFFF0101U,35U,2924U,5U},
-    {0x61ECA8U,0xFFFF0101U,36U,2929U,5U},
-    {0x61ECC4U,0xFFFF0101U,37U,2934U,5U},
-    {0x61ECE0U,0xFFFF0101U,38U,2939U,4U},
-    {0x61ECF8U,0xFFFF0101U,39U,2943U,5U},
-    {0x61ED14U,0xFFFF0101U,40U,2948U,5U},
-    {0x61ED30U,0xFFFF0101U,41U,2953U,0U},
-    {0x61ED38U,0xFFFF0101U,42U,2953U,3U},
-    {0x61ED4CU,0xFFFF0101U,43U,2956U,4U},
-    {0x61ED64U,0xFFFF0101U,44U,2960U,4U},
-    {0x61ED7CU,0xFFFF0101U,45U,2964U,3U},
-    {0x61ED90U,0xFFFF0101U,46U,2967U,3U},
-    {0x61EDA4U,0xFFFF0101U,47U,2970U,4U},
-    {0x61EDBCU,0xFFFF0101U,48U,2974U,0U},
-    {0x61EDC4U,0xFFFF0101U,49U,2974U,7U},
-    {0x622348U,0xFFFF0101U,50U,2981U,54U},
-    {0x622428U,0xFFFF0101U,51U,3035U,33U},
-    {0x6224B4U,0xFFFF0101U,52U,3068U,5U},
-    {0x6224D0U,0xFFFF0101U,53U,3073U,19U},
-    {0x623830U,0xFFFF0101U,54U,3092U,23U},
-    {0x623BB0U,0xFFFF0101U,55U,3115U,51U},
-    {0x623C88U,0xFFFF0101U,56U,3166U,23U},
-    {0x623CF0U,0xFFFF0101U,57U,3189U,17U},
-    {0x623D40U,0xFFFF0101U,58U,3206U,23U},
-    {0x623DA8U,0xFFFF0101U,59U,3229U,34U},
-    {0x61EDE8U,0xFFFF0104U,0U,3263U,0U},
-    {0x61EDF0U,0xFFFF0104U,1U,3263U,0U},
-    {0x61EDF8U,0xFFFF0104U,2U,3263U,3U},
-    {0x61EE0CU,0xFFFF0104U,3U,3266U,6U},
-    {0x61EE2CU,0xFFFF0104U,4U,3272U,6U},
-    {0x61EE4CU,0xFFFF0104U,5U,3278U,9U},
-    {0x61EE78U,0xFFFF0104U,6U,3287U,3U},
-    {0x61EE8CU,0xFFFF0104U,7U,3290U,6U},
-    {0x61EEACU,0xFFFF0104U,8U,3296U,9U},
-    {0x61EED8U,0xFFFF0104U,9U,3305U,12U},
-    {0x61EF10U,0xFFFF0104U,10U,3317U,0U},
-    {0x61EF18U,0xFFFF0104U,11U,3317U,4U},
-    {0x61EF30U,0xFFFF0104U,12U,3321U,3U},
-    {0x61EF44U,0xFFFF0104U,13U,3324U,4U},
-    {0x61EF5CU,0xFFFF0104U,14U,3328U,4U},
-    {0x61EF74U,0xFFFF0104U,15U,3332U,4U},
-    {0x61EF8CU,0xFFFF0104U,16U,3336U,4U},
-    {0x61EFA4U,0xFFFF0104U,17U,3340U,5U},
-    {0x61EFC0U,0xFFFF0104U,18U,3345U,9U},
-    {0x61EFECU,0xFFFF0104U,19U,3354U,3U},
-    {0x61F000U,0xFFFF0104U,20U,3357U,4U},
-    {0x61F018U,0xFFFF0104U,21U,3361U,4U},
-    {0x61F030U,0xFFFF0104U,22U,3365U,4U},
-    {0x61F048U,0xFFFF0104U,23U,3369U,4U},
-    {0x61F060U,0xFFFF0104U,24U,3373U,5U},
-    {0x61F07CU,0xFFFF0104U,25U,3378U,9U},
-    {0x61F0A8U,0xFFFF0104U,26U,3387U,4U},
-    {0x61F0C0U,0xFFFF0104U,27U,3391U,4U},
-    {0x61F0D8U,0xFFFF0104U,28U,3395U,0U},
-    {0x61F0E0U,0xFFFF0104U,29U,3395U,5U},
-    {0x61F0FCU,0xFFFF0104U,30U,3400U,5U},
-    {0x61F118U,0xFFFF0104U,31U,3405U,5U},
-    {0x61F134U,0xFFFF0104U,32U,3410U,4U},
-    {0x61F14CU,0xFFFF0104U,33U,3414U,5U},
-    {0x61F168U,0xFFFF0104U,34U,3419U,5U},
-    {0x61F184U,0xFFFF0104U,35U,3424U,0U},
-    {0x61F18CU,0xFFFF0104U,36U,3424U,3U},
-    {0x61F1A0U,0xFFFF0104U,37U,3427U,4U},
-    {0x61F1B8U,0xFFFF0104U,38U,3431U,4U},
-    {0x61F1D0U,0xFFFF0104U,39U,3435U,3U},
-    {0x61F1E4U,0xFFFF0104U,40U,3438U,3U},
-    {0x61F1F8U,0xFFFF0104U,41U,3441U,4U},
-    {0x61F210U,0xFFFF0104U,42U,3445U,0U},
-    {0x61F218U,0xFFFF0104U,43U,3445U,7U},
+    {0x7F000080U,0xFFFE0101U,73U,2688U,77U},
+    {0x7F0000A0U,0xFFFE0101U,74U,2765U,165U},
+    {0x7F0000C0U,0xFFFE0101U,75U,2930U,78U},
+    {0x7F0000E0U,0xFFFE0101U,76U,3008U,208U},
+    {0x7F000100U,0xFFFE0101U,77U,3216U,3U},
+    {0x61E7C4U,0xFFFF0101U,0U,3219U,3U},
+    {0x61E7D8U,0xFFFF0101U,1U,3222U,6U},
+    {0x61E7F8U,0xFFFF0101U,2U,3228U,12U},
+    {0x61E830U,0xFFFF0101U,3U,3240U,18U},
+    {0x61E880U,0xFFFF0101U,4U,3258U,24U},
+    {0x61E8E8U,0xFFFF0101U,5U,3282U,53U},
+    {0x61E9C4U,0xFFFF0101U,6U,3335U,6U},
+    {0x61E9E4U,0xFFFF0101U,7U,3341U,0U},
+    {0x61E9ECU,0xFFFF0101U,8U,3341U,2U},
+    {0x61E9FCU,0xFFFF0101U,9U,3343U,4U},
+    {0x61EA14U,0xFFFF0101U,10U,3347U,4U},
+    {0x61EA2CU,0xFFFF0101U,11U,3351U,6U},
+    {0x61EA4CU,0xFFFF0101U,12U,3357U,2U},
+    {0x61EA5CU,0xFFFF0101U,13U,3359U,4U},
+    {0x61EA74U,0xFFFF0101U,14U,3363U,6U},
+    {0x61EA94U,0xFFFF0101U,15U,3369U,8U},
+    {0x61EABCU,0xFFFF0101U,16U,3377U,0U},
+    {0x61EAC4U,0xFFFF0101U,17U,3377U,4U},
+    {0x61EADCU,0xFFFF0101U,18U,3381U,3U},
+    {0x61EAF0U,0xFFFF0101U,19U,3384U,4U},
+    {0x61EB08U,0xFFFF0101U,20U,3388U,4U},
+    {0x61EB20U,0xFFFF0101U,21U,3392U,4U},
+    {0x61EB38U,0xFFFF0101U,22U,3396U,4U},
+    {0x61EB50U,0xFFFF0101U,23U,3400U,5U},
+    {0x61EB6CU,0xFFFF0101U,24U,3405U,9U},
+    {0x61EB98U,0xFFFF0101U,25U,3414U,3U},
+    {0x61EBACU,0xFFFF0101U,26U,3417U,4U},
+    {0x61EBC4U,0xFFFF0101U,27U,3421U,4U},
+    {0x61EBDCU,0xFFFF0101U,28U,3425U,4U},
+    {0x61EBF4U,0xFFFF0101U,29U,3429U,4U},
+    {0x61EC0CU,0xFFFF0101U,30U,3433U,5U},
+    {0x61EC28U,0xFFFF0101U,31U,3438U,9U},
+    {0x61EC54U,0xFFFF0101U,32U,3447U,4U},
+    {0x61EC6CU,0xFFFF0101U,33U,3451U,4U},
+    {0x61EC84U,0xFFFF0101U,34U,3455U,0U},
+    {0x61EC8CU,0xFFFF0101U,35U,3455U,5U},
+    {0x61ECA8U,0xFFFF0101U,36U,3460U,5U},
+    {0x61ECC4U,0xFFFF0101U,37U,3465U,5U},
+    {0x61ECE0U,0xFFFF0101U,38U,3470U,4U},
+    {0x61ECF8U,0xFFFF0101U,39U,3474U,5U},
+    {0x61ED14U,0xFFFF0101U,40U,3479U,5U},
+    {0x61ED30U,0xFFFF0101U,41U,3484U,0U},
+    {0x61ED38U,0xFFFF0101U,42U,3484U,3U},
+    {0x61ED4CU,0xFFFF0101U,43U,3487U,4U},
+    {0x61ED64U,0xFFFF0101U,44U,3491U,4U},
+    {0x61ED7CU,0xFFFF0101U,45U,3495U,3U},
+    {0x61ED90U,0xFFFF0101U,46U,3498U,3U},
+    {0x61EDA4U,0xFFFF0101U,47U,3501U,4U},
+    {0x61EDBCU,0xFFFF0101U,48U,3505U,0U},
+    {0x61EDC4U,0xFFFF0101U,49U,3505U,7U},
+    {0x622348U,0xFFFF0101U,50U,3512U,54U},
+    {0x622428U,0xFFFF0101U,51U,3566U,33U},
+    {0x6224B4U,0xFFFF0101U,52U,3599U,5U},
+    {0x6224D0U,0xFFFF0101U,53U,3604U,19U},
+    {0x623830U,0xFFFF0101U,54U,3623U,23U},
+    {0x623BB0U,0xFFFF0101U,55U,3646U,51U},
+    {0x623C88U,0xFFFF0101U,56U,3697U,23U},
+    {0x623CF0U,0xFFFF0101U,57U,3720U,17U},
+    {0x623D40U,0xFFFF0101U,58U,3737U,23U},
+    {0x623DA8U,0xFFFF0101U,59U,3760U,34U},
+    {0x7F000120U,0xFFFF0101U,60U,3794U,54U},
+    {0x7F000000U,0xFFFF0101U,61U,3848U,4U},
+    {0x7F000040U,0xFFFF0101U,62U,3852U,4U},
+    {0x7F000140U,0xFFFF0101U,63U,3856U,12U},
+    {0x7F000180U,0xFFFF0101U,64U,3868U,3U},
+    {0x7F0001C0U,0xFFFF0101U,65U,3871U,5U},
+    {0x61EDE8U,0xFFFF0104U,0U,3876U,0U},
+    {0x61EDF0U,0xFFFF0104U,1U,3876U,0U},
+    {0x61EDF8U,0xFFFF0104U,2U,3876U,3U},
+    {0x61EE0CU,0xFFFF0104U,3U,3879U,6U},
+    {0x61EE2CU,0xFFFF0104U,4U,3885U,6U},
+    {0x61EE4CU,0xFFFF0104U,5U,3891U,9U},
+    {0x61EE78U,0xFFFF0104U,6U,3900U,3U},
+    {0x61EE8CU,0xFFFF0104U,7U,3903U,6U},
+    {0x61EEACU,0xFFFF0104U,8U,3909U,9U},
+    {0x61EED8U,0xFFFF0104U,9U,3918U,12U},
+    {0x61EF10U,0xFFFF0104U,10U,3930U,0U},
+    {0x61EF18U,0xFFFF0104U,11U,3930U,4U},
+    {0x61EF30U,0xFFFF0104U,12U,3934U,3U},
+    {0x61EF44U,0xFFFF0104U,13U,3937U,4U},
+    {0x61EF5CU,0xFFFF0104U,14U,3941U,4U},
+    {0x61EF74U,0xFFFF0104U,15U,3945U,4U},
+    {0x61EF8CU,0xFFFF0104U,16U,3949U,4U},
+    {0x61EFA4U,0xFFFF0104U,17U,3953U,5U},
+    {0x61EFC0U,0xFFFF0104U,18U,3958U,9U},
+    {0x61EFECU,0xFFFF0104U,19U,3967U,3U},
+    {0x61F000U,0xFFFF0104U,20U,3970U,4U},
+    {0x61F018U,0xFFFF0104U,21U,3974U,4U},
+    {0x61F030U,0xFFFF0104U,22U,3978U,4U},
+    {0x61F048U,0xFFFF0104U,23U,3982U,4U},
+    {0x61F060U,0xFFFF0104U,24U,3986U,5U},
+    {0x61F07CU,0xFFFF0104U,25U,3991U,9U},
+    {0x61F0A8U,0xFFFF0104U,26U,4000U,4U},
+    {0x61F0C0U,0xFFFF0104U,27U,4004U,4U},
+    {0x61F0D8U,0xFFFF0104U,28U,4008U,0U},
+    {0x61F0E0U,0xFFFF0104U,29U,4008U,5U},
+    {0x61F0FCU,0xFFFF0104U,30U,4013U,5U},
+    {0x61F118U,0xFFFF0104U,31U,4018U,5U},
+    {0x61F134U,0xFFFF0104U,32U,4023U,4U},
+    {0x61F14CU,0xFFFF0104U,33U,4027U,5U},
+    {0x61F168U,0xFFFF0104U,34U,4032U,5U},
+    {0x61F184U,0xFFFF0104U,35U,4037U,0U},
+    {0x61F18CU,0xFFFF0104U,36U,4037U,3U},
+    {0x61F1A0U,0xFFFF0104U,37U,4040U,4U},
+    {0x61F1B8U,0xFFFF0104U,38U,4044U,4U},
+    {0x61F1D0U,0xFFFF0104U,39U,4048U,3U},
+    {0x61F1E4U,0xFFFF0104U,40U,4051U,3U},
+    {0x61F1F8U,0xFFFF0104U,41U,4054U,4U},
+    {0x61F210U,0xFFFF0104U,42U,4058U,0U},
+    {0x61F218U,0xFFFF0104U,43U,4058U,7U},
+    {0x7F000020U,0xFFFF0104U,44U,4065U,4U},
+    {0x7F000060U,0xFFFF0104U,45U,4069U,4U},
+    {0x7F000160U,0xFFFF0104U,46U,4073U,15U},
+    {0x7F0001A0U,0xFFFF0104U,47U,4088U,3U},
+    {0x7F0001E0U,0xFFFF0104U,48U,4091U,5U},
 };
-const std::size_t PcShaderBlobCount=177;
-const std::size_t PcShaderBlobCounts[3]={73,60,44}; // vs, ps11, ps14
+const std::size_t PcShaderBlobCount=193;
+const std::size_t PcShaderBlobCounts[3]={78,66,49}; // vs, ps11, ps14
+struct PortBlob { std::size_t offset,count; std::uint32_t tokens[15]; };
+const PortBlob PortBlobTokens[11]={{3216U,3U,{0x1U,0xE20F0004U,0xA1FF0000U}},{3848U,4U,{0x5U,0x80080000U,0x80FF0000U,0xA0FF0007U}},{3852U,4U,{0x5U,0x81070000U,0xB0E40000U,0x90E40000U}},{3856U,12U,{0x5U,0x80170001U,0x90E40001U,0xB0E40000U,0x5U,0x82170001U,0x80E40001U,0xB6FF0000U,0x2U,0x80070000U,0x80E40000U,0x80E40001U}},{3868U,3U,{0x1U,0x800F0000U,0x80E40000U}},{3871U,5U,{0x58U,0x80080000U,0x82FF0000U,0xA0FF0007U,0xA0000007U}},{4065U,4U,{0x5U,0x80080004U,0x80FF0004U,0xA0FF0007U}},{4069U,4U,{0x5U,0x81070004U,0x80E40000U,0x90E40000U}},{4073U,15U,{0x5U,0x80170005U,0x90E40001U,0x80E40000U,0x5U,0x82170005U,0x80E40005U,0x86FF0000U,0x2U,0x80070000U,0x80E40004U,0x80E40005U,0x1U,0x80080000U,0x80FF0004U}},{4088U,3U,{0x1U,0x800F0000U,0x80E40004U}},{4091U,5U,{0x58U,0x80080004U,0x82FF0004U,0xA0FF0007U,0xA0000007U}}};
 // Shader bytecode tokens: copied from the player's EXE image at each blob
 // address (version token excluded, END excluded) when the image is installed.
 void build_shader_blob_tokens(){
     for(std::size_t i=0;i<PcShaderBlobCount;++i){
         const auto& b=PcShaderBlobs[i];
+        if(b.va>=0x7F000000u)continue;   // port blobs (PortBlobTokens)
         std::memcpy(PcShaderBlobTokens+b.token_offset,exe_image_bytes(b.va+4u,b.token_count*4u),b.token_count*4u);
     }
+    for(const auto& p:PortBlobTokens)std::memcpy(PcShaderBlobTokens+p.offset,p.tokens,p.count*4u);
+    // Arcade front/back lighting derived from the owned EXE.
+    {auto* d=PcShaderBlobTokens+2688u;std::memcpy(d,exe_image_bytes(0x61FB4Cu,148u),148u);auto* b=d+37u;std::memcpy(b,exe_image_bytes(0x61FBECu,148u),148u);for(unsigned k=0;k<37u;++k){const auto t=b[k];if((t&0xf00007ffu)==0xd0000000u||(t&0xf00007ffu)==0xd0000001u)b[k]=(t&~0xf00007ffu)|0xe0100000u|(6u+(t&1u));}b[37]=1u;b[38]=0xe30f0005u;b[39]=0xa1ff0000u;}{auto* d=PcShaderBlobTokens+2765u;std::memcpy(d,exe_image_bytes(0x61FC8Cu,312u),312u);for(unsigned k=0;k<78u;++k)if(d[k]==0x80e4000au)d[k]=0x81e4000au;auto* b=d+78u;std::memcpy(b,exe_image_bytes(0x61FDCCu,336u),336u);for(unsigned k=0;k<84u;++k){const auto t=b[k];if((t&0xf00007ffu)==0xd0000000u||(t&0xf00007ffu)==0xd0000001u)b[k]=(t&~0xf00007ffu)|0xe0100000u|(6u+(t&1u));}b[84]=1u;b[85]=0xe30f0005u;b[86]=0xa1ff0000u;}{auto* d=PcShaderBlobTokens+2930u;std::memcpy(d,exe_image_bytes(0x61FC8Cu,312u),312u);for(unsigned k=0;k<78u;++k)if(d[k]==0x80e4000au)d[k]=0x81e4000au;}{auto* d=PcShaderBlobTokens+3008u;std::memcpy(d,exe_image_bytes(0x62184Cu,416u),416u);const std::uint32_t middle[]={0x4u,0xE00F0006u,0x80E40000u,0x80E40002u,0x80E40001u};std::memcpy(d+104u,middle,sizeof middle);std::memcpy(d+109u,exe_image_bytes(0x6219ECu,328u),328u);const std::uint32_t tail[]={0x5u,0xE00F0007u,0x80AA0001u,0xA0E40020u,0x1u,0xD0080001u,0xA0FF0000u,0x1u,0xE0080007u,0xA0FF0000u,0x1u,0x830F0000u,0xA1FF0000u,0x2u,0xE00F0005u,0x80E40000u,0x80E40000u};std::memcpy(d+191u,tail,sizeof tail);}{auto* d=PcShaderBlobTokens+3794u;std::memcpy(d,exe_image_bytes(0x62234Cu,216u),216u);d[32]=2u;d[45]=0xa0000007u;}
 }
 OR2_EXE_BIND(build_shader_blob_tokens);
 }

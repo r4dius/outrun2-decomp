@@ -7,7 +7,7 @@ if(only=="racer_setup_probe"){
     // PcAddressView. malloc is a bump allocator, 44B820 and 465EB0 are stubs.
     using namespace outrun::platform;
     constexpr unsigned base=0x3a700000,blob=base+0x20000,heap=base+0x100000,trace=base+0x8000,misc=base+0xc000;
-    map_at(base,0x200000,PROT_READ|PROT_WRITE|PROT_EXEC);map_original_arithmetic_bridge(file);
+    map_at(base,0x200000,PROT_READ|PROT_WRITE|PROT_EXEC);
     for(unsigned page:{0x80f000u,0x6a4000u,0x64d000u,0x64e000u,0x680000u,0x803000u,0x804000u,0x836000u,0x851000u,0x686000u,0x799000u,0x780000u})
         if(mprotect(reinterpret_cast<void*>(page),4096,PROT_READ|PROT_WRITE))throw std::runtime_error("racer globals");
     auto stub=[](unsigned pc,unsigned value,unsigned short pop=0){std::array<std::uint8_t,8> code{0xb8,0,0,0,0,0xc2,0,0};
@@ -29,7 +29,7 @@ if(only=="racer_setup_probe"){
     const unsigned text=misc+0x100;std::strcpy(reinterpret_cast<char*>(text),"RIVAL");
     stub(0x465eb0,text);
     RaceAssetPack races;std::string error;
-    if(!load_race_asset_pack_file("../OutRun2006 Coast 2 Coast (FXT)/Scripts/bin/Races.bin",races,&error))throw std::runtime_error(error);
+    if(!load_race_asset_pack_file(oracle_asset_path("Scripts/bin/Races.bin").c_str(),races,&error))throw std::runtime_error(error);
     std::vector<std::uint8_t> relocated;
     if(!pc_relocate_blob(races.bytes,blob,relocated))throw std::runtime_error("races relocation");
     std::memcpy(reinterpret_cast<void*>(blob),relocated.data(),relocated.size());

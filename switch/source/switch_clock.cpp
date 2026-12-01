@@ -1,4 +1,5 @@
 #include "switch_clock.hpp"
+#include "system/dev_hooks.hpp"
 #include <algorithm>
 #include <cstddef>
 #include <limits>
@@ -19,6 +20,9 @@ platform::NativeRuntimePlatform make_switch_runtime_platform(){
     p.frequency=system_frequency;
     p.sleep_ns=system_sleep_ns;
     p.main_loop=system_main_loop;
+#if !defined(OUTRUN_SWITCH_STUB)
+    p.account_early_60hz_tick=!OR2_ENV_ON("OR2_SWITCH_REFERENCE_SIMULATION_TICKS");
+#endif
     return p;
 }
 }

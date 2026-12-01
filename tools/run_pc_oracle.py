@@ -10,7 +10,9 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import os
 import platform
+import shutil
 import subprocess
 import sys
 
@@ -89,7 +91,7 @@ RACE_MANAGER_PROBE = 'race_manager_probe'
 RACE_SOUND_PROBE = 'race_sound_probe'  # race SOUND (event 383) / COMM_TRANS (360)
 TITLE_MENU_CONTROL_PROBE = 'title_menu_control_probe'
 TITLE_OPTIONS_PROBE = 'title_options_probe'
-ROUTINES = ('all', 'friction', 'clutch', 'spin', 'grip', 'torque', 'predicted', 'accel', 'brake', 'cornering', 'side', 'front_force', 'rear_force', 'circle', 'resolve', 'front_rotation', 'rear_rotation', 'rolling', 'slip', 'brake_distribution', 'steering', 'toe', 'direction_angles', 'running', 'copy_physical', 'tire_velocity', 'tire_direction', 'auto_transmission', 'manual_transmission', 'road_mu', 'driving_control', 'specific_tire_load', 'diagonal_tire_load', 'suspension_force', 'tire_load', 'contact_matrix', 'maximum_velocity', 'calc_collision_area', 'course_triangle_plane_y', 'course_quad_plane_y', 'update_easy_lct_prediction', 'course_collision_offset_direction', 'course_length', 'course_collision_ext_flags', 'get_y_position_spl_chk', 'car_sus_coli_check', 'car_sus_bump_push', 'collision_suspension_chain', 'course_spline_all', 'course_vec3_distance', 'course_vec3_length_squared', 'calc_normal_to_delta', 'calc_hermite_direction_vector2', 'calc_hermite_tangent', 'calc_hermite_tangent2', 'calc_hermite_coefficients', 'calc_carry_variable', 'solve_hermite', 'calc_hermite2', 'calc_y_pos_spl', 'course_spline_chain', 'find_primary_course_run', 'course_query_all', 'find_secondary_course_run', 'coli_get_forward_polygon_number', 'coli_get_back_polygon_number', 'coli_get_left_polygon_number', 'coli_get_right_polygon_number', 'get_road_cond', 'course_query_chain', 'course_world_all', 'matrix_push', 'matrix_pop', 'matrix_load', 'matrix_inverse_point', 'matrix_point', 'get_y_position_prog', 'get_y_position_spl_chk_closed', 'course_world_chain', 'matrix_push_load', 'matrix_vector', 'course_collision_world_normal', 'get_cs_road_info_by_cs_len', 'pl_wrecker_sub', 'advance_on_road_place', 'pl_wrecker_delayed', 'wrecker_r022_all', 'matrix_push_unit', 'matrix_unit_rotation', 'matrix_get', 'matrix_primitives_r023_all', 'ground_all', 'calc_ground_coli_face', 'ground_suspension_chain')
+ROUTINES = ('runtime_mode_chain_probe', 'runtime_c2c_chain_probe', 'all', 'friction', 'clutch', 'spin', 'grip', 'torque', 'predicted', 'accel', 'brake', 'cornering', 'side', 'front_force', 'rear_force', 'circle', 'resolve', 'front_rotation', 'rear_rotation', 'rolling', 'slip', 'brake_distribution', 'steering', 'toe', 'direction_angles', 'running', 'copy_physical', 'tire_velocity', 'tire_direction', 'auto_transmission', 'manual_transmission', 'road_mu', 'driving_control', 'specific_tire_load', 'diagonal_tire_load', 'suspension_force', 'tire_load', 'contact_matrix', 'maximum_velocity', 'calc_collision_area', 'course_triangle_plane_y', 'course_quad_plane_y', 'update_easy_lct_prediction', 'course_collision_offset_direction', 'course_length', 'course_collision_ext_flags', 'get_y_position_spl_chk', 'car_sus_coli_check', 'car_sus_bump_push', 'collision_suspension_chain', 'course_spline_all', 'course_vec3_distance', 'course_vec3_length_squared', 'calc_normal_to_delta', 'calc_hermite_direction_vector2', 'calc_hermite_tangent', 'calc_hermite_tangent2', 'calc_hermite_coefficients', 'calc_carry_variable', 'solve_hermite', 'calc_hermite2', 'calc_y_pos_spl', 'course_spline_chain', 'find_primary_course_run', 'course_query_all', 'find_secondary_course_run', 'coli_get_forward_polygon_number', 'coli_get_back_polygon_number', 'coli_get_left_polygon_number', 'coli_get_right_polygon_number', 'get_road_cond', 'course_query_chain', 'course_world_all', 'matrix_push', 'matrix_pop', 'matrix_load', 'matrix_inverse_point', 'matrix_point', 'get_y_position_prog', 'get_y_position_spl_chk_closed', 'course_world_chain', 'matrix_push_load', 'matrix_vector', 'course_collision_world_normal', 'get_cs_road_info_by_cs_len', 'pl_wrecker_sub', 'advance_on_road_place', 'pl_wrecker_delayed', 'wrecker_r022_all', 'matrix_push_unit', 'matrix_unit_rotation', 'matrix_get', 'matrix_primitives_r023_all', 'ground_all', 'calc_ground_coli_face', 'ground_suspension_chain')
 ROUTINES += ('start_fight_vm_probe', 'course_field_vm_probe', 'title_owner_vm_probe', 'title_owner_dispatch_probe', 'title_owner_constructor_probe', 'title_owner_children_probe', 'title_owner_full_constructor_probe', 'title_owner_controller_init_probe', 'title_owner_tick_dispatch_probe')
 ROUTINES += ('matrix_rotate_x', 'matrix_rotate_z', 'matrix_translate_vector', 'posture_primitives_r024_all', 'reconstruct_posture_matrix_and_face_work', 'calc_disp_matrix', 'pl_wrecker_immediate', 'crash_entry_wrecker_chain_r025')
 ROUTINES += ('wall_geometry_all', 'matrix_load_rotation', 'matrix_inverse_vector', 'cop_coli_point', 'calc_coli_wall_face', 'push_outpos_mat_obsolete', 'coli_set_obsolete', 'wall_geometry_chain')
@@ -118,7 +120,10 @@ ROUTINES += (RENDER_FLUSH_PROBE,)
 ROUTINES += (SCENE_DISPLAY_PROBE, ENVIRONMENT_RENDER_PROBE, FRAME_RENDER_PROBE, SCENE_ENVIRONMENT_PROBE, TRANSMISSION_PROBE, MUSIC_PROBE, MISSION_MANAGER_PROBE, RACER_SETUP_PROBE, SCENE_OWNER_PROBE, RACE_MANAGER_PROBE)
 ROUTINES += (RACE_SOUND_PROBE,)
 ROUTINES += (RANKINGS_PROBE, GHOSTS_PROBE, COURSES_PROBE, GHOST_START_PROBE, GHOST_CAR_PROBE, GHOST_DRAW_PROBE, RACE_END_PROBE, GOAL_CAMERA_PROBE)
+# Probes compare_pc selects that were not listed here (run with the pinned d3dx9_29.dll when given).
+ROUTINES += ('arcade_probe', 'autoscene_probe', 'car_reflection_probe', 'ending_model_draw_probe', 'ending_probe', 'ending_services_probe', 'name_entry_probe', 'race_area_services_probe', 'race_input_probe', 'race_objects_probe', 'race_records_probe', 'race_traffic_probe', 'record_car_probe', 'select_model_draw_probe', 'sp_rankings_probe')
 D3DX29_SHA256 = 'c5e21c18f8c79bc517da59e3192c39ea73bdcaf85867628187f6b3cca07dd21f'
+ROUTINES += ('crt_acos', 'crt_atof',)
 D3DX_ROUTINES = {'all', 'tire_velocity', 'tire_direction', 'driving_control', 'tire_load', 'contact_matrix', 'maximum_velocity', 'car_sus_coli_check', 'car_sus_bump_push', 'collision_suspension_chain', 'course_world_all', 'matrix_push', 'matrix_pop', 'matrix_load', 'matrix_inverse_point', 'matrix_point', 'get_y_position_prog', 'get_y_position_spl_chk_closed', 'course_world_chain', 'matrix_push_load', 'matrix_vector', 'course_collision_world_normal', 'get_cs_road_info_by_cs_len', 'pl_wrecker_sub', 'advance_on_road_place', 'pl_wrecker_delayed', 'wrecker_r022_all', 'matrix_push_unit', 'matrix_unit_rotation', 'matrix_get', 'matrix_primitives_r023_all', 'ground_all', 'calc_ground_coli_face', 'ground_suspension_chain'}
 D3DX_ROUTINES.add(RACE_SOUND_PROBE)
 D3DX_ROUTINES.add(GHOST_CAR_PROBE)
@@ -254,6 +259,8 @@ def verify_d3dx29(path: Path) -> str:
 
 ROUTINES += (FRONTEND_WELCOME_PROBE, FRONTEND_LICENSE_PROBE, FRONTEND_SPRITES_PROBE, FRONTEND_TEXT_PROBE, FRONTEND_KEYBOARD_PROBE, FRONTEND_GLYPH_RENDER_PROBE, FRONTEND_IMAGE_RENDER_PROBE, FRONTEND_LICENSE_PANELS_PROBE, FRONTEND_LIST_PROBE, FRONTEND_COMMANDS_PROBE, FRONTEND_INPUT_PROBE, TITLE_MENU_CONTROL_PROBE, TITLE_OPTIONS_PROBE)
 
+ROUTINES += ('vorbis_read_wrapper_probe','frontend_stack_chain_probe','runtime_frontend_gate_probe','animation_track_chain_probe','async_slot_selection_probe')
+
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('exe', type=Path)
@@ -352,12 +359,12 @@ def main() -> int:
             if args.routine != 'crash_entry_all':
                 raise ValueError('Crash entry snapshots require --routine crash_entry_all')
             entry_snapshot.parent.mkdir(parents=True, exist_ok=True)
-        if args.inject_mismatch and args.routine not in RACE_HUD_PROBES + (RENDERER_INIT_PROBE, COURSE_OBJECTS_PROBE, SPRITE_2D_FLUSH_PROBE, SCENE_EFFECTS_PROBE, PARTICLES_PROBE, RACE_MANAGER_PROBE, RACE_SOUND_PROBE, CAR_SERVICES_PROBE, CAR_SERVICES_GHOST_PROBE, CAR_SERVICES_NET_PROBE, CAR_SERVICES_NET_E2E_PROBE, SCENE_OWNER_PROBE, RACER_SETUP_PROBE, MISSION_MANAGER_PROBE, MUSIC_PROBE, RANKINGS_PROBE, GHOSTS_PROBE, COURSES_PROBE, GHOST_START_PROBE, GHOST_CAR_PROBE, GHOST_DRAW_PROBE, RACE_END_PROBE, GOAL_CAMERA_PROBE, TRANSMISSION_PROBE, SCENE_ENVIRONMENT_PROBE, FRAME_RENDER_PROBE, ENVIRONMENT_RENDER_PROBE, SCENE_DISPLAY_PROBE, RENDER_FLUSH_PROBE, PMT_LOADER_PROBE, RENDER_QUEUE_PROBE, VEHICLE_MODEL_DRAW_PROBE, RACE_MODEL_DRAW_PROBE, RACE_EVENTS_PROBE, RACE_AREA_PROBE, RACE_SKY_PROBE, RACE_ROBOTS_PROBE, CAMERA_PROBE, VEHICLE_PREVIEW_INIT_PROBE, ENVIRONMENT_BLEND_PROBE, VEHICLE_BODY_PROBE, VEHICLE_CONSTRUCTOR_PROBE, FRONTEND_VEHICLE_PREVIEW_PROBE, FRONTEND_VEHICLE_MENU_PROBE, FRONTEND_VEHICLE_LOADER_PROBE, FRONTEND_RECORD_MANAGER_PROBE, FRONTEND_FIXED_CHOICE_PROBE, 'all', 'cornering', FRONTEND_WELCOME_PROBE, FRONTEND_LICENSE_PROBE, FRONTEND_SPRITES_PROBE, FRONTEND_TEXT_PROBE, FRONTEND_KEYBOARD_PROBE, FRONTEND_GLYPH_RENDER_PROBE, FRONTEND_IMAGE_RENDER_PROBE, FRONTEND_LICENSE_PANELS_PROBE, FRONTEND_LIST_PROBE, FRONTEND_COMMANDS_PROBE, FRONTEND_INPUT_PROBE, TITLE_MENU_CONTROL_PROBE, TITLE_OPTIONS_PROBE):
+        if args.inject_mismatch and args.routine not in RACE_HUD_PROBES + ('race_traffic_probe', 'vorbis_read_wrapper_probe', 'frontend_stack_chain_probe', 'crt_atof', ROB_SETBONE_PROBE, 'animation_track_chain_probe', 'async_slot_selection_probe', 'runtime_frontend_gate_probe', 'runtime_mode_chain_probe', 'runtime_c2c_chain_probe', 'race_input_probe', RENDERER_INIT_PROBE, COURSE_OBJECTS_PROBE, SPRITE_2D_FLUSH_PROBE, SCENE_EFFECTS_PROBE, PARTICLES_PROBE, RACE_MANAGER_PROBE, RACE_SOUND_PROBE, CAR_SERVICES_PROBE, CAR_SERVICES_GHOST_PROBE, CAR_SERVICES_NET_PROBE, CAR_SERVICES_NET_E2E_PROBE, SCENE_OWNER_PROBE, RACER_SETUP_PROBE, MISSION_MANAGER_PROBE, MUSIC_PROBE, RANKINGS_PROBE, GHOSTS_PROBE, COURSES_PROBE, GHOST_START_PROBE, GHOST_CAR_PROBE, GHOST_DRAW_PROBE, RACE_END_PROBE, GOAL_CAMERA_PROBE, TRANSMISSION_PROBE, SCENE_ENVIRONMENT_PROBE, FRAME_RENDER_PROBE, ENVIRONMENT_RENDER_PROBE, SCENE_DISPLAY_PROBE, RENDER_FLUSH_PROBE, PMT_LOADER_PROBE, RENDER_QUEUE_PROBE, VEHICLE_MODEL_DRAW_PROBE, RACE_MODEL_DRAW_PROBE, RACE_EVENTS_PROBE, RACE_AREA_PROBE, RACE_SKY_PROBE, RACE_ROBOTS_PROBE, CAMERA_PROBE, VEHICLE_PREVIEW_INIT_PROBE, ENVIRONMENT_BLEND_PROBE, VEHICLE_BODY_PROBE, VEHICLE_CONSTRUCTOR_PROBE, FRONTEND_VEHICLE_PREVIEW_PROBE, FRONTEND_VEHICLE_MENU_PROBE, FRONTEND_VEHICLE_LOADER_PROBE, FRONTEND_RECORD_MANAGER_PROBE, FRONTEND_FIXED_CHOICE_PROBE, 'all', 'cornering', FRONTEND_WELCOME_PROBE, FRONTEND_LICENSE_PROBE, FRONTEND_SPRITES_PROBE, FRONTEND_TEXT_PROBE, FRONTEND_KEYBOARD_PROBE, FRONTEND_GLYPH_RENDER_PROBE, FRONTEND_IMAGE_RENDER_PROBE, FRONTEND_LICENSE_PANELS_PROBE, FRONTEND_LIST_PROBE, FRONTEND_COMMANDS_PROBE, FRONTEND_INPUT_PROBE, TITLE_MENU_CONTROL_PROBE, TITLE_OPTIONS_PROBE):
             raise ValueError('Mismatch injection requires all, cornering or a supported frontend probe')
         digest = verify_input(exe)
         d3dx_digest = None
         d3dx_path = '-'
-        if args.routine in D3DX_ROUTINES or args.routine in RACE_HUD_PROBES or args.routine in (RENDERER_INIT_PROBE, SCENE_EFFECTS_PROBE, PARTICLES_PROBE, VEHICLE_BODY_PROBE, ENVIRONMENT_BLEND_PROBE, VEHICLE_PREVIEW_INIT_PROBE, CAMERA_PROBE, VEHICLE_MODEL_DRAW_PROBE, RACE_MODEL_DRAW_PROBE, RACE_AREA_PROBE, RACE_SKY_PROBE, RACE_ROBOTS_PROBE, RENDER_QUEUE_PROBE, PMT_LOADER_PROBE, RENDER_FLUSH_PROBE, SCENE_DISPLAY_PROBE, ENVIRONMENT_RENDER_PROBE, FRAME_RENDER_PROBE, SCENE_ENVIRONMENT_PROBE):
+        if args.d3dx29 is not None or args.routine in D3DX_ROUTINES or args.routine in RACE_HUD_PROBES or args.routine in (RENDERER_INIT_PROBE, SCENE_EFFECTS_PROBE, PARTICLES_PROBE, VEHICLE_BODY_PROBE, ENVIRONMENT_BLEND_PROBE, VEHICLE_PREVIEW_INIT_PROBE, CAMERA_PROBE, VEHICLE_MODEL_DRAW_PROBE, RACE_MODEL_DRAW_PROBE, RACE_AREA_PROBE, RACE_SKY_PROBE, RACE_ROBOTS_PROBE, RENDER_QUEUE_PROBE, PMT_LOADER_PROBE, RENDER_FLUSH_PROBE, SCENE_DISPLAY_PROBE, ENVIRONMENT_RENDER_PROBE, FRAME_RENDER_PROBE, SCENE_ENVIRONMENT_PROBE):
             if args.d3dx29 is None:
                 raise ValueError(f'{args.routine} oracle requires --d3dx29')
             d3dx = args.d3dx29.resolve(strict=True)
@@ -365,9 +372,19 @@ def main() -> int:
                 raise ValueError('Refusing to overwrite the DirectX input with an output')
             d3dx_digest = verify_d3dx29(d3dx)
             d3dx_path = str(d3dx)
-        result = subprocess.run([str(runner), str(exe), str(args.cases), args.routine, args.x87_control,
+        # The probes map fixed guest addresses: address-space randomisation off (setarch -R) so no
+        # host mapping sits in their way, and the native side reads the same EXE image (OR2_EXE).
+        env = dict(os.environ)
+        env['OR2_EXE'] = str(exe) # both sides must read the same pinned image
+        if args.routine == 'runtime_c2c_chain_probe':
+            env['OR2_EXE'] = str(exe) # native constants and original instructions must use the same pinned input
+        prefix = ['setarch', platform.machine(), '-R'] if shutil.which('setarch') else []
+        # This composite probe rotates through 70 entries. Its regression at
+        # iteration 4040 must run even when the general suite requests 32 cases.
+        iterations = max(args.cases, 4096) if args.routine == 'race_traffic_probe' else args.cases
+        result = subprocess.run(prefix + [str(runner), str(exe), str(iterations), args.routine, args.x87_control,
                                  str(snapshot) if snapshot else '-', 'inject-mismatch' if args.inject_mismatch else '-', d3dx_path, str(spline_snapshot) if spline_snapshot else '-', str(query_snapshot) if query_snapshot else '-', str(world_snapshot) if world_snapshot else '-', str(ground_snapshot) if ground_snapshot else '-', str(wall_snapshot) if wall_snapshot else '-', str(response_snapshot) if response_snapshot else '-', str(rebound_snapshot) if rebound_snapshot else '-', str(crash_snapshot) if crash_snapshot else '-', str(entry_snapshot) if entry_snapshot else '-'],
-                                capture_output=True, text=True, timeout=args.timeout, check=False)
+                                capture_output=True, text=True, timeout=args.timeout, check=False, env=env)
         if result.stderr:
             print(result.stderr, file=sys.stderr, end='')
         try:
@@ -379,6 +396,8 @@ def main() -> int:
         if d3dx_digest:
             report['d3dx9_29_sha256'] = d3dx_digest
         report['mismatch_injection'] = args.inject_mismatch
+        report['requested_input_iterations'] = args.cases
+        report['executed_input_iterations'] = iterations
         report['wheel_fixture_seed'] = '0x4f523035 XOR (case_index * 1664525)'
         report['wheel_sequences'] = {'sequences': 16 if args.routine == 'all' else 0,
                                     'steps_per_sequence': 512, 'checkpoints_per_step': 17,
@@ -417,7 +436,7 @@ def main() -> int:
         report['course_query_corpus'] = 'Synthetic PC-layout four-type tables; direct original public entries and original internal calls, no replacement neighbor/Hermite callback'
         report['course_spline_fixture_seed'] = '0x4f523014 XOR (case_index * 1664525)'
         report['course_spline_boundary'] = 'Direct original PC spline arithmetic, no replacement callback; synthetic nondegenerate PC-layout polygons, all 16 neighbor masks, explicit original tuning globals'
-        report['input_size'] = EXPECTED_SIZE
+        report['input_size'] = exe.stat().st_size
         report['oracle'] = ('Isolated original x86 protected menu/course entry; not game execution'
                             if args.routine in ('start_fight_vm_probe', 'course_field_vm_probe', 'title_owner_vm_probe', 'title_owner_dispatch_probe', 'title_owner_constructor_probe', 'title_owner_children_probe', 'title_owner_full_constructor_probe', 'title_owner_controller_init_probe', 'title_owner_tick_dispatch_probe')
                             else 'Direct original x86 arithmetic via Linux x86-64 CPU compatibility mode; not game execution')
@@ -608,6 +627,51 @@ def main() -> int:
                                           'The GPU submission leaf is replaced by a byte capture; panel Windows SEH TLS accesses '
                                           'are remapped to private storage. No panel child constructor is stubbed. '
                                           'This does not validate pixels on Switch or complete menu navigation.')
+        if args.routine in ('runtime_c2c_chain_probe', 'runtime_mode_chain_probe'):
+            # General wheel/crash metadata above does not describe this chain.
+            keys = ('routine', 'total_cases', 'total_mismatching_cases', 'sequences',
+                    'physics_steps', 'request_transitions', 'steps', 'mode_count', 'ordered_mode_pairs', 'first_divergence', 'scope',
+                    'input_sha256', 'd3dx9_29_sha256', 'mismatch_injection')
+            report = {key: report[key] for key in keys if key in report}
+            report['validation_limit'] = ('Retained producer/consumer chain using original 481250/50B4F0/46C470/4A3310 and the real native runtime owner/provider. '
+                                          'Original executable code is restored before the run; no game-service stubs in this chain. '
+                                          'Initial car/body/parameters and a request row without marker/bonus are fixtures. '
+                                          'Does not boot the whole game, drive complete courses or validate GPU pixels.')
+        if args.routine in ('runtime_frontend_gate_probe','animation_track_chain_probe','async_slot_selection_probe'):
+            keys=('routine','total_cases','total_mismatching_cases','first_divergence','original_text_restored','game_service_stubs','input_sha256','d3dx9_29_sha256','mismatch_injection')
+            report={key:report[key] for key in keys if key in report}
+            report['validation_limit']={
+                'runtime_frontend_gate_probe':'Original frontend gate versus the live native camera-override binding across all mode slots and gate inputs; not complete menus.',
+                'animation_track_chain_probe':'Original packed-key reset and interpolation versus native code on retained valid synthetic tracks, including backward and repeated times. Original text restored; no game-service stubs. Not complete character/model animation.',
+                'async_slot_selection_probe':'Original request-slot selection versus native filename/completion/capacity policy over all occupancy masks. Does not compare platform file I/O or the complete loader.'}[args.routine]
+        if args.routine == 'vorbis_read_wrapper_probe':
+            keys=('routine','total_cases','trials','total_mismatching_cases','first_divergence','original_wrapper_unmodified','opaque_boundaries','decoder_certified','input_sha256','mismatch_injection')
+            report={key:report[key] for key in keys if key in report}
+            report['validation_limit']='Unmodified raw-x86 413A90 versus the actual native bulk wrapper. Full PCM/output/object bytes, HRESULT, RET 12 and seven decoder arguments are checked. 54ABB0 ov_read is a bounded explicit service fixture, including EOF, partial reads and signed error values. It does not certify the decoder, actual Ogg assets, the audio backend or game playback.'
+        if args.routine == 'frontend_stack_chain_probe':
+            keys=('routine','total_cases','total_mismatching_cases','sequences','first_divergence','original_text_restored','opaque_boundaries','nested_original_entries','input_sha256','mismatch_injection')
+            report={key:report[key] for key in keys if key in report}
+            report['validation_limit']=('Original 445430 action 6 executes 445310 and nested stack/release/compact helpers unchanged. '
+                                        'The native dispatcher calls the common stack implementation and real typed lifetime helper. '
+                                        'Full owner bytes and ordered virtual/factory/UI calls are compared. '
+                                        'Factory 443EB0, screen virtual bodies and UI restoration 444880 are explicit opaque boundaries. '
+                                        'The real native controller destruction binding has a separate regression. Not a complete network/menu session.')
+        if args.routine == ROB_SETBONE_PROBE:
+            report['validation_limit'] = ('Original SetBone/build/release with synthetic bone records and a controlled external bump allocator. '
+                                          'Native allocations reuse freed blocks; compare the complete motion object and live bone records/links after each call with allocation addresses normalized. '
+                                          'Does not compare CRT allocator policy, freed bytes or GPU animation pixels.')
+            report['allocator_addresses_normalized'] = True
+        if args.routine == 'runtime_mode_chain_probe':
+            report['validation_limit'] = ('Retained original 43FA20/424080 against the actual native runtime dispatcher over all 37 modes and 1369 ordered pairs. '
+                                          'The 111 mode callbacks are explicit opaque boundaries that log calls and optionally request a transition during init/control. '
+                                          'Compares all dispatcher globals and ordered callback traces after every step without output resynchronization. '
+                                          'Does not validate callback bodies, full course progression or GPU pixels.')
+        if args.routine == 'crt_acos':
+            report['validation_limit']='Direct original 449340/_CIacos 582300 and CRT arithmetic on finite [-1,1] inputs, including signed zero, endpoints and adjacent floats. Float64 result bits; no mocked acos service. Does not certify malformed inputs, CRT exception policy or complete gameplay.'
+        if args.routine == 'driving_control' and os.environ.get('OR2_LIVE_DRIVING_CORPUS'):
+            corpus=Path(os.environ['OR2_LIVE_DRIVING_CORPUS']).resolve(strict=True)
+            report['live_driving_corpus']={'path':str(corpus),'size':corpus.stat().st_size,'sha256':hashlib.sha256(corpus.read_bytes()).hexdigest(),'layout':'OR2DRV1'}
+            report['validation_limit']=('Real-game DrivingControl inputs and actual native outputs, sampled from isolated automated races. Original raw x86 DrivingControl arithmetic and its callees execute with explicit input/road-Mu and deprotected transmission boundaries. Parameter and embedded wheel addresses are relocated only at documented pointer slots. Complete event/work/parameter bytes are compared; no epsilon or output resynchronization. This is not the full original Win32 executable, GPU pixels or PS5 execution.')
         output.parent.mkdir(parents=True, exist_ok=True)
         output.write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8')
         print(f"Wrote {output}; mismatching cases: {report.get('total_mismatching_cases', 'unknown')}")

@@ -13,7 +13,7 @@ if(only=="race_records_probe"){
     constexpr unsigned base=0x3bd00000u,stubs=base,values=base+0x7000u,heap=base+0x10000u,trace=base+0x80000u;
     constexpr std::uint32_t Heap1=heap,Heap2=heap+0x10000u,Heap3=heap+0x30000u,Heap4=heap+0x50000u;   // up to 0x1DAD8 each
     constexpr std::uint32_t SaveRecord=base+0x90000u,FileRecord=base+0x91000u,PathBuffer=base+0x92000u;
-    map_at(base,0x100000,PROT_READ|PROT_WRITE|PROT_EXEC);map_original_arithmetic_bridge(file);
+    map_at(base,0x100000,PROT_READ|PROT_WRITE|PROT_EXEC);
     {   const std::size_t text_file=pe_file_offset(file,0x401000u);
         for(std::uint32_t a=0x401000u;a<0x401000u+0x194881u;a+=0x100u){
             const std::size_t n=std::min<std::size_t>(0x100u,0x401000u+0x194881u-a);

@@ -22,6 +22,8 @@ struct PcVehicleDisplayContext {
     // Shadow volume leaves 422550 / 422740 (pc_shadow_volume) with the
     // current matrix loaded; false: reported through `unported`.
     std::function<bool(const PcVehicleDrawCall&)> shadow{};
+    unsigned visual_resource{};
+    bool extra_passenger_present{};
 };
 // Executes a 46AE70 draw list: 405360, 4056D0, 4044F0, 404540, 4052B0,
 // 4052C0 and 405350 (405890 on the opaque queue, not emptied).

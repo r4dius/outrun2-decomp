@@ -69,9 +69,10 @@ struct PcRaceEndState {
     std::array<std::uint8_t,8> stats_7d6768{};          // 7D6768..7D676F
     std::array<std::uint8_t,0x60> boot_83dae0{};         // 83DAE0..83DB3F: modes 1..5 / 8 (logos, demo route) stage words
     std::array<std::uint8_t,0x20> adv_7f1958{};         // 45AE10: 7F1960 = 2, 7F196C = 0xF
-    std::array<std::uint8_t,4> flag_67ee3c{};
+    std::array<std::uint8_t,4> flag_67ee3c{{0x01,0,0,0}};   // .data boot 1 (race memory maps GAD_PUB 67EE38.. over it)
     std::array<std::uint8_t,4> flag_65994c{};
     std::array<std::uint8_t,0x14> words_836d18{};       // 836D18 roll flag, 836D1C..836D23 digits, 836D28 continue stage
+    std::array<std::uint8_t,0x12b0> window_836d30{};    // mode 33 rank message box (48D0C0 / 48D420 / 48C5F0 / 48CA30)
     // 8369B4 scene record, 8369B8 frames, 8369BC, 8369C0, 8369C8.. {init, ctrl, exit}
     // table (never written; kinds index it up to 836CE0, .bss nothing references).
     std::array<std::uint8_t,0x32c> goal_8369b4{};
@@ -103,7 +104,7 @@ struct PcRaceEndState {
         m.map(BookBase,bookkeeping.data(),bookkeeping.size());m.map(SpTablesBase,sp_tables.data(),sp_tables.size());m.map(0x7d6720u,stats_7d6720.data(),stats_7d6720.size());
         m.map(0x7d6768u,stats_7d6768.data(),stats_7d6768.size());m.map(0x7f1958u,adv_7f1958.data(),adv_7f1958.size());m.map(0x83dae0u,boot_83dae0.data(),boot_83dae0.size());
         m.map(0x67ee3cu,flag_67ee3c.data(),4);m.map(0x65994cu,flag_65994c.data(),4);
-        m.map(0x836d18u,words_836d18.data(),words_836d18.size());m.map(0x67f638u,handles_67f638.data(),handles_67f638.size());
+        m.map(0x836d18u,words_836d18.data(),words_836d18.size());m.map(0x836d30u,window_836d30.data(),window_836d30.size());m.map(0x67f638u,handles_67f638.data(),handles_67f638.size());
         m.map(MilesBase,miles.data(),miles.size());m.map(0x8369b4u,goal_8369b4.data(),goal_8369b4.size());
         m.map(0x651758u,camera_651758.data(),camera_651758.size());m.map(0x7d68bcu,network_7d68bc.data(),network_7d68bc.size());
         m.map(0x7d3a74u,ending_7d3a74.data(),ending_7d3a74.size());m.map(0x638df0u,ending_638df0.data(),ending_638df0.size());
@@ -171,8 +172,12 @@ void mode35_exit_49dae0(PcRaceContext&);
 void mode36_init_4981a0(PcRaceContext&);
 void mode36_control_4981f0(PcRaceContext&);
 void mode36_exit_4983d0(PcRaceContext&);
-// 5C1E58 reward record r (18 words), nullptr outside 0..8.
-const std::uint32_t* mode36_reward_record(std::int32_t r);
+// The 5C1E58 reward record r (18 words at 5C1E58 + r * 0x48): the EXE does not check r (498212
+// reads [r * 0x48 + 5C1E64]), so outside the nine records it reads whatever is there. Each word
+// comes from the mapped game memory when m maps it, else from the EXE image when it is one of the
+// image's constant sections (below .data 62F000). False when a word is neither (live state not
+// mapped here, or outside the image): with m, the read itself faults as the original's would.
+bool mode36_reward_record(std::int32_t r,std::array<std::uint32_t,18>& out,PcRaceMemory* m=nullptr);
 void mode30_control_49b190(PcRaceContext&);
 // OUTRUN2SP (arcade, [780260] = 0) route: 7 (48AE40 / 49F360 / 49F370) -> 9 (48AE40 / 48AE50)
 // -> 10 attract.
@@ -222,12 +227,14 @@ void gad_game_over_497960(PcRaceContext&);
 void gad_start_499a30(PcRaceContext&);
 void gad_goal_498670(PcRaceContext&);
 void gad_time_over_499020(PcRaceContext&);
+void gad_pause_49a060(PcRaceContext&);
+void gad_countdown_497900(PcRaceContext&);
 void miles_digits_497fa0(PcRaceContext&);
 // Shared helpers (also PC functions).
 void common_anim_4b72f0(PcRaceContext&,std::uint32_t kind);
 void common_anim_release_4b7630(PcRaceContext&);
 std::uint32_t result_input_4bfb20(PcRaceContext&);
-void adv_release_45af40(PcRaceContext&);        // 45AEF0 (VM entry = mov eax,[7F1964]) is the same body
+void adv_release_45aef0(PcRaceContext&);        // 45AEF0 (mov eax,[7F1964]) is the same body
 void bookkeeping_453370(PcRaceContext&);
 // Raised on a PC path whose value the original reads from an uninitialised
 // stack slot (4AE960 default case).

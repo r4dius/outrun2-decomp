@@ -1,4 +1,5 @@
 #include "driving/pc_wrecker.hpp"
+#include "driving/pc_d3dx.hpp"
 #include "driving/pc_x87.hpp"
 #include "driving/pc_collision.hpp"
 #include "driving/pc_wall_geometry.hpp"
@@ -27,6 +28,9 @@ CourseProbe cross_spilled(const CourseProbe& a,const CourseProbe& b){
             static_cast<float>(X87(a.x)*b.y-X87(a.y)*b.x)};
 }
 CourseProbe d3dx_normalized_wrecker(CourseProbe v){
+    if(pc_d3dx_cpu_profile()==PcD3dxCpuProfile::ReferenceSse){
+        const auto n=pc_d3dx_vec3_normalize({v.x,v.y,v.z});return {n[0],n[1],n[2]};
+    }
     X87 sum=X87(v.x)*v.x;
     sum+=X87(v.y)*v.y;
     sum+=X87(v.z)*v.z;
@@ -94,9 +98,13 @@ float x87_neg_cos_mul(float angle,float scale){
 bool pc_get_cs_road_info_by_cs_len(Bytes out,Bytes place,std::int32_t hint,PcRoadInfoContext& c){
     out.check(0,0x58);place.check(0,0x0c);
     const auto type=place.u32(0);if(type>=4u)throw std::out_of_range("road-info course type");
-    const auto& t=c.tables.courses[type];if(t.load_type!=type)throw std::invalid_argument("road-info course view mismatch");
+    const auto& t=c.tables.courses[type];
     // Original clears only the accumulated center before searching.
     out.putf(0x08,0.0f);out.putf(0x0c,0.0f);out.putf(0x10,0.0f);
+    // 43D6E0 on a secondary course that is not loaded ([780140+type*4] = 0): returns 0 at once, the
+    // index outputs untouched (C2C request objects placed on lane 1 while START loads the course).
+    if(type!=0u&&!t.runs.header.size())return false;
+    if(t.load_type!=type)throw std::invalid_argument("road-info course view mismatch");
     std::int32_t first=out.i32(0),last=out.i32(4),count=0;
     if(type==0u)count=find_primary_course_run(t.runs,place.i16(8),hint,first,last);
     else count=find_secondary_course_run(t,place.i16(8),place.i32(4),first,last);
@@ -169,7 +177,7 @@ bool pc_advance_on_road_place(Bytes place,std::int32_t step,PcCourseAdvanceConte
     if(static_cast<std::int16_t>(sum)<0)place.put16(8,0);
     if(static_cast<std::int32_t>(place.i16(8))<=static_cast<std::uint16_t>(end))return true;
 
-    bool result=true; // protector preamble pins EBP to one.
+    bool result=true; // 46FE79: mov ebp,1
     auto wrap_length=[&]{
         const auto adjust=static_cast<std::uint16_t>(0xffffu-static_cast<std::uint16_t>(end));
         place.put16(8,static_cast<std::uint16_t>(static_cast<std::uint16_t>(place.i16(8))+adjust));

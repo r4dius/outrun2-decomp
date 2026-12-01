@@ -69,7 +69,7 @@ def main():
         holes, bulk, notp, latch, unh = collections.Counter(), collections.Counter(), collections.Counter(), collections.Counter(), collections.Counter()
         stalls, ends, taken = collections.Counter(), {}, collections.Counter()
         trc = collections.Counter()   # [trcount] (OR2_TR_COUNT): translated functions run, by run log
-        benign = re.compile(r'^(454670|45acb0|59[45][0-9a-f]{3})$')   # CRT helpers and the two known protected-gate stubs
+        benign = re.compile(r'^(45acb0|59[45][0-9a-f]{3})$')   # CRT helpers and the two known protected-gate stubs (454670, the network tick, is listed: it runs the translated network layer)
         for f in o.logs:
             for l in open(f, encoding='utf-8', errors='replace'):
                 if '[trcount]' in l:

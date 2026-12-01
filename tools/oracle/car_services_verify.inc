@@ -7,7 +7,7 @@ if(only=="car_services_probe"){
     auto want=[&](const char* n){return routine=="all"||routine==n;};
     const bool inject=argc>6&&std::string(argv[6])=="inject-mismatch";
     constexpr unsigned base=0x3ae00000,arena=base+0x10000,trace=base+0x8000,values=base+0x7000,obj=base+0x20000;
-    map_at(base,0x40000,PROT_READ|PROT_WRITE|PROT_EXEC);if(!protected_bridge_mapped)map_original_arithmetic_bridge(file);
+    map_at(base,0x40000,PROT_READ|PROT_WRITE|PROT_EXEC);
     for(std::uint32_t page=0x62f000u;page<0x98d000u;page+=0x1000u)mprotect(reinterpret_cast<void*>(page),4096,PROT_READ|PROT_WRITE);
     auto restore=[&](std::uint32_t va,std::size_t n){std::vector<std::uint8_t> b(n);for(std::size_t i=0;i<n;++i)b[i]=file[pe_file_offset(file,va+std::uint32_t(i))];r060_raw_write(va,b.data(),n);};
     auto g32=[](std::uint32_t a){return *reinterpret_cast<const std::uint32_t*>(a);};

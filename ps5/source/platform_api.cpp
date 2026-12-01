@@ -1,7 +1,11 @@
 #define SDL_MAIN_HANDLED
 #include <SDL.h>
 #include "platform_api.hpp"
+#include "storage.hpp"
+#include "enhancements/login_protect.hpp"
+#include "enhancements/vibration.hpp"
 #include "platform/retail_asset_store.hpp"
+#include "platform/game_folder.hpp"   // pc/, arcade/, cache/, savegame/
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
@@ -14,7 +18,9 @@
 extern "C" {
 // Open-source ABI from ps5-payload-dev/SDL, retained verbatim with license.
 #include "../third_party/sdl-pad/SDL_ps5joystick.h"
+int sceKernelGetOpenPsId(void* psid) __attribute__((weak));
 }
+#include "enhancements/dualsense_ps5.hpp"
 #endif
 namespace {
 bool initialized=false,running=true;
@@ -22,10 +28,19 @@ std::string retail_root;
 unsigned input_frame=0;
 #ifdef OR2_PS5_PAYLOAD
 int pad_handle=-1;bool pad_owned=false;
+outrun::enhancements::dualsense::Ps5Haptics haptics;   // EXPERIMENTAL: HD haptics on the pad vibration audio port
+void start_haptics(int user){
+    static int logged_user=-1;const bool hd=haptics.start(user);
+    if(user!=logged_user){logged_user=user;
+        std::printf("PS5 HD haptics: audio port type 10 for user %d %s\n",user,hd?"opened (HD vibration)":"failed (classic rumble)");}
+}
 #else
 SDL_GameController* controller=nullptr;
 #endif
 const char* env(const char* name){const auto* p=std::getenv(name);return p&&*p?p:nullptr;}
+#ifdef OR2_PS5_HOST_TEST
+constexpr u64 ScriptLeftStickLeft=1ull<<32,ScriptLeftStickRight=1ull<<33;
+#endif
 u64 parse_buttons(const std::string& text){
     const struct {const char* name;u64 bit;} buttons[]{
         {"A",Button_A},{"B",Button_B},{"X",Button_X},{"Y",Button_Y},
@@ -34,7 +49,12 @@ u64 parse_buttons(const std::string& text){
         {"LEFT",Button_Left},{"RIGHT",Button_Right},{"UP",Button_Up},{"DOWN",Button_Down}};
     u64 value=0;std::size_t p=0;
     while(p<text.size()){auto e=text.find('+',p);if(e==std::string::npos)e=text.size();const auto name=text.substr(p,e-p);
-        for(auto b:buttons)if(name==b.name)value|=b.bit;p=e+1;}
+        for(auto b:buttons)if(name==b.name)value|=b.bit;
+#ifdef OR2_PS5_HOST_TEST
+        if(name=="LSL")value|=ScriptLeftStickLeft;
+        if(name=="LSR")value|=ScriptLeftStickRight;
+#endif
+        p=e+1;}
     return value;
 }
 #ifdef OR2_PS5_HOST_TEST
@@ -56,10 +76,10 @@ void read_pad(outrun::ps5::PadSample& sample){
         if(sceUserServiceGetLoginUserIdList(users)!=0)return;
         for(int user:users)if(user!=-1){
             pad_handle=scePadOpen(user,PS5_PAD_PORT_TYPE_STANDARD,0,nullptr);
-            if(pad_handle>=0){pad_owned=true;break;}
+            if(pad_handle>=0){pad_owned=true;start_haptics(user);break;}
             if(std::uint32_t(pad_handle)==PS5_PAD_ERROR_ALREADY_OPENED){
                 pad_handle=scePadGetHandle(user,PS5_PAD_PORT_TYPE_STANDARD,0);pad_owned=false;
-                if(pad_handle>=0)break;
+                if(pad_handle>=0){start_haptics(user);break;}
             }
         }
     }
@@ -99,35 +119,72 @@ void read_pad(outrun::ps5::PadSample& sample){
     }
 #ifdef OR2_PS5_HOST_TEST
     if(env("OR2_HOST_SCRIPT")||env("OR2_HOST_HOLD")||env("OR2_HOST_FRAMES")){
-        sample.connected=true;sample.buttons|=std::uint32_t(script_buttons("OR2_HOST_SCRIPT",input_frame)|script_buttons("OR2_HOST_HOLD",input_frame));
+        const auto scripted=script_buttons("OR2_HOST_SCRIPT",input_frame)|script_buttons("OR2_HOST_HOLD",input_frame);
+        sample.connected=true;sample.buttons|=std::uint32_t(scripted);
+        if(scripted&ScriptLeftStickLeft)sample.left_x=0;
+        if(scripted&ScriptLeftStickRight)sample.left_x=255;
         if(const auto* last=env("OR2_HOST_FRAMES"))if(input_frame>=std::strtoul(last,nullptr,10))sample.buttons|=Options|L1|R1;
         if(sample.buttons&R2)sample.r2=255;if(sample.buttons&L2)sample.l2=255;
+        // OR2_HOST_RIGHT_X=first-last:value: the right stick's x byte (0 left .. 255 right) over those frames
+        if(const auto* r=env("OR2_HOST_RIGHT_X")){unsigned a{},b{},v{};
+            if(std::sscanf(r,"%u-%u:%u",&a,&b,&v)==3&&input_frame>=a&&input_frame<=b)sample.right_x=std::uint8_t(v);}
     }
 #endif
 #endif
 }
 }
 bool application_initialize(std::string& error){
+    std::fprintf(stdout,"[ps5-startup] SDL_SetMainReady\n");
     SDL_SetMainReady();
     auto flags=Uint32(SDL_INIT_AUDIO|SDL_INIT_EVENTS);
-#if !defined(OR2_PS5_OPENGL) && !defined(OR2_PS5_VULKAN)
+#ifndef OR2_PS5_VULKAN
     flags|=SDL_INIT_VIDEO;
 #endif
 #ifndef OR2_PS5_PAYLOAD
     flags|=SDL_INIT_GAMECONTROLLER;
 #endif
+    std::fprintf(stdout,"[ps5-startup] SDL_Init flags=%08x\n",unsigned(flags));
     if(SDL_Init(flags)<0){error=SDL_GetError();return false;}
+    std::fprintf(stdout,"[ps5-startup] SDL initialized\n");
     initialized=true;running=true;
 #ifdef OR2_PS5_PAYLOAD
     // SDL video/audio may already own UserService; a login query below is the
     // readiness check, not an assumed successful initialization return value.
-    const int users_rc=sceUserServiceInitialize(nullptr);const int pad_rc=scePadInit();
+    std::fprintf(stdout,"[ps5-startup] UserService initialize\n");
+    const int users_rc=sceUserServiceInitialize(nullptr);
+    std::fprintf(stdout,"[ps5-startup] Pad initialize\n");
+    const int pad_rc=scePadInit();
     std::fprintf(stdout,"PS5 input init: UserService=%08x Pad=%08x\n",unsigned(users_rc),unsigned(pad_rc));
+#if OR2_ENHANCEMENTS
+    // Native titles can have an unresolved optional OpenPSID import. Keep the
+    // local login.key fallback instead of calling a null function pointer.
+    std::uint8_t psid[16]{};
+    const auto get_open_psid=sceKernelGetOpenPsId;
+    std::fprintf(stdout,"[ps5-startup] OpenPSID export=%s\n",get_open_psid?"available":"unavailable");
+    if(get_open_psid&&get_open_psid(psid)==0){
+        std::string id;char hex[3];
+        for(auto b:psid){std::snprintf(hex,sizeof hex,"%02x",b);id+=hex;}
+        outrun::platform::login_protect_set_device_id(id);
+    }else{
+        std::fprintf(stdout,"[ps5-startup] Login protection uses the local key\n");
+    }
 #endif
+#endif
+    std::fprintf(stdout,"[ps5-startup] Vibration callback\n");
+    outrun::enhancements::set_vibration_output([](float low,float high){   // enhancements/vibration.hpp
+#ifdef OR2_PS5_PAYLOAD
+        if(pad_handle<0)return;
+        PS5_PadVibration v{std::uint8_t(low*255.f),std::uint8_t(high*255.f)};scePadSetVibration(pad_handle,&v);
+#else
+        if(controller)SDL_GameControllerRumble(controller,Uint16(low*65535.f),Uint16(high*65535.f),1000);
+#endif
+    });
     return true;
 }
 void application_shutdown(){
+    outrun::enhancements::vibration_stop();outrun::enhancements::set_vibration_output({});
 #ifdef OR2_PS5_PAYLOAD
+    haptics.stop();
     if(pad_owned&&pad_handle>=0)scePadClose(pad_handle);pad_handle=-1;pad_owned=false;
 #else
     if(controller)SDL_GameControllerClose(controller);controller=nullptr;
@@ -137,37 +194,42 @@ void application_shutdown(){
 bool application_running(){return running;}
 void platform_sleep_ns(s64 ns){if(ns>0)std::this_thread::sleep_for(std::chrono::nanoseconds(ns));else std::this_thread::yield();}
 std::string application_home(int argc,char** argv){
-    std::string home=env("OR2_PS5_HOME")?env("OR2_PS5_HOME"):
+    const auto home=outrun::ps5_runtime::storage_home(argc,argv);
 #ifdef OR2_PS5_PAYLOAD
-        "/data/OutRunPS5";
+    const auto title=outrun::ps5_runtime::title_directory(argc,argv);
+    outrun::ps5_runtime::prepare_user_storage(home,outrun::ps5_runtime::legacy_user_folders(title),title);
+    outrun::ps5_runtime::configure_storage(home);
 #else
-        "./OutRunPS5-user";
+    outrun::ps5_runtime::prepare_user_storage(home,{});
 #endif
     if(env("OR2_GAME_ROOT"))retail_root=env("OR2_GAME_ROOT");
-    bool explicit_home=env("OR2_PS5_HOME")!=nullptr;
-    for(int i=1;i<argc;++i){const std::string a=argv[i]?argv[i]:"";
-        if(a.rfind("--home=",0)==0){home=a.substr(7);explicit_home=true;}
-        if(a.rfind("--data=",0)==0)retail_root=a.substr(7);}
-    std::error_code ec;std::filesystem::create_directories(home+"/SaveGame",ec);
-#ifdef OR2_PS5_NATIVE_TITLE
-    if(ec&&!explicit_home){
-        home="/download0/OutRunPS5";ec.clear();std::filesystem::create_directories(home+"/SaveGame",ec);
-        std::fprintf(stdout,"PS5 native home fallback: %s\n",home.c_str());
-    }
-#else
-    (void)explicit_home;
-#endif
-    if(ec)throw std::runtime_error("cannot create PS5 application home: "+ec.message());
+    for(int i=1;i<argc;++i)if(argv&&argv[i]&&std::string(argv[i]).rfind("--data=",0)==0)retail_root=argv[i]+7;
     if(retail_root.empty()){std::ifstream file(home+"/retail-root.txt");std::getline(file,retail_root);if(!retail_root.empty()&&retail_root.back()=='\r')retail_root.pop_back();}
-    // The dedicated folder of the title (copied with it, or sent by FTP next to
-    // an installed package), then older places.
-    if(retail_root.empty())for(const char* path:{"/app0/assets/game","/data/homebrew/PPSA99106/assets/game","/app0/OutRun2006","/mnt/usb0/OutRun2006","/mnt/usb1/OutRun2006","/data/OutRun2006","/download0/OutRun2006","./OutRun2006"})
-        if(outrun::platform::retail_asset_store_is_game_root(path)){retail_root=path;break;}
+    // Resolve game data next to the launched executable, including after a
+    // relocation. Explicit --data / OR2_GAME_ROOT remains a read-only override.
+    if(retail_root.empty()){
+        const auto title=outrun::ps5_runtime::title_directory(argc,argv);
+        // The Steam game in pc/ (platform/game_folder.hpp), else at the title folder's root;
+        // assets/game and OutRun2006 for older installs.
+        retail_root=outrun::platform::game_data_folder(title,{title+"/assets/game",title+"/OutRun2006"});
+    }
     return home;
 }
 std::string application_retail_root(){return retail_root;}
 // Payload stdout is the loader's real log channel; no libnx console exists.
-void consoleInit(void*){std::setvbuf(stdout,nullptr,_IOLBF,0);}void consoleUpdate(void*){std::fflush(stdout);}void consoleExit(void*){std::fflush(stdout);}
+void consoleInit(void*){std::setvbuf(stdout,nullptr,_IOLBF,0);}
+void consoleUpdate(void*){std::fflush(stdout);}
+void consoleExit(void*){
+    std::fflush(stdout);std::fflush(stderr);
+#ifdef OR2_PS5_NATIVE_TITLE
+    // Keep both runtime streams buffered after startup. Coarse car/hitch
+    // traces use stderr; an unbuffered file write every 30 game ticks stalls
+    // the render thread, especially during external-storage diagnostics.
+    static char runtime_log_buffer[64*1024],runtime_error_buffer[64*1024];
+    std::setvbuf(stdout,runtime_log_buffer,_IOFBF,sizeof runtime_log_buffer);
+    std::setvbuf(stderr,runtime_error_buffer,_IOFBF,sizeof runtime_error_buffer);
+#endif
+}
 void padConfigureInput(int,u64){}void padInitializeDefault(PadState* p){*p=PadState{};}
 void padUpdate(PadState* p){
     SDL_Event event;while(SDL_PollEvent(&event))if(event.type==SDL_QUIT)running=false;

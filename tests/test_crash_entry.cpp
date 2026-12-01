@@ -32,5 +32,19 @@ int main(){try{
  {auto f=make_entry_fixture(1,3);auto b=f.bytes();auto c=f.entry_context();b.put32(0x5c,0);c.reroute_ranges=Bytes(nullptr,0);rejects_unchanged(f,[&]{pc_enter_crash_candidate(b,1,0,false,1,c);});c=f.entry_context();c.tables.primary=Bytes(nullptr,0);rejects_unchanged(f,[&]{pc_enter_crash_candidate(b,2,0,false,1,c);});}
  // Serialized addresses are deliberately poisonous; explicit views win.
  for(unsigned id:{3u,4u,5u,7u,8u})for(unsigned i=0;i<128;++i){auto a=make_entry_fixture(i,id),b=a;poison(b);for(unsigned s=0;s<entry_stage_count(id);++s){auto actual=entry_stage_id(id,s);require(run_entry_native(a,actual)==run_entry_native(b,actual),"poisoned pointer return");}poison(a);require(a.image==b.image,"native followed serialized pointer");}
+ // A real car work view is 0x10F0 bytes: accepted crushes must run on it and match the 0x1100 view.
+ {unsigned accepted=0;for(unsigned i=0;i<128;++i){auto a=make_entry_fixture(i,5),b=a;int ra=-1,rb=-1;bool ta=false,tb=false;
+ try{ra=int(run_entry_native(a,5));}catch(const std::exception&){ta=true;}
+ try{auto v=b.bytes();const auto c=b.entry_context();auto queue=b.sounds();
+  rb=pc_cw_crush_status_candidate(v.sub(0,0x10f0),v.sub(0x1200,0x800),v.f32(0x59b8),v.sub(0x4400,0x100),c,b.wall_context(),b.tuning(),b.materials(),queue,b.ends(),v.u32(0x4c64),v.u32(0x4c68))?1:0;}
+ catch(const std::exception&){tb=true;}
+ require(ta==tb&&ra==rb,"0x10F0 view changed the crush result");require(a.image==b.image,"0x10F0 view changed caller memory");if(ra==1)++accepted;}
+ require(accepted>0,"no accepted crush on the 0x10F0 view");}
+ {auto f=make_entry_fixture(1,5);auto v=f.bytes();auto c=f.entry_context();c.capture_without_crashes=true;
+  const auto before=f.image;auto queue=f.sounds();
+  pc_enter_crash(v,1,0,true,1,c);pc_start_crash(v,1,0,true,c);
+  require(!pc_cw_crush_status(v,v.sub(0x1200,0x800),v.f32(0x59b8),v.sub(0x4400,0x100),c,
+      f.wall_context(),f.tuning(),f.materials(),queue,f.ends(),v.u32(0x4c64),v.u32(0x4c68)),"capture entered a wall crash");
+  require(f.image==before,"crash-free capture changed crash or sound state");}
  std::cout<<checks<<" feedback/crash candidate bounds, state and missing-dependency checks\n";return 0;
 }catch(const std::exception& e){std::cerr<<"FAIL: "<<e.what()<<'\n';return 1;}}

@@ -48,6 +48,8 @@ void pc_matrix_multiply_current(PcMatrixStack&,Bytes left); // 0x40A220; left * 
 void pc_matrix_rotate_x(PcMatrixStack&,float radians); // 0x40A3E0; generic D3DX29 path
 void pc_matrix_rotate_y(PcMatrixStack&,float radians); // 0x40A410; generic D3DX29 path
 void pc_matrix_rotate_z(PcMatrixStack&,float radians); // 0x40A440; generic D3DX29 path
+// D3DXMatrixRotationAxis (d3dx9_29, EXE thunk 4393D6): the rotation alone into out (64 bytes).
+void pc_d3dx_matrix_rotation_axis(Bytes out,const CourseProbe& axis,float radians);
 void pc_matrix_rotate_axis(PcMatrixStack&,const CourseProbe& axis,float radians); // 0x40A550 / mxRotateAxe
 void pc_matrix_translate_vector(PcMatrixStack&,const CourseProbe&); // 0x40A2D0 / mxTranslateV
 }

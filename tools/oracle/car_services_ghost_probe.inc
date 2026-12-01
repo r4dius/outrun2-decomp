@@ -10,7 +10,7 @@ if(only=="car_services_ghost_probe"){
     constexpr unsigned stubs=base,capture=base+0x100,records=base+0x1000,car=base+0x11000,player=base+0x12000,
                        frame_a=base+0x13000,frame_b=base+0x13100,frame_c=base+0x13200,packet=base+0x14000,pbuf=base+0x20000;
     constexpr std::size_t RecordsBytes=15u*0xfd4u+0x40u,PacketBytes=0x9400u,ArenaBytes=0x1100u;
-    map_at(base,0x30000,PROT_READ|PROT_WRITE|PROT_EXEC);map_original_arithmetic_bridge(file);
+    map_at(base,0x30000,PROT_READ|PROT_WRITE|PROT_EXEC);
     init_matrix_oracle_globals();wire_d3dx_imports(map_d3dx29(argv[7]));
     {   static const std::uint8_t finite_stub[]{0x8b,0x44,0x24,0x08,0x25,0x00,0x00,0xf0,0x7f,0x3d,0x00,0x00,0xf0,0x7f,0x0f,0x95,0xc0,0x0f,0xb6,0xc0,0xc3};
         std::memcpy(reinterpret_cast<void*>(stubs),finite_stub,sizeof(finite_stub));

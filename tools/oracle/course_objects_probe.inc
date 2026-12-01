@@ -12,7 +12,7 @@ if(only=="course_objects_probe"){
     //   4F0910(v)        the 84D8F0 swap.
     using namespace outrun::platform;
     constexpr unsigned base=0x3ad00000u,stubs=base,logw=base+0xff00u,payload=base+0x20000u,records=base+0x40000u,table=base+0x60000u;
-    map_at(base,0x100000,PROT_READ|PROT_WRITE|PROT_EXEC);map_original_arithmetic_bridge(file);
+    map_at(base,0x100000,PROT_READ|PROT_WRITE|PROT_EXEC);
     {   // The dispatcher's start-up patches (other oracles' stubs) are undone first.
         const std::size_t text_file=pe_file_offset(file,0x401000u);
         for(std::uint32_t a=0x401000u;a<0x401000u+0x194881u;a+=0x100u){

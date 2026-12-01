@@ -30,6 +30,7 @@ struct FrontendRankings {
     FrontendTextLines lines;
     std::vector<FrontendGlyph> glyphs;
     std::vector<FrontendListImage> images;
+    std::vector<std::uint8_t> bonus_widget;   // Port: the key 38 board's Xbox bonus course names (frontend_rankings.cpp)
 };
 // Process globals written by this owner. area_85b308 covers 85B308..85B327:
 // the 51DAF0/sprintf scratch string (+0), 85B317 (+0xF), 85B318 (+0x10),
@@ -37,9 +38,9 @@ struct FrontendRankings {
 // array keeps an overlong scratch string overlapping 85B317 like the PC.
 struct FrontendRankingGlobals {
     std::array<std::uint8_t,0x20> area_85b308{};
-    std::int32_t cursor_68fa84{};
-    std::int32_t cursor_690e7c{};
-    std::int32_t cursor_691534{};
+    std::int32_t cursor_68fa84{5};   // EXE boot value (board 36 does not set it on open)
+    std::int32_t cursor_690e7c{5};   // EXE boot value
+    std::int32_t cursor_691534{5};   // EXE boot value
     std::uint8_t variant_84b0f8{};   // key 38 course set toggle (+3D3)
     std::uint8_t download_672df7{};  // network ghost download request (unported when set)
     std::uint8_t ghost_84b0f6{};   // set by other owners; nonzero is unported here
@@ -48,7 +49,7 @@ struct FrontendRankingGlobals {
     // 84B20D Time Attack flag, 69012C board cursor (key 48).
     std::int8_t mode_cursor_84b0f7{};
     std::uint8_t ta_84b20d{};
-    std::int32_t cursor_69012c{};
+    std::int32_t cursor_69012c{5};   // EXE boot value
     std::uint8_t flag_84b20e{};   // set while the key 50 list is open
     std::int32_t cursor_6939f4{5};
 };
@@ -64,7 +65,12 @@ struct FrontendRankingServices {
     const FrontendFontPack* fonts{};
     const FrontendTextTable* text{};       // 465EB0
     float timer{};                         // 842110 (4AF500)
-    const std::uint8_t* records_65f0c0{};  // FrontendRecordManager records (494030 slot test)
+    std::uint8_t* records_65f0c0{};        // FrontendRecordManager records 65F0C0.. (also mapped in the network module)
+    // The network module (online: the record table 65F0C0, its 98A708 requests, the session 659930):
+    // pc with ECX and the stack arguments, false when the network layer is not running.
+    void* network_user{};
+    bool (*network)(void*,std::uint32_t pc,std::uint32_t ecx,const std::uint32_t* args,std::size_t n,std::uint32_t& eax){};
+    void (*network_put32)(void*,std::uint32_t address,std::uint32_t value){};   // a word of the network memory (7D68D8...)
     // OutRun2SP ranking tables 84DF40..850B00 (sp_rankings.hpp), loaded by 4165C0/4F3CC0
     // when the first menu opens Rankings; read by 51D0F0 when 84B0F6 is set.
     const std::uint8_t* sp_tables_84df40{};
@@ -115,6 +121,10 @@ bool frontend_courses_destroy_4d00d0(FrontendCourseBoard&,FrontendRankingService
 bool frontend_rankings_list_construct_51e080(driving::Bytes list,FrontendRankingServices&);
 bool frontend_rankings_list_reset_51c440(driving::Bytes list,int mode,bool flag,FrontendRankingServices&);
 bool frontend_rankings_list_add_51e140(driving::Bytes list,const std::array<std::int32_t,12>& args,FrontendRankingServices&);
+// 51C050 (a 0x144C-byte list record constructed) and 51C600 (the list's resources released),
+// also used by the network module's screens (pc_network_lobby.inc frontend_list_call).
+bool frontend_rankings_record_construct_51c050(driving::Bytes record,FrontendRankingServices&);
+bool frontend_rankings_list_release_51c600(driving::Bytes list,FrontendRankingServices&);
 bool frontend_rankings_list_fill_51f280(driving::Bytes list,int filter,int first,bool clamp,FrontendRankingServices&);
 bool frontend_rankings_list_tick_51ec80(driving::Bytes list,FrontendRankingServices&);
 bool frontend_rankings_list_display_51edc0(driving::Bytes list,FrontendRankings&,FrontendRankingServices&);

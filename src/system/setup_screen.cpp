@@ -5,6 +5,8 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <filesystem>
+#include <system_error>
 #include <thread>
 namespace outrun::platform {
 namespace {
@@ -69,7 +71,7 @@ void SetupScreen::render(double seconds){
         for(const auto& l:error_lines_)for(const auto& w:wrap(l,columns)){text(left,y,w,s,White,false);y+=line;}
         return;
     }
-    text(left,y,"OutRun 2006 Coast 2 Coast - first launch",s,White,false);y+=line*2;
+    text(left,y,"OutRun 2006: Coast 2 Coast - first launch",s,White,false);y+=line*2;
     for(const auto& st:steps_){
         const char* mark=st.state==State::Done?"[done] ":st.state==State::Running?"[....] ":st.state==State::Failed?"[fail] ":"[    ] ";
         text(left,y,mark+st.label,s,st.state==State::Pending?Grey:st.state==State::Failed?Red:White,false);
@@ -92,10 +94,14 @@ bool file_exists(const std::string& path){std::FILE* f=std::fopen(path.c_str(),"
 // Earlier builds kept the image (exe_image.bin, then OR2006C2C.cache) and
 // converted data in a folder of dir: the image moves to cache (or fallback),
 // the rest is deleted with the folder once it is empty.
-void adopt_former_cache(const std::string& dir,const std::string& cache,const std::string& fallback){
+// The port's cache folder itself (`keep`: <game folder>/cache) is never one of them: where names
+// ignore case (Windows, macOS) "Cache" is that folder, emptied and deleted just after it was made,
+// and every shader and pipeline cache save then failed (2026-10-21).
+void adopt_former_cache(const std::string& dir,const std::string& cache,const std::string& fallback,const std::string& keep){
     for(const char* folder:{"/Cache","/.outrun-nx-cache","/.outrun-cache"}){
         const std::string old=dir+folder;
         if(!is_directory(old))continue;
+        {std::error_code ec;if(!keep.empty()&&std::filesystem::equivalent(old,keep,ec))continue;}
         for(const char* name:{ExeImageCacheName,"exe_image.bin"}){
             const std::string from=old+"/"+name;
             if(!file_exists(from))continue;
@@ -114,8 +120,8 @@ void adopt_former_cache(const std::string& dir,const std::string& cache,const st
 bool exe_setup_prepare(const std::string& game_dir,const std::string& fallback_dir,const SetupPlatform& platform,std::string* error){
     const std::string root=without_slash(game_dir),cache=root+"/"+ExeImageCacheName;
     const std::string spare=without_slash(fallback_dir),fallback=spare.empty()?std::string():spare+"/"+ExeImageCacheName;
-    adopt_former_cache(root,cache,fallback);
-    if(!spare.empty()&&spare!=root)adopt_former_cache(spare,fallback,{});
+    adopt_former_cache(root,cache,fallback,spare);
+    if(!spare.empty()&&spare!=root)adopt_former_cache(spare,fallback,{},spare);
     std::string e;
     if(exe_image_loaded())return true;   // development: OR2_EXE
     // Next to the game files, possibly prepared ahead of time (tools/or2setup,
@@ -126,7 +132,10 @@ bool exe_setup_prepare(const std::string& game_dir,const std::string& fallback_d
     const auto start=Clock::now();auto last=start-std::chrono::seconds(1);
     SetupScreen screen;
     screen.set_steps({"Find your OR2006C2C.EXE","Check the game data","Save the prepared data"});
+    // Silent while all goes well: the screen shows only an error (r4dius 2026-10-21).
+    bool visible=false;
     const auto show=[&](bool force){
+        if(!visible)return;
         const auto now=Clock::now();
         if(!force&&now-last<std::chrono::milliseconds(50))return;
         last=now;
@@ -135,7 +144,7 @@ bool exe_setup_prepare(const std::string& game_dir,const std::string& fallback_d
     };
     const auto fail=[&](const std::string& title,const std::vector<std::string>& lines,const std::string& why){
         auto all=lines;if(!platform.exit_hint.empty()){all.push_back("");all.push_back(platform.exit_hint);}
-        screen.set_error(title,all);show(true);
+        screen.set_error(title,all);visible=true;show(true);
         if(platform.wait_for_exit)platform.wait_for_exit();
         if(error)*error=why;return false;
     };
@@ -156,30 +165,26 @@ bool exe_setup_prepare(const std::string& game_dir,const std::string& fallback_d
                      "Folder: "+game_dir},e);
             case ExeSource::OtherVersion:
                 return fail("OR2006C2C.EXE is another version",
-                    {"This file is required from your own OutRun 2006 Coast 2 Coast installation (Steam version).",
+                    {"This file is required from your own OutRun 2006: Coast 2 Coast installation (Steam version).",
                      "Folder: "+game_dir},e);
             default:
                 return fail("OR2006C2C.EXE not found",
-                    {"This file is required from your own OutRun 2006 Coast 2 Coast installation (Steam version).",
+                    {"This file is required from your own OutRun 2006: Coast 2 Coast installation (Steam version).",
                      "Folder: "+game_dir},e);
         }
     }
     screen.set_step(0,SetupScreen::State::Done);screen.set_step(1,SetupScreen::State::Done);
     screen.set_step(2,SetupScreen::State::Running);screen.set_progress(-1.0);
     screen.set_detail("");show(true);
-    // The game folder first; the platform's own folder when the game folder is read-only.
-    if(!exe_image_write_cache(cache,image,&e)&&
-       (fallback.empty()||!make_directory(spare)||!exe_image_write_cache(fallback,image,&e))){
+    // The port's cache folder (the game folder's cache/, platform/game_folder.hpp) when given;
+    // else next to the game files.
+    const bool saved=(!fallback.empty()&&make_directory(spare)&&exe_image_write_cache(fallback,image,&e))||
+                     exe_image_write_cache(cache,image,&e);
+    if(!saved){
         screen.set_step(2,SetupScreen::State::Failed);
-        return fail("Cannot save the prepared data",{"This folder must be writable, with 10 MB free.","Folder: "+root},e);
+        return fail("Cannot save the prepared data",{"This folder must be writable, with 10 MB free.","Folder: "+(spare.empty()?root:spare)},e);
     }
     exe_image_install(std::move(image));
-    screen.set_step(2,SetupScreen::State::Done);
-    screen.set_progress(-1.0);screen.set_message("Enjoy!");
-    const auto until=Clock::now()+std::chrono::seconds(1);
-    while(Clock::now()<until&&(!platform.keep_running||platform.keep_running())){
-        show(true);std::this_thread::sleep_for(std::chrono::milliseconds(30));
-    }
     return true;
 }
 }

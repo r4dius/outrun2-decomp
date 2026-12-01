@@ -8,7 +8,7 @@ if(only=="scene_owner_probe"){
     // one blocking callee at a time; the ordered calls, 836718 and EAX are compared.
     using namespace outrun::platform;
     constexpr unsigned base=0x3a700000,trace=base+0x8000,values=base+0x6000;
-    map_at(base,0x40000,PROT_READ|PROT_WRITE|PROT_EXEC);map_original_arithmetic_bridge(file);
+    map_at(base,0x40000,PROT_READ|PROT_WRITE|PROT_EXEC);
     for(unsigned page:{0x836000u,0x780000u,0x7d3000u})
         if(mprotect(reinterpret_cast<void*>(page),4096,PROT_READ|PROT_WRITE))throw std::runtime_error("scene owner globals");
     struct Callee{unsigned pc;unsigned nargs;bool add_arg;};

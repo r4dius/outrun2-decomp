@@ -2,7 +2,6 @@ if(only=="bridge_4c50d0_probe"){
     // Black-box observation of the protected 4C50D0 (jmp [1039BF4]): runs the
     // original with each start value of the transition globals and reports
     // the words it changes (84A9FD active byte, 68A66C..68A674 floats).
-    map_original_arithmetic_bridge(file);
     for(std::uint32_t page=0x62f000u;page<0x98d000u;page+=0x1000u)mprotect(reinterpret_cast<void*>(page),4096,PROT_READ|PROT_WRITE);
     unsigned mismatches=0;
     for(unsigned start=0;start<3;++start){
@@ -21,7 +20,6 @@ if(only=="bridge_4c50d0_probe"){
 if(only=="bridge_4b00d0_probe"){
     // Black-box observation of the protected 4B00D0 (jmp [1039988]) used by
     // 49BA80 stage 8/61: result against the 8421C0 scene state word.
-    map_original_arithmetic_bridge(file);
     for(std::uint32_t page=0x62f000u;page<0x98d000u;page+=0x1000u)mprotect(reinterpret_cast<void*>(page),4096,PROT_READ|PROT_WRITE);
     for(std::uint32_t value:{0u,1u,2u,3u,4u,5u,6u,0x100u,0xffffffffu}){
         *reinterpret_cast<std::uint32_t*>(0x8421c0u)=value;
@@ -33,7 +31,6 @@ if(only=="bridge_4b00d0_probe"){
 if(only=="bridge_43f860_probe"){
     // Black-box observation of the protected 43F860 (jmp 103BE8F): which data
     // bytes change its result. Bisects the writable data range by filling it.
-    map_original_arithmetic_bridge(file);
     for(std::uint32_t page=0x62f000u;page<0x98d000u;page+=0x1000u)mprotect(reinterpret_cast<void*>(page),4096,PROT_READ|PROT_WRITE);
     auto run=[&]{prepare(0x43f860);run_original32();return guest_call.out_eax&255u;};
     std::vector<std::uint8_t> saved(0x98d000u-0x62f000u);std::memcpy(saved.data(),reinterpret_cast<void*>(0x62f000u),saved.size());
@@ -60,7 +57,6 @@ if(only=="bridge_getter_probe"){
     // that change the returned EAX, then prints the value mapping.
     const char* at=std::getenv("OR2_BRIDGE");if(!at)throw std::runtime_error("set OR2_BRIDGE");
     const std::uint32_t entry=std::uint32_t(std::strtoul(at,nullptr,16));
-    map_original_arithmetic_bridge(file);
     for(std::uint32_t page=0x62f000u;page<0x98d000u;page+=0x1000u)mprotect(reinterpret_cast<void*>(page),4096,PROT_READ|PROT_WRITE);
     auto run=[&]{prepare(entry);run_original32();return guest_call.out_eax;};
     std::vector<std::uint8_t> saved(0x98d000u-0x62f000u);std::memcpy(saved.data(),reinterpret_cast<void*>(0x62f000u),saved.size());

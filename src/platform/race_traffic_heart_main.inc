@@ -15,7 +15,7 @@
         if(level==3u){const std::uint32_t i=stage-0xau;if(i<=4u)return 0x24u+i;return eax;}
         return eax;
     }
-    // 45C2C0(eax stage): the special quest of the stage's level entry (protected entry: EDI += 7F2548).
+    // 45C2C0(eax stage): the special quest of the stage's level entry (EDI = 7F2548 + level * 0x44).
     std::uint32_t special_quest_45c2c0(std::uint32_t stage){
         const std::uint32_t level=call(0x44c940u,{stage}),e=0x7f2548u+level*0x44u;
         auto finish=[&]{const std::uint32_t v=quest_table_45c160(u8(e),stage);p32(e+4,v);return v;};
@@ -47,6 +47,10 @@
         return finish();
     }
     std::uint32_t stage_quest(std::uint32_t stage){
+        // Host-only fixture selection; retain the authored requests, spawning and grading.
+        if constexpr(platform::DevSwitches){
+            if(const auto forced=OR2_ENV_COUNT("OR2_HOST_HEART_QUEST");forced&&forced<=41u)return forced-1u;
+        }
         const std::uint32_t e=0x7f2548u+call(0x44c940u,{stage})*0x44u;
         if(u8(e)!=0xffu){const std::uint32_t q=quest_table_45c160(u8(e),stage);p32(e+4,q);return q;}
         return special_quest_45c2c0(stage);
@@ -198,6 +202,7 @@
     }
     // The set-up of the request just started (464350 table 464CB8 / 464CF8 by 7F2428).
     void request_setup(std::uint32_t r){
+        if(OR2_ENV_ON("OR2_HEART_DEBUG"))std::fprintf(stderr,"[heart-request] kind=%u sections=%u..%u\n",u32(0x7f2428u),u16(r),u16(r+2));
         static constexpr std::uint8_t B[26]{0,15,1,15,15,15,2,3,4,5,15,6,15,15,7,8,9,10,11,12,13,14,1,4,3,9};
         const std::uint32_t q=u32(0x7f2428u);
         const std::uint32_t b=q<=0x19u?B[q]:15u;
@@ -289,7 +294,7 @@
             if(ref!=0x19au&&(u32(pl+4)&0x4000000u)&&gt(f32(work(ref)+0x1c4),f32(pl+0x1c4))){hearts_lost_45afb0(0xa);voice_45bd30(0x14b,0x3c,5);}
             const std::uint32_t cb=u32(0x7f2528u);
             if(cb==0x461940u)request_461940();
-            else if(cb)throw std::logic_error("race traffic: Heart Attack callback [7F2528] not ported");
+            else if(cb)(void)call(cb,{});   // call [7F2528] (the EXE writes only 0 / 461940)
             break;}
         }
     }

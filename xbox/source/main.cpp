@@ -3,7 +3,13 @@
 // (src/runtime/game_host); same flow as ps5/source/main.cpp: the game folder,
 // the player options and the result log.
 #include "setup_display.hpp"
+#include "platform/game_folder.hpp"   // pc/, arcade/, cache/, savegame/
+#include "system/cache_folder.hpp"   // <game folder>/cache/
 #include "system/exe_image.hpp"
+#include "render/hlsl_cache.hpp"
+#include "enhancements/arcade_models.hpp"   // arcade_set_worker_setup
+#include "pack_http.hpp"
+#include <windows.h>
 #include <algorithm>
 #include <map>
 
@@ -20,6 +26,7 @@
 #include "platform/race_hud_runtime.hpp"
 #include "platform/race_area_runtime.hpp"
 #include "platform/pc_screen.hpp"
+#include "enhancements/performance_overlay.hpp"
 #include "platform/race_ghosts_runtime.hpp"   // Time Attack ghosts
 #include "platform/race_end_runtime.hpp"      // race end modes 19..35
 #include "platform/race_course_passes.hpp"
@@ -29,7 +36,8 @@
 #include "platform/pc_vehicle_control.hpp"
 #include "platform/vehicle_pose_filter.hpp"
 #include "renderer.hpp"
-#include "d3d11_display.hpp"
+#include "render/d3d11/d3d11_display.hpp"
+#include "native_window.hpp"
 #include "enhancements/gpu_backend.hpp"
 #include "enhancements/frame_rate.hpp"
 #include "audio.hpp"
@@ -62,7 +70,7 @@ public:
     bool set_frontend_overlay(std::uint32_t t,float f)override{return outrun::xbox_runtime::xbox_renderer_set_frontend_overlay(r_,t,f);}
     bool set_frontend_game_backdrop(bool v)override{return outrun::xbox_runtime::xbox_renderer_set_frontend_game_backdrop(r_,v);}
     bool set_movie_frame(const std::uint8_t* rgba,std::uint32_t w,std::uint32_t h)override{return outrun::xbox_runtime::xbox_renderer_set_movie_frame(r_,rgba,w,h);}
-    bool set_pc_scene(std::function<void(outrun::platform::PcD3D9Device&)> scene)override{return outrun::xbox_runtime::xbox_renderer_set_pc_scene(r_,std::move(scene));}
+    bool set_pc_scene(std::function<void()> scene)override{return outrun::xbox_runtime::xbox_renderer_set_pc_scene(r_,std::move(scene));}
     bool draw()override{return outrun::xbox_runtime::xbox_renderer_draw(r_);}
     bool frontend_animation_complete()const override{return outrun::xbox_runtime::xbox_renderer_stats(r_).frontend_animation_complete;}
     void scene_to_frame()override{outrun::xbox_runtime::xbox_renderer_scene_to_frame(r_);}   // MSAA resolve / FXAA before the 2D layer (Options > Settings)
@@ -93,13 +101,18 @@ u64 dualsense_mapped(){u64 m=0;for(const auto& e:PadMap)m|=e.first;return m;}
 // Xbox options live in the game folder. Switch clock controls have no Xbox
 // service. Also set in Options > Settings:
 //   widescreen=0        16:9 (Hor+) instead of the PC's 4:3
+//   aspect=21:9         4:3, 16:9, 21:9 or 32:9 (Hor+; written with widescreen)
 //   resolution=WxH      3D resolution: its height (480 .. 2160); the width follows the aspect
 //   antialiasing=off    off, msaa2, msaa4 or fxaa
-struct Options {bool reflections{true};outrun::enhancements::VideoSettings video{false,{1920,1440},outrun::enhancements::Antialiasing::Off};} g_options;
+struct Options {bool reflections{true};outrun::enhancements::VideoSettings video{true,{3840,2160},outrun::enhancements::Antialiasing::Off};} g_options;   // console defaults: 16:9 at 2160p, 60 fps
 const char* const OptionsDefault=
     "# OutRun 2006 Xbox options (edit and restart)\n"
     "reflections=1\n";
 void load_options(){
+#if !OR2_ENHANCEMENTS
+    // The original game (OR2_ENHANCEMENTS=OFF): no options.ini; the console display at 4:3 (GpuVideoBackend), no anti-aliasing.
+    return;
+#endif
     const std::string path=rt::home()+"/options.ini";
     std::FILE* f=std::fopen(path.c_str(),"rb");
     if(!f){if(std::FILE* w=std::fopen(path.c_str(),"wb")){std::fputs(OptionsDefault,w);std::fclose(w);}return;}
@@ -126,9 +139,21 @@ std::string video_settings(){
 void overlay_frame(const rt::GameHost& s,const outrun::xbox_runtime::XboxRenderer* renderer){
     auto& o=g_overlay;
     const std::uint64_t now=OR2_PROFILE_TICK(),freq=OR2_PROFILE_FREQ();
-    const auto wait=rt::frame_wait_ticks();rt::frame_wait_ticks()=0;
+    // Waiting = the game's own frame wait plus the time spent in present (vertical
+    // sync or the FRAME RATE limiter), which is not CPU work.
+    const auto wait=rt::frame_wait_ticks()+std::uint64_t(double(outrun::render::take_present_wait_ns())*double(freq)/1e9);rt::frame_wait_ticks()=0;
     if(o.last&&now>o.last){
-        o.sum_dt+=now-o.last;o.sum_wait+=std::min(wait,now-o.last);++o.n;
+        const double history_frame=double(now-o.last)*1000.0/double(freq);
+        const double history_wait=double(std::min(wait,now-o.last))*1000.0/double(freq);
+        // The CPU time is the main thread's own where measurable (blocking in the driver is waiting).
+        const double cpu=outrun::enhancements::performance_overlay_sample(history_frame,history_frame-history_wait,
+            renderer?double(outrun::xbox_runtime::xbox_renderer_stats(*renderer).last_gpu_ns)/1e6:0.0,history_wait,outrun::enhancements::display_rate());
+        // Development: OR2_XBOX_FRAMELOG=<file> writes every frame: number, mode, frame ms, CPU ms, wait ms, GPU ms,
+        // HLSL compiles since launch (render/hlsl_cache.hpp: a race must add none).
+        {static std::FILE* log=[]{const char* p=std::getenv("OR2_XBOX_FRAMELOG");return p?std::fopen(p,"w"):nullptr;}();static unsigned n=0;
+         if(log)std::fprintf(log,"%u,%u,%.3f,%.3f,%.3f,%.3f,%u\n",n++,s.runtime?s.runtime->mode_state.current:0u,history_frame,cpu,history_wait,
+             renderer?double(outrun::xbox_runtime::xbox_renderer_stats(*renderer).last_gpu_ns)/1e6:0.0,outrun::render::hlsl_cache::stats().compiled);}
+        o.sum_dt+=now-o.last;o.sum_wait+=std::min(std::uint64_t(std::max(0.0,history_frame-cpu)*double(freq)/1000.0),now-o.last);++o.n;
         if(renderer)o.sum_gpu_ns+=outrun::xbox_runtime::xbox_renderer_stats(*renderer).last_gpu_ns;
     }
     o.last=now;
@@ -152,6 +177,13 @@ void overlay_frame(const rt::GameHost& s,const outrun::xbox_runtime::XboxRendere
 bool find_retail_root(outrun::platform::RetailAssetStore& store,std::string& used,std::string& error){
     used=application_retail_root();
     if(!outrun::platform::retail_asset_store_open(store,used,&error))return false;
+    // Course files (and their arcade models, converted on the fly) are read by the common asset
+    // worker, not on the game thread at an area change (as Linux, PS5, PS4, Switch);
+    // OR2_HOST_FIXEDCLOCK lockstep runs keep them in order.
+    outrun::platform::retail_asset_set_background_synchronous(std::getenv("OR2_HOST_FIXEDCLOCK")!=nullptr);
+    // Course files are read and inflated by the common asset worker (as on the PC, Switch and
+    // PS5), not on the game thread at an area change; OR2_HOST_FIXEDCLOCK lockstep runs keep them in order.
+    outrun::platform::retail_asset_set_background_synchronous(std::getenv("OR2_HOST_FIXEDCLOCK")!=nullptr);
     return true;
 }
 
@@ -183,13 +215,22 @@ int or2_xbox_main(int argc,char** argv){
     // Xbox-owned logs/saves/caches are separate from read-only PC data.
     try{rt::home()=application_home(argc,argv);}catch(const std::exception& e){
         std::fprintf(stderr,"Xbox application home: %s\n",e.what());return 1;}
+    // The compiled shaders, so a material's first draw does not compile (render/hlsl_cache.hpp).
+    {const auto cache=outrun::platform::cache_file(rt::home(),"d3d-shaders.cache");if(!std::getenv("OR2_HLSL_CACHE"))_putenv_s("OR2_HLSL_CACHE",cache.c_str());}
+    // Port: the arcade texture worker at the lowest priority, as on Windows (idle core time).
+    outrun::xbox_runtime::pack_http_install();   // DOWNLOAD PACK (enhancements/pack_download.hpp)
+    outrun::enhancements::arcade_set_worker_setup([]{SetThreadPriority(GetCurrentThread(),THREAD_PRIORITY_LOWEST);
+        SYSTEM_INFO info{};GetSystemInfo(&info);if(info.dwNumberOfProcessors>2)SetThreadIdealProcessor(GetCurrentThread(),info.dwNumberOfProcessors-1);});
     // FRAME RATE default: 60 as on the PC; 120 is chosen in Settings (options.ini overrides).
     g_options.video.frame_rate=60u;
     load_options();
+    // Console scanout (as the PS5): the smallest native mode holding the 3D
+    // resolution, at 120 Hz when the TV takes it; chosen before any display opens.
+    outrun::xbox_runtime::prefer_output(g_options.video.resolution.height,120u);
     rt::GameHost diag{};
     XboxAudioOutput audio;
     diag.audio_output=&audio;
-    diag.save_directory=rt::home()+"/SaveGame";
+    diag.save_directory=outrun::platform::save_folder(rt::home());
     PadState pad{};
     bool console_live=true;
     outrun::ps5::DualSenseInput input_adapter;
@@ -213,16 +254,18 @@ int or2_xbox_main(int argc,char** argv){
         p.connected=padIsConnected(&pad);
         return p;};
     // The touch pad controls the overlay. Other inputs belong to the game.
+    diag.frame_presented=[&diag,&active_renderer]{overlay_frame(diag,active_renderer);};
     diag.platform_keys=[&diag,&active_renderer](std::uint64_t,std::uint64_t down){
         diag.widescreen=outrun::xbox_runtime::g_widescreen;
         if((down&rt::PadMinus)!=0u)g_overlay.on=!g_overlay.on;
-        overlay_frame(diag,active_renderer);};
+};
     diag.map_input=[&diag,&pad,&input_adapter,&lifecycle](std::uint64_t held,std::uint64_t,const rt::PadSnapshot&,outrun::platform::NativeInputState& out){
         pad.sample.buttons=std::uint32_t((pad.sample.buttons&~dualsense_mapped())|to_dualsense(held));
         // Autoplay / replayed buttons count as a connected pad (no gamepad on a test PC).
-        if(held)pad.sample.connected=true;
+        // Its sticks are then centred (an absent pad reads 0, full left/up).
+        if(held&&!pad.sample.connected){pad.sample.connected=true;pad.sample.left_x=pad.sample.left_y=pad.sample.right_x=pad.sample.right_y=128;}
         out=input_adapter.update(pad.sample,diag.runtime?diag.runtime->mode_state.current:0u);
-        out.exit_requested|=diag.render_failed||!application_running();
+        out.exit_requested|=diag.render_failed||!application_running()||(diag.runtime&&outrun::platform::native_runtime_quit_requested(*diag.runtime));
         if(out.exit_requested)lifecycle.stop();};
     diag.sample_status=[&diag,&console_live](const outrun::platform::NativeInputState& out,std::uint64_t held,std::uint64_t down,std::uint64_t up){
         if(console_live&&((diag.input_samples&0xffu)==1u||down!=0u||up!=0u)){
@@ -236,7 +279,7 @@ int or2_xbox_main(int argc,char** argv){
     outrun::platform::RetailAssetStore retail{};
     if(!find_retail_root(retail,retail_root,error)){
         std::printf("Original OutRun 2006 data tree not found.\n\n");
-        std::printf("Copy your Steam game folder to a USB drive as OutRun2006, or to the app LocalState folder.\n");
+        std::printf("Copy your Steam game folder to the app's LocalState\\OutRun2006 folder (Device Portal).\n");
         std::printf("(started from: %s).\n\nLast error: %s\n",rt::home().c_str(),error.c_str());
         write_failure_log(2u,"retail-root",error.c_str());consoleUpdate(nullptr);wait_for_plus(pad);
         consoleExit(nullptr);return 2;
@@ -248,7 +291,7 @@ int or2_xbox_main(int argc,char** argv){
     {outrun::xbox_runtime::SetupDisplay display;
      auto setup=display.platform();
      setup.wait_for_exit=[&pad]{wait_for_plus(pad);};
-     const bool ready=outrun::platform::exe_setup_prepare(retail_root,rt::home(),setup,&error);
+     const bool ready=outrun::platform::exe_setup_prepare(retail_root,rt::home()+"/cache",setup,&error);   // cache/OR2006C2C.cache
      display.close();
      if(!ready){
         std::printf("OR2006C2C.EXE: %s\n",error.c_str());
@@ -301,8 +344,12 @@ int or2_xbox_main(int argc,char** argv){
     // frame rate. The output goes to 120 Hz once when it offers it; 60 / 120
     // are then paced by the present interval and change live from Settings.
     outrun::enhancements::GpuVideoBackend video(rt::home()+"/options.ini",g_options.video);
-    if(outrun::xbox_runtime::output_refresh()>=119u)video.set_frame_rates({60,120},[](std::uint32_t fps){outrun::xbox_runtime::pace_frames(fps);});
-    else{video.set_frame_rates({60});outrun::xbox_runtime::pace_frames(60u);}
+    video.set_default_settings(decltype(g_options){}.video);   // SETTINGS > RESET: the port's own defaults, before options.ini
+    // 21:9 / 32:9 letterboxed on the 16:9 output (GpuVideoBackend's default output aspect).
+    // Development (PC test build measurements): OR2_XBOX_UNCAPPED=1 also offers framerate=unlimited.
+    if(std::getenv("OR2_XBOX_UNCAPPED"))video.set_frame_rates({60,120,outrun::enhancements::FrameRateUnlimited},[](std::uint32_t fps){outrun::render::pace_frames(fps);});
+    else if(outrun::render::output_refresh()>=119u)video.set_frame_rates({60,120},[](std::uint32_t fps){outrun::render::pace_frames(fps);});
+    else{video.set_frame_rates({60});outrun::render::pace_frames(60u);}
     std::fprintf(stdout,"[frame-rate] launch rate %u fps\n",unsigned(outrun::enhancements::display_rate()));
     if(!outrun::xbox_runtime::xbox_renderer_initialize(renderer,nullptr,error,&data.start_loading,nullptr,nullptr,nullptr)){
         consoleInit(nullptr);console_live=true;std::printf("OutRunXbox renderer initialization failed.\n\n%s\n\nPress Menu to exit.\n",error.c_str());write_failure_log(5u,"renderer",error.c_str());consoleUpdate(nullptr);wait_for_plus(pad);
@@ -318,7 +365,7 @@ int or2_xbox_main(int argc,char** argv){
     XboxPresenter presenter(renderer);
     diag.presenter=&presenter;active_renderer=&renderer;
     video.attach([&renderer](std::uint32_t w,std::uint32_t h,bool wide,unsigned msaa,bool fxaa){outrun::xbox_runtime::xbox_renderer_set_video(renderer,w,h,wide,msaa,fxaa);});
-    outrun::enhancements::set_video_backend(&video);
+    outrun::enhancements::set_video_backend(&video,"xbox");
     if(auto* pc_device=outrun::xbox_runtime::xbox_renderer_pc_device(renderer)){
         rt::attach_pc_scene(diag,context,retail,*pc_device);
         outrun::xbox_runtime::xbox_renderer_set_pc_sprites(renderer,true);

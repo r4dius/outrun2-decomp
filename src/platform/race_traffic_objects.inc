@@ -395,9 +395,18 @@
         for(std::uint32_t i=0;std::int32_t(i)<std::int32_t(count);++i){
             if((u8(0x79fb50u+i)&3u)!=2u)continue;
             const std::uint32_t car=u32(0x799d18u+i*0x3cu);
+            // Port: the distance reject (40EFA0 then 40F110 against rad) computed in locals, the same x87
+            // sequence; the frame's P / D are written only for the cars that pass it (OR2_HIT_CARS_REFERENCE=1:
+            // through the frame for every car, diag).
+            static const bool reference=gameplay_diag::Built&&std::getenv("OR2_HIT_CARS_REFERENCE")!=nullptr;
+            if(!reference){
+                const float d0=driving::x87_float(x(pos)-x(car+0xd28)),d1=driving::x87_float(x(pos+4)-x(car+0xd2c)),
+                            d2=driving::x87_float(x(pos+8)-x(car+0xd30));
+                if((X87(d0)*X87(d0)+X87(d1)*X87(d1))+X87(d2)*X87(d2)>X87(f32(rad)))continue;
+            }
             copy3(P,car+0xd28);
             sub_40efa0(D,pos,P);
-            if(dot2_40f110(D)>X87(f32(rad)))continue;
+            if(reference&&dot2_40f110(D)>X87(f32(rad)))continue;
             identity_40a020();
             translate_40a2d0(P);
             multiply_40a220(car+0x70);
@@ -1224,14 +1233,30 @@
         if(!c.draws){call(pc,args);return;}   // the oracle: leaves as services
         PcVehicleDrawCall d{};d.pc=pc;d.argc=std::uint32_t(args.size());
         unsigned i=0;for(auto a:args)d.args[i++]=a;
-        const auto cur=c.matrices.current();for(unsigned k=0;k<64;++k)d.matrix[k]=cur.u8(k);
+        vehicle_draw_matrix_capture(d,c.matrices);
         c.draws->push_back(d);
+    }
+    // Rigid props have their own control path, separate from 4A9DF0's
+    // animated scenery. Use two completed physics poses for every layer;
+    // never replace the simulation matrix or advance the rigid body here.
+    void push_object_display(std::uint32_t w){
+        const auto* pose=c.object_motion?c.object_motion->previous(w,u32(w+0x64)):nullptr;
+        if(!pose){push_load(w);return;}
+        const float b=from_bits(call(0x4493e0u,{}));
+        if(b>=1.f){push_load(w);return;}
+        Frame E(*this,0xb0);
+        const auto previous=E(0),now=E(0x40),pos=E(0x80),a=E(0x8c),z=E(0x98);
+        for(std::uint32_t k=0;k<64;k+=4){p32(previous+k,pose->previous[k/4]);p32(now+k,u32(w+k));}
+        if(b<=0.f){push_load(previous);return;}
+        blend_40f180(pos,now+0x30,b,previous+0x30,driving::x87_float(X87(K(0x62806cu))-X87(b)));
+        euler_449640(a,previous);euler_449640(z,now);lerp_40f480(a,a,z,b);
+        push_unit();translate_40a2d0(pos);rotate_y(f32(a+4));rotate_x(f32(a));rotate_z(f32(a+8));
     }
     // 4A8A90(w): the object model (+64) at its matrix (balls scaled 2 / 0.75), LOD 9 for
     // 570021 else 8; kind 0x38 always, others when shown (+54 & 3 == 1).
     void object_disp_4a8a90(std::uint32_t w){
         if(u32(w+0x5c)!=0x38u&&((u8(w+0x54)&2u)||!(u8(w+0x54)&1u)))return;
-        push_load(w);
+        push_object_display(w);
         draw_leaf(0x4044a0u,{});
         const std::uint32_t id=u32(w+0x64);
         if(id==0x1ee0001u||id==0x1ee000du){pf(w+0x50,K(0x6280b0u));scale_40a360(2.0f,2.0f,2.0f);}
@@ -1244,7 +1269,7 @@
     // 4A9030(w): the shadow model (+60) of a shown object.
     void object_shadow_4a9030(std::uint32_t w){
         if((u8(w+0x54)&2u)||!(u8(w+0x54)&1u)||u32(w+0x60)==0xffffffffu)return;
-        push_load(w);
+        push_object_display(w);
         const std::uint32_t id=u32(w+0x64);
         if(id==0x1ee0001u||id==0x1ee000du){pf(w+0x50,K(0x6280b0u));scale_40a360(2.0f,2.0f,2.0f);}
         draw_leaf(0x405360u,{u32(w+0x60),1,0,0,0xffffffffu,0});
@@ -1255,16 +1280,27 @@
     void anim_disp_4a9df0(std::uint32_t w){
         if((u8(w+0x54)&2u)||!(u8(w+0x54)&1u))return;
         const float b=from_bits(call(0x4493e0u,{}));
-        Frame E(*this,0x30);
+        const bool subframes=enhancements::display_frames();
+        Frame E(*this,subframes?0xb0u:0x30u);
         const std::uint32_t La=E(0),Ea=E(0xc),Lb=E(0x18),Eb=E(0x24);
         copy3(La,w+0x30);copy3(Lb,w+0x110);
         blend_40f180(La,La,b,Lb,driving::x87_float(X87(K(0x62806cu))-X87(b)));
-        euler_449640(Ea,w);
-        euler_449640(Eb,w+0xe0);
+        // 449640 normalizes its input rows. Display-only subframes must not
+        // change either simulation pose while deriving their Euler angles.
+        std::uint32_t now=w,previous=w+0xe0;
+        if(subframes){
+            now=E(0x30);previous=E(0x70);
+            for(std::uint32_t k=0;k<0x40;k+=4){p32(now+k,u32(w+k));p32(previous+k,u32(w+0xe0+k));}
+        }
+        euler_449640(Ea,now);
+        euler_449640(Eb,previous);
         lerp_40f480(Ea,Eb,Ea,b);
         push_unit();
         translate_40a2d0(La);rotate_y(f32(Ea+4));rotate_x(f32(Ea));rotate_z(f32(Ea+8));
-        for(std::uint32_t k=0;k<0x40;k+=4)p32(w+0xe0+k,u32(w+k));
+        // 4A9C80 already advances the history once per simulation tick.
+        // Keep the original 60 Hz side effect, but reuse both endpoints for
+        // every interpolated display and every render layer above 60 Hz.
+        if(!subframes)for(std::uint32_t k=0;k<0x40;k+=4)p32(w+0xe0+k,u32(w+k));
         draw_leaf(0x4044a0u,{});
         draw_leaf(0x4044e0u,{u32(w+0x64)==0x570021u?9u:8u});
         draw_leaf(0x405360u,{u32(w+0x64),0,0,0,0xffffffffu,u16(w+0x90)?1u:0u});

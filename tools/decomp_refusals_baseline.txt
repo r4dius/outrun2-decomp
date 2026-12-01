@@ -1,0 +1,1214 @@
+# Reviewed refusal points (tools/decomp_refusals.py): file | function | message-or-code
+# A new line needs the EXE evidence that the PC never reaches the refused state.
+src/driving/pc_body_wall.cpp | car_body_wall_coli_check | CarBodyWallColiCheck body parameter view too small
+src/driving/pc_body_wall.cpp | car_body_wall_coli_check | CarBodyWallColiCheck local contact count exceeds original stack capacity
+src/driving/pc_body_wall.cpp | car_body_wall_coli_check | CarBodyWallColiCheck wheel block too small
+src/driving/pc_car_services.cpp | checked_offset | road table offset before region
+src/driving/pc_car_services.cpp | pc_async_slot_finished_44f880 | 44C680 kind outside 0x5A3C88 table
+src/driving/pc_car_services.cpp | pc_async_slot_finished_44f880 | 44C680 name index
+src/driving/pc_car_services.cpp | pc_async_slot_finished_44f880 | 44C680 row index
+src/driving/pc_car_services.cpp | pc_comm_race_get_rank_45a2b0 | 45A2B0 network rank: the callers route variants 3/4 to the LAN rank
+src/driving/pc_car_services.cpp | pc_race_ready_4963e0 | 456BB0 slot record view missing
+src/driving/pc_car_services.cpp | pc_road_table_reset_46fac0 | 46FAC0 family
+src/driving/pc_car_services.cpp | pc_road_table_reset_46fac0 | 46FC40 done slot
+src/driving/pc_car_services.cpp | pc_road_table_reset_46fac0 | 46FC40 slot
+src/driving/pc_car_services.cpp | pc_road_table_reset_46fac0 | 46FDE0 family
+src/driving/pc_car_services_ghost.cpp | pc_ghost_frame_add_466720 | 466E50 cursor before explicit packet buffer
+src/driving/pc_car_services_ghost.cpp | pc_ghost_record_write_47f330 | 47F330 DIV by zero (#DE on the PC)
+src/driving/pc_car_services_ghost.cpp | pc_ghost_record_write_47f330 | 47F330 record offset before slot view
+src/driving/pc_car_services_net.cpp | pc_manager_road_mu_lookup | road-mu manager context
+src/driving/pc_common_control.cpp | calc_vibrate_matrix_4a2d70 | CalcVibrateMatrix car id below history base
+src/driving/pc_common_control.cpp | check_driving_skill_4a4830 | CheckDrivingSkill level outside 0..7
+src/driving/pc_common_control.cpp | check_driving_skill_4a4830 | CheckDrivingSkill stage level -1
+src/driving/pc_common_control.cpp | compact_u32_list_441410 | r059 negative compact index
+src/driving/pc_common_control.cpp | copy_matrix64 | r076 course tree index
+src/driving/pc_common_control.cpp | copy_matrix64 | r076 primary descriptor index
+src/driving/pc_common_control.cpp | course_descriptor_tables_r078 | r078 43f870 argc
+src/driving/pc_common_control.cpp | course_descriptor_tables_r078 | r078 44da00 argc
+src/driving/pc_common_control.cpp | course_descriptor_tables_r078 | r078 4957e0 argc
+src/driving/pc_common_control.cpp | course_descriptor_tables_r078 | r078 commit prepare object offset
+src/driving/pc_common_control.cpp | course_descriptor_tables_r078 | r078 unexpected commit prepare entry
+src/driving/pc_common_control.cpp | course_index_lookup_44be80 | negative course lookup index
+src/driving/pc_common_control.cpp | embedded_slot_close_446c50 | embedded close slot/depth
+src/driving/pc_common_control.cpp | embedded_slots_clear_447090 | r082 history depth
+src/driving/pc_common_control.cpp | embedded_slots_push_446fc0 | embedded push depth
+src/driving/pc_common_control.cpp | embedded_slots_set_446d90 | embedded set depth
+src/driving/pc_common_control.cpp | handicap_control_458e40 | HandicapControl node table index
+src/driving/pc_common_control.cpp | native_handle_resolver | r075 duplicate native handle token
+src/driving/pc_common_control.cpp | native_handle_resolver | r075 invalid native handle object
+src/driving/pc_common_control.cpp | native_handle_resolver | r075 native handle registry full
+src/driving/pc_common_control.cpp | object_query_last_state_443040 | r064 last-state count
+src/driving/pc_common_control.cpp | object_query_previous_state_442ec0 | r064 previous-state count
+src/driving/pc_common_control.cpp | object_refresh_state_table_442e70 | r064 state-table count
+src/driving/pc_common_control.cpp | object_runtime_teardown_443c30 | r070 first runtime handle count
+src/driving/pc_common_control.cpp | object_runtime_teardown_443c30 | r070 second runtime handle count
+src/driving/pc_common_control.cpp | object_store_state_pair_442f50 | r065 null state-pair table
+src/driving/pc_common_control.cpp | platform_counter_lt_60_48b350 | platform ghost record slot
+src/driving/pc_common_control.cpp | platform_pair_value_450630 | platform pair index
+src/driving/pc_common_control.cpp | r046_sample_coord | negative road sample index
+src/driving/pc_common_control.cpp | r046_sample_coord | road alternate sample block
+src/driving/pc_common_control.cpp | r046_sample_coord | road current sample block
+src/driving/pc_common_control.cpp | r056_signed_stack_offset | r056 signed object offset
+src/driving/pc_common_control.cpp | r063_void | frontend profile count
+src/driving/pc_common_control.cpp | r065_embedded_u32 | r065 indexed state count
+src/driving/pc_common_control.cpp | r072_reject_created | r072 callback-list append overflow
+src/driving/pc_common_control.cpp | r072_reject_created | r072 callback-list count
+src/driving/pc_common_control.cpp | r072_reject_created | r072 callback-list insert count
+src/driving/pc_common_control.cpp | r072_reject_created | r072 callback-list replace count
+src/driving/pc_common_control.cpp | r072_reject_created | r072 commit indexed count
+src/driving/pc_common_control.cpp | r072_reject_created | r072 reopen indexed count
+src/driving/pc_common_control.cpp | r075_course_name | r075 course name overflow
+src/driving/pc_common_control.cpp | r075_course_name | r075 embedded slot
+src/driving/pc_common_control.cpp | r081_embedded_effect | r081 embedded slot
+src/driving/pc_common_control.cpp | rear_grip_curve_4a3260 | rear grip curve negative index
+src/driving/pc_common_control.cpp | runtime_category_hash_4f1260 | r077 null category hash name
+src/driving/pc_common_control.cpp | runtime_category_records_4f1a90 | r077 category record offset
+src/driving/pc_common_control.cpp | runtime_course_force_mode_46c360 | r076 course names
+src/driving/pc_common_control.cpp | runtime_course_force_mode_46c360 | r076 course path overflow
+src/driving/pc_common_control.cpp | runtime_course_force_mode_46c360 | r076 course record buffer
+src/driving/pc_common_control.cpp | runtime_course_force_mode_46c360 | r076 negative course record count
+src/driving/pc_common_control.cpp | runtime_course_force_mode_46c360 | r076 primary descriptor data
+src/driving/pc_common_control.cpp | runtime_course_force_mode_46c360 | r077 null category name
+src/driving/pc_common_control.cpp | runtime_feature_mask_4536f0 | r074 unresolved handle key
+src/driving/pc_common_control.cpp | runtime_feature_mask_4536f0 | r074 unresolved handle state
+src/driving/pc_common_control.cpp | runtime_release_handle_441200 | r058 release depth
+src/driving/pc_common_control.cpp | runtime_release_handle_441200 | r058 release index
+src/driving/pc_common_control.cpp | runtime_resource_ready_448980 | r079 history depth
+src/driving/pc_common_control.cpp | runtime_resource_ready_448980 | r112 top-loader callback list capacity
+src/driving/pc_common_control.cpp | secondary_descriptor | r076 course descriptor
+src/driving/pc_common_control.cpp | secondary_descriptor | r076 empty course tree
+src/driving/pc_common_control.cpp | secondary_descriptor | r076 missing course RNG
+src/driving/pc_common_control.cpp | secondary_descriptor | r076 negative course RNG remainder
+src/driving/pc_common_control.cpp | secondary_descriptor | r076 secondary descriptor index
+src/driving/pc_common_control.cpp | select_pl_car_ctrl_486942 | runtime_frame_ticks_417890 zero divisor
+src/driving/pc_course_environment.cpp | inspect_course_environment | environment list overlaps its root header
+src/driving/pc_course_query.cpp | count | negative course record count
+src/driving/pc_course_query.cpp | course_run_geometry_43e570 | negative course count
+src/driving/pc_course_query.cpp | course_run_geometry_43e570 | negative environment course index
+src/driving/pc_course_query.cpp | course_run_length_43e6c0 | negative course count
+src/driving/pc_course_query.cpp | index_offset | negative course polygon index
+src/driving/pc_course_query.cpp | polygon | missing course polygon table
+src/driving/pc_course_query.cpp | valid_type | course load type outside four selected tables
+src/driving/pc_course_topology.cpp | ? | course length domain is empty
+src/driving/pc_course_topology.cpp | ? | invalid negative course hint
+src/driving/pc_course_topology.cpp | ? | negative course polygon count
+src/driving/pc_course_topology.cpp | ? | negative course range index
+src/driving/pc_course_world.cpp | ? | initial predicted course type outside four explicit tables
+src/driving/pc_course_world.cpp | ? | selected course type outside four explicit tables
+src/driving/pc_course_world.cpp | ? | selected course type/view mismatch
+src/driving/pc_crash.cpp | crash_index | negative signed-byte crash-table index
+src/driving/pc_crash.cpp | pc_advance_crash_state | missing crash pose
+src/driving/pc_crash.cpp | pc_course_end_position | effect course type
+src/driving/pc_crash.cpp | pc_find_crash_segment | crash cursor outside keys
+src/driving/pc_crash.cpp | pc_find_crash_segment | missing crash-key cursor
+src/driving/pc_crash.cpp | pc_find_crash_segment | negative crash-key count
+src/driving/pc_crash.cpp | pc_interpolate_crash_keys_x87 | crash key index
+src/driving/pc_crash.cpp | sound_preflight | invalid sound write cursor
+src/driving/pc_crash.cpp | validate_channel | crash sampler needs at least one key
+src/driving/pc_crash_entry.cpp | check_feedback | feedback index
+src/driving/pc_crash_entry.cpp | plan_entry | if(wrecker&&(!c.wrecker||!c.wrecker->services))throw PcMissingWrecker();
+src/driving/pc_crash_entry.cpp | resolve_entry | negative crash reroute stage
+src/driving/pc_driving.cpp | engine_torque | accelerator outside 0..255
+src/driving/pc_driving.cpp | engine_torque | negative torque sample index
+src/driving/pc_driving.cpp | engine_torque | torque table has no samples
+src/driving/pc_driving.cpp | induce_spin | nonzero spin timer with zero duration
+src/driving/pc_driving.cpp | predicted_engine_speed | gear outside validated parameter view
+src/driving/pc_driving.cpp | predicted_engine_speed | zero wheel radius parameter
+src/driving/pc_driving.cpp | tire_grip | zero tire reference load
+src/driving/pc_driving.cpp | torque_table | torque table id
+src/driving/pc_matrix_stack.cpp | slot | matrix pointer precedes explicit native arena
+src/driving/pc_race_camera.cpp | centred_rand | camera shake: division by a zero frame count
+src/driving/pc_race_camera.cpp | crt_rand | camera: rand() without the CRT state
+src/driving/pc_race_camera.cpp | race_camera_eye_look_485590 | 485590 needs the 43EB60 course query
+src/driving/pc_race_camera.cpp | view_time_4f6580 | 4F6580 index outside the 5E08EC table
+src/driving/pc_steering.cpp | steering_operation | invalid steering geometry denominator
+src/driving/pc_steering.cpp | steering_operation | invalid steering response denominator
+src/driving/pc_steering.cpp | steering_operation | negative steering geometry radicand
+src/driving/pc_steering.cpp | steering_operation | zero steering geometry angle
+src/driving/pc_suspension.cpp | dot_pc | void require_finite_nonzero(float x,const char* what){if(!std::isfinite(x)||x==0.0f)throw std::domain_error(what);}
+src/driving/pc_tire_geometry.cpp | transform_coord | invalid tire velocity homogeneous w
+src/driving/pc_transmission.cpp | auto_transmission | automatic transmission gear outside validated table
+src/driving/pc_wall_controller.cpp | validate_contacts | CbwColiWall contact count outside documented 1..32 domain
+src/driving/pc_wall_controller.cpp | validate_contacts | CbwColiWall course type outside explicit table
+src/driving/pc_wall_controller.cpp | validate_contacts | CbwColiWall needs selected polygon table
+src/driving/pc_wall_controller.cpp | validate_contacts | CbwColiWall original has undefined first-face state with no qualifying wall contact
+src/driving/pc_wall_controller.cpp | validate_contacts | CbwColiWall polygon offset overflow
+src/driving/pc_wall_geometry.cpp | check_push | CopColiPoint needs the selected polygon table
+src/driving/pc_wall_geometry.cpp | check_push | wall course type outside explicit table
+src/driving/pc_wall_geometry.cpp | check_push | wall matrix push precedes storage
+src/driving/pc_wall_geometry.cpp | check_push | wall polygon offset overflow
+src/driving/pc_wall_geometry.cpp | coli_set_obsolete | ColiSetObsolete exceeds original 12-hit local storage
+src/driving/pc_wall_rebound.cpp | preflight_route_set | negative route index
+src/driving/pc_wall_rebound.cpp | preflight_sound | invalid sound queue write cursor
+src/driving/pc_wall_rebound.cpp | route_auto_value | negative route index
+src/driving/pc_wall_response.cpp | entrapment | negative wall-entrapment stage
+src/driving/pc_wall_response.cpp | entrapment | wall-entrapment offset overflow
+src/driving/pc_wall_response.cpp | pc_find_stage_record | stage record count overflow
+src/driving/pc_wall_response.cpp | pc_stage_number | missing explicit stage descriptor
+src/driving/pc_wheel_dynamics.cpp | gear_ratio | gear outside validated parameter view
+src/driving/pc_wheel_dynamics.cpp | nonzero | if (!std::isfinite(x) || x == 0.0f) throw std::domain_error(what);
+src/driving/pc_wrecker.cpp | pc_advance_on_road_place | advance course type
+src/driving/pc_wrecker.cpp | pc_advance_on_road_place | course type=
+src/driving/pc_wrecker.cpp | pc_advance_on_road_place | matrix push before storage
+src/driving/pc_wrecker.cpp | pc_calc_disp_matrix | PlWrecker delayed branch requested through immediate entry
+src/driving/pc_wrecker.cpp | pc_get_cs_road_info_by_cs_len | negative road-info polygon
+src/driving/pc_wrecker.cpp | pc_get_cs_road_info_by_cs_len | road-info course type
+src/driving/pc_wrecker.cpp | pc_get_cs_road_info_by_cs_len | road-info course view mismatch
+src/driving/pc_wrecker.cpp | pc_pl_wrecker_delayed | PlWrecker immediate branch not reconstructed
+src/platform/arcade_services.inc | ? | 2D image outside a display
+src/platform/arcade_services.inc | ? | 44FCC0 / 44FCE0 with no AREA owner
+src/platform/arcade_services.inc | ? | 49BA80: the START scene owner refused
+src/platform/arcade_services.inc | ? | 49FA80 record
+src/platform/arcade_services.inc | ? | analogue channel
+src/platform/arcade_services.inc | ? | area loader words 7D34A8 / 7D34C0 / 7D34C4
+src/platform/arcade_services.inc | ? | course descriptor index
+src/platform/arcade_services.inc | ? | course descriptors not loaded
+src/platform/arcade_services.inc | ? | embedded slots
+src/platform/arcade_services.inc | ? | embedded slots outside 84A320
+src/platform/arcade_services.inc | ? | network manager present
+src/platform/arcade_services.inc | ? | picture handle
+src/platform/arcade_services.inc | ? | render state reset outside a display
+src/platform/arcade_services.inc | ? | resource request   mode 
+src/platform/arcade_services.inc | ? | resource state
+src/platform/arcade_services.inc | ? | slot captions outside a display
+src/platform/arcade_services.inc | ? | vehicle creation queue
+src/platform/arcade_services.inc | ? | vehicle resource table
+src/platform/course_asset_pack.cpp | ? | void fail(std::string* error,const char* message){if(error)*error=message;}
+src/platform/course_asset_pack.cpp | crc32 | cannot size course pack
+src/platform/course_asset_pack.cpp | crc32 | course child key missing from record table
+src/platform/course_asset_pack.cpp | crc32 | course pack file outside bounds
+src/platform/course_asset_pack.cpp | crc32 | course pack magic mismatch
+src/platform/course_asset_pack.cpp | crc32 | course pack read mismatch
+src/platform/course_asset_pack.cpp | crc32 | course pack size outside bounds
+src/platform/course_asset_pack.cpp | crc32 | null course pack path
+src/platform/course_asset_pack.cpp | crc32 | rb cannot open course pack
+src/platform/course_collision_pack.cpp | ? | cannot size course collision pack
+src/platform/course_collision_pack.cpp | ? | course collision layout mismatch
+src/platform/course_collision_pack.cpp | ? | course collision magic/header mismatch
+src/platform/course_collision_pack.cpp | ? | course collision non-finite vertex course collision non-finite center
+src/platform/course_collision_pack.cpp | ? | course collision pack read mismatch
+src/platform/course_collision_pack.cpp | ? | course collision pack size outside bounds
+src/platform/course_collision_pack.cpp | ? | course collision reserved header is nonzero
+src/platform/course_collision_pack.cpp | ? | null course collision path
+src/platform/course_collision_pack.cpp | ? | rb cannot open course collision pack
+src/platform/course_collision_pack.cpp | ? | void fail(std::string* error,const char* message){if(error)*error=message;}
+src/platform/course_environment_runtime.cpp | CourseEnvironmentRuntime::payload | environment payload not initialized
+src/platform/course_environment_runtime.cpp | CourseEnvironmentRuntime::records | environment records not initialized
+src/platform/course_environment_runtime.cpp | CourseEnvironmentRuntime::source_identity | environment source not admitted
+src/platform/course_world_runtime.cpp | CourseWorldRuntime::lane | collision lane not loaded
+src/platform/course_world_runtime.cpp | CourseWorldRuntime::source_identity | collision lane not loaded
+src/platform/course_world_runtime.cpp | CourseWorldRuntime::tables | collision world transform not initialized
+src/platform/driving_data_pack.cpp | ? | void fail(std::string* error,const char* message){if(error)*error=message;}
+src/platform/driving_data_pack.cpp | crc32 | cannot open driving data pack
+src/platform/driving_data_pack.cpp | crc32 | null driving data path
+src/platform/embedded_vehicle_draw_data.cpp | bind_embedded_vehicle_draw_tables | vehicle layout table is not consecutive
+src/platform/exe_packs.cpp | ? | bool fail(std::string* error,const char* text){if(error)*error=text;return false;}
+src/platform/exe_packs.cpp | build_course_asset_pack | OR2006C2C.EXE image not loaded
+src/platform/exe_packs.cpp | build_driving | legacy parameter selector is not column 6
+src/platform/exe_packs.cpp | build_driving | player-car selector references an unknown parameter column
+src/platform/exe_packs.cpp | build_font_metrics | OR2006C2C.EXE image not loaded
+src/platform/exe_packs.cpp | build_font_metrics | unexpected font descriptor
+src/platform/exe_packs.cpp | build_stage17 | stage-17 descriptor without table
+src/platform/frontend_images.cpp | ? | bool fail(std::string* e,const char* s){if(e)*e=s;return false;}
+src/platform/frontend_images.cpp | load_frontend_image_bank | raw image bank seek
+src/platform/frontend_images.cpp | load_frontend_image_bank | raw image bank size
+src/platform/frontend_images.cpp | load_frontend_image_bank | rb raw image bank unavailable
+src/platform/frontend_images.cpp | parse_frontend_image_bank | DDS  raw image DDS header
+src/platform/frontend_images.cpp | parse_frontend_image_bank | raw image DDS format
+src/platform/frontend_images.cpp | parse_frontend_image_bank | raw image DDS truncated
+src/platform/frontend_images.cpp | parse_frontend_image_bank | raw image XST sections
+src/platform/frontend_images.cpp | parse_frontend_image_bank | raw image XST size
+src/platform/frontend_images.cpp | parse_frontend_image_bank | raw image XST table
+src/platform/frontend_images.cpp | parse_frontend_image_bank | raw image region crop
+src/platform/frontend_images.cpp | parse_frontend_image_bank | raw image region texture
+src/platform/frontend_images.cpp | parse_frontend_image_bank | raw image trailing payload
+src/platform/frontend_missions.cpp | configure | if(detail&&cursor>=5)return fail(s,0x4e8f80);
+src/platform/frontend_missions.cpp | count | if(!s.progress.categories_ready||category>=40)return fail(s,0x495930);
+src/platform/frontend_missions.cpp | frontend_mission_unlocked_4e90e0 | if(!frontend_category_grade_4e81d0(s.profile,s.progress,mission_tables::offsets[group]+unsigned(neighbor),grade))return fail(s,0x4e81d0);
+src/platform/frontend_missions.cpp | frontend_mission_unlocked_4e90e0 | unsigned group{},category{};if(!location(s,group,category)||node>=mission_tables::counts[group])return fail(s,0x4e90e0);
+src/platform/frontend_missions.cpp | frontend_missions_control_4e9360 | if(detail&&cursor>=5)return fail(s,0x4e9360);
+src/platform/frontend_missions.cpp | frontend_missions_display_4e95a0 | if(!caption)return fail(s,0x465eb0);
+src/platform/frontend_missions.cpp | frontend_missions_display_4e95a0 | if(!frontend_text_set_48f280(w,*caption,w.u32(0x450),w.u32(0x474)))return fail(s,0x48ee80);
+src/platform/frontend_missions.cpp | frontend_missions_display_4e95a0 | if(grade>7||previous>7)return fail(s,0x4e95a0);
+src/platform/frontend_missions.cpp | frontend_missions_display_4e95a0 | int grade{};if(!frontend_category_grade_4e81d0(s.profile,s.progress,offsets[group]+i,grade))return fail(s,0x4e81d0);
+src/platform/frontend_missions.cpp | frontend_missions_init_4e92d0 | if(!frontend_text_setter(0x48eee0,w,rect,4))return fail(s,0x48eee0);
+src/platform/frontend_missions.cpp | location | if(group>=4||s.categories.selection_84b7f4>=counts[group])return fail(s,0x4e9360);
+src/platform/frontend_music.cpp | frontend_music_control_4c9c20 | if(!frontend_carousel_init_51b7b0(w,table(s),0,2u*unsigned(Counts68f36c[l])-1,api))return fail(c,s,api.missing);
+src/platform/frontend_music.cpp | frontend_music_control_4c9c20 | if(!frontend_carousel_move(w,table(s),forward,api))return fail(c,s,api.missing); // 51BB10 / 51BBA0
+src/platform/frontend_music.cpp | frontend_music_control_4c9c20 | if(!frontend_carousel_release_51bc30(w,api))return fail(c,s,api.missing);
+src/platform/frontend_music.cpp | frontend_music_control_4c9c20 | if(!frontend_carousel_tick_51be30(w,table(s),api))return fail(c,s,api.missing);
+src/platform/frontend_music.cpp | frontend_music_control_4c9c20 | if(!list_valid(s))return fail(c,s,0x4c9e6f);
+src/platform/frontend_music.cpp | frontend_music_control_4c9c20 | if(!list_valid(s))return fail(c,s,0x4ca057);
+src/platform/frontend_music.cpp | frontend_music_control_4c9c20 | if(!list_valid(s))return fail(c,s,0x4ca09b);
+src/platform/frontend_music.cpp | frontend_music_control_4c9c20 | result=0;if(!c.constructed||!list_valid(s))return fail(c,s,0x4c9c20);
+src/platform/frontend_music.cpp | frontend_music_init_4c9790 | if(!c.constructed||!list_valid(s))return fail(c,s,0x4c9790);
+src/platform/frontend_music.cpp | frontend_music_init_4c9790 | if(!frontend_carousel_init_51b7b0(w,table(s),0,2u*unsigned(Counts68f36c[l])-1,api))return fail(c,s,api.missing);
+src/platform/frontend_music.cpp | frontend_music_suspend_4c9910 | if(!frontend_carousel_release_51bc30(carousel(c),api))return fail(c,s,api.missing);
+src/platform/frontend_music.cpp | leave_4c9940 | if(!s.stop_401030||!s.stop_401030(s.user,0))return fail(c,s,0x401030);
+src/platform/frontend_music.cpp | resource | if(!s.ui.call(pc,object(c).sub(off,0xa0),a,n,result)||s.ui.missing_pc)return fail(c,s,s.ui.missing_pc?s.ui.missing_pc:pc);
+src/platform/frontend_music.cpp | rows | bool fail(FrontendMusic& c,FrontendMusicServices& s,unsigned pc){if(!c.fault)c.fault=pc;s.missing=pc;return false;}
+src/platform/frontend_preview_pack.cpp | ? | void fail(std::string* error,const char* message){if(error)*error=message;}
+src/platform/frontend_preview_pack.cpp | find_texture | cannot size frontend pack
+src/platform/frontend_preview_pack.cpp | find_texture | frontend draw coordinate outside bounds
+src/platform/frontend_preview_pack.cpp | find_texture | frontend pack file outside bounds
+src/platform/frontend_preview_pack.cpp | find_texture | frontend pack magic mismatch
+src/platform/frontend_preview_pack.cpp | find_texture | frontend pack read mismatch
+src/platform/frontend_preview_pack.cpp | find_texture | frontend pack size outside bounds
+src/platform/frontend_preview_pack.cpp | find_texture | frontend scene draw coverage mismatch
+src/platform/frontend_preview_pack.cpp | find_texture | frontend source sizes missing
+src/platform/frontend_preview_pack.cpp | find_texture | null frontend pack path
+src/platform/frontend_preview_pack.cpp | find_texture | rb cannot open frontend pack
+src/platform/frontend_rankings.cpp | ? | Bytes rec(Bytes list,unsigned array,int i){if(i<0||i>=15)fault(array==ArrA?0x51e140:0x51f280);return list.sub(array+unsigned(i)*Rec,Rec);}
+src/platform/frontend_rankings.cpp | ? | if(off<0||off+0x38>(long long)list.size())fault(0x51f280);return list.sub(std::size_t(off),0x38);}
+src/platform/frontend_rankings.cpp | call | if(!s.ui.call(pc,r.sub(0,0xa0),a.size()?a.begin():nullptr,a.size(),result)||s.ui.missing_pc)fault(s.ui.missing_pc?s.ui.missing_pc:pc);
+src/platform/frontend_rankings.cpp | call | void sound(S& s,unsigned id){if(!s.ui.effect_4249f0||!s.ui.effect_4249f0(s.ui.effect_user,id))fault(0x4249f0);}
+src/platform/frontend_rankings.cpp | course_request_4cf980 | if(!s.network_put32)fault(0x4cfa55u);
+src/platform/frontend_rankings.cpp | course_table | if((mode(s)&0xe0)!=0x80)fault(0x4cfce6); // 51B7B0(a1,a1,a1): no table
+src/platform/frontend_rankings.cpp | digits_51daf0 | auto put=[&](int k,std::uint8_t c){if(k<0||k>=int(a.size()))fault(0x51daf0);a[std::size_t(k)]=c;};
+src/platform/frontend_rankings.cpp | fetch_51d0f0 | auto at=[&](long e,unsigned size){if(e<0)fault(0x51d0f0);return unsigned(e)*size;};
+src/platform/frontend_rankings.cpp | fetch_51d0f0 | if(!s.sp_tables_84df40)fault(0x51d7d5);
+src/platform/frontend_rankings.cpp | fetch_51d0f0 | if(at<SpTablesBase||at+16>SpTablesBase+s.sp_tables_size)fault(0x51da33);
+src/platform/frontend_rankings.cpp | fetch_51d0f0 | if(w1!=0)fault(0x51d103); // returns its uninitialised local
+src/platform/frontend_rankings.cpp | frontend_board48_construct_4ccfc0 | for(unsigned off:{0x271e4u,0x27670u,0x27afcu})if(!title_widget_construct_48e590(p+off,0x48c,s.repeat))fault(0x48e590);
+src/platform/frontend_rankings.cpp | frontend_board48_construct_4ccfc0 | for(unsigned off:{0x3cu,0x150u,0x1f0u,0x290u})if(!title_ui_resource_construct_465160(p+off,0xa0))fault(0x465160);
+src/platform/frontend_rankings.cpp | frontend_board48_construct_4ccfc0 | if(!title_base_construct_48f480(p,c.object.size(),s.repeat))fault(0x48f480);
+src/platform/frontend_rankings.cpp | frontend_board48_control_4cd140 | if(!c.constructed)fault(0x4cd140);
+src/platform/frontend_rankings.cpp | frontend_board48_control_4cd140 | if(!s.network_put32)fault(0x4cd97bu);
+src/platform/frontend_rankings.cpp | frontend_board48_control_4cd140 | if(!s.records_65f0c0)fault(0x494030);
+src/platform/frontend_rankings.cpp | frontend_board48_init_4ccbc0 | if(!c.constructed)fault(0x4ccbc0);
+src/platform/frontend_rankings.cpp | frontend_board50_construct_4da2f0 | for(unsigned off:{0x271e8u,0x27674u})if(!title_widget_construct_48e590(p+off,0x48c,s.repeat))fault(0x48e590);
+src/platform/frontend_rankings.cpp | frontend_board50_construct_4da2f0 | for(unsigned off:{0x3cu,0x150u,0x1f0u,0x290u})if(!title_ui_resource_construct_465160(p+off,0xa0))fault(0x465160);
+src/platform/frontend_rankings.cpp | frontend_board50_construct_4da2f0 | if(!title_base_construct_48f480(p,c.object.size(),s.repeat))fault(0x48f480);
+src/platform/frontend_rankings.cpp | frontend_board50_control_4da3f0 | if(!c.constructed)fault(0x4da3f0);
+src/platform/frontend_rankings.cpp | frontend_board50_display_4d9430 | if(!c.constructed)fault(0x4d9430);
+src/platform/frontend_rankings.cpp | frontend_board50_init_4d9d70 | if(!c.constructed)fault(0x4d9d70);
+src/platform/frontend_rankings.cpp | frontend_courses_construct_4d05e0 | for(unsigned off:{0x27288u,0x27714u})if(!title_widget_construct_48e590(p+off,0x48c,s.repeat))fault(0x48e590);
+src/platform/frontend_rankings.cpp | frontend_courses_construct_4d05e0 | for(unsigned off:{0x3cu,0x150u,0x1f0u,0x290u,0x330u})if(!title_ui_resource_construct_465160(p+off,0xa0))fault(0x465160);
+src/platform/frontend_rankings.cpp | frontend_courses_construct_4d05e0 | if(!title_base_construct_48f480(p,c.object.size(),s.repeat))fault(0x48f480);
+src/platform/frontend_rankings.cpp | frontend_courses_control_4d06d0 | if(!c.constructed)fault(0x4d06d0);
+src/platform/frontend_rankings.cpp | frontend_courses_display_4cfb10 | if(!c.constructed)fault(0x4cfb10);
+src/platform/frontend_rankings.cpp | frontend_courses_init_4d01a0 | if(!c.constructed)fault(0x4d01a0);
+src/platform/frontend_rankings.cpp | frontend_ghosts_construct_4cebf0 | for(unsigned off:{0x27144u,0x275d0u})if(!title_widget_construct_48e590(p+off,0x48c,s.repeat))fault(0x48e590);
+src/platform/frontend_rankings.cpp | frontend_ghosts_construct_4cebf0 | for(unsigned off:{0x3cu,0x150u,0x1f0u})if(!title_ui_resource_construct_465160(p+off,0xa0))fault(0x465160);
+src/platform/frontend_rankings.cpp | frontend_ghosts_construct_4cebf0 | if(!title_base_construct_48f480(p,c.object.size(),s.repeat))fault(0x48f480);
+src/platform/frontend_rankings.cpp | frontend_ghosts_control_4cef30 | if(!c.constructed)fault(0x4cef30);
+src/platform/frontend_rankings.cpp | frontend_ghosts_control_4cef30 | if(ec<0||ec>1)fault(0x4cf3b2); // 690E80 holds two keys
+src/platform/frontend_rankings.cpp | frontend_ghosts_display_4ce3b0 | if(!c.constructed)fault(0x4ce3b0);
+src/platform/frontend_rankings.cpp | frontend_ghosts_init_4cece0 | if(!c.constructed)fault(0x4cece0);
+src/platform/frontend_rankings.cpp | frontend_modes_construct_4ce170 | for(unsigned off:{0x270a0u,0x2752cu})if(!title_widget_construct_48e590(p+off,0x48c,s.repeat))fault(0x48e590);
+src/platform/frontend_rankings.cpp | frontend_modes_construct_4ce170 | for(unsigned off:{0x38u,0x14cu})if(!title_ui_resource_construct_465160(p+off,0xa0))fault(0x465160);
+src/platform/frontend_rankings.cpp | frontend_modes_construct_4ce170 | if(!title_base_construct_48f480(p,c.object.size(),s.repeat))fault(0x48f480);
+src/platform/frontend_rankings.cpp | frontend_modes_control_4cdf40 | if(!c.constructed)fault(0x4cdf40);
+src/platform/frontend_rankings.cpp | frontend_modes_init_4cdc10 | if(!c.constructed)fault(0x4cdc10);
+src/platform/frontend_rankings.cpp | frontend_rankings_construct_4cb300 | for(unsigned off:{0x271e4u,0x27670u,0x27afcu})if(!title_widget_construct_48e590(p+off,0x48c,s.repeat))fault(0x48e590);
+src/platform/frontend_rankings.cpp | frontend_rankings_construct_4cb300 | for(unsigned off:{0x3cu,0x150u,0x1f0u,0x290u})if(!title_ui_resource_construct_465160(p+off,0xa0))fault(0x465160);
+src/platform/frontend_rankings.cpp | frontend_rankings_construct_4cb300 | if(!title_base_construct_48f480(p,c.object.size(),s.repeat))fault(0x48f480);
+src/platform/frontend_rankings.cpp | frontend_rankings_control_4cb480 | if(!c.constructed)fault(0x4cb480);
+src/platform/frontend_rankings.cpp | frontend_rankings_display_4cc390 | if(!c.constructed)fault(0x4cc390);
+src/platform/frontend_rankings.cpp | frontend_rankings_frame_51c710 | OR2_FE_DUMP 51C710 kind=%d v=%d\n
+src/platform/frontend_rankings.cpp | frontend_rankings_init_4caf80 | if(!c.constructed)fault(0x4caf80);
+src/platform/frontend_rankings.cpp | frontend_rankings_list_construct_51e080 | if(!title_ui_resource_construct_465160(L.data()+0x26120,0xa0))fault(0x465160);
+src/platform/frontend_rankings.cpp | frontend_rankings_list_construct_51e080 | if(!title_widget_construct_48e590(L.data()+0x261c0,0x48c,s.repeat))fault(0x48e590);
+src/platform/frontend_rankings.cpp | frontend_rankings_list_display_51edc0 | log(s,0x4edb90,t.data());if(!frontend_scroll_text_draw_4edb90(t,f,c.glyphs))fault(0x4edb90);
+src/platform/frontend_rankings.cpp | frontend_rankings_list_reset_51c440 | if(!frontend_scroll_text_init_4edaf0(L.sub(0x26670+unsigned(i)*0x8c,0x8c),f,"",0,0,0x90,~0u))fault(0x4edaf0);}
+src/platform/frontend_rankings.cpp | ghost_download | if(!s.network_put32)fault(0x4cf0afu);
+src/platform/frontend_rankings.cpp | ghost_request_4ce230 | if(!s.network_put32)fault(0x4ce323u);
+src/platform/frontend_rankings.cpp | labels | const FrontendFont& font9(S& s){if(!s.fonts)fault(0x42ca60);return s.fonts->fonts[9];}
+src/platform/frontend_rankings.cpp | labels | const std::string& localized(S& s,unsigned id){const auto* v=s.text?s.text->get(id):nullptr;if(!v)fault(0x465eb0);return *v;}
+src/platform/frontend_rankings.cpp | list_add_51e140 | if(!s.records_65f0c0||slot<0||std::size_t(slot+1)*0x40>PcRecordManagerBytes)fault(0x51e1a0);
+src/platform/frontend_rankings.cpp | list_add_51e140 | if(n<0||n>=int(s.g.area_85b308.size()))fault(0x5802dd);
+src/platform/frontend_rankings.cpp | net | if(!s.network||!s.network(s.network_user,pc,ecx,v.data(),v.size(),eax))fault(pc);
+src/platform/frontend_rankings.cpp | number_51cc40 | if(v<0)fault(0x51cc40);
+src/platform/frontend_rankings.cpp | online_record | if(!s.records_65f0c0||slot<0||std::size_t(slot+1)*0x40>PcRecordManagerBytes)fault(0x51e1a0); :: same record-manager bound as list_add_51e140 (C16 online row frames 51E612): rows index the 65F0C0 table filled by the game itself
+src/platform/frontend_rankings.cpp | rec8 | if(!s.records_65f0c0||address<0x65f0c0u||address-0x65f0c0u>=PcRecordManagerBytes)fault(address);
+src/platform/frontend_rankings.cpp | record_construct_51c050 | for(unsigned off:{0x68u,0x4f4u,0x980u})if(!title_widget_construct_48e590(r.data()+off,0x48c,s.repeat))fault(0x48e590);
+src/platform/frontend_rankings.cpp | record_construct_51c050 | for(unsigned off=0xe0c;off<Rec;off+=0xa0)if(!title_ui_resource_construct_465160(r.data()+off,0xa0))fault(0x465160);
+src/platform/frontend_rankings.cpp | record_matrices_51c160 | if(!s.ui.sprites.set_matrix(std::uint32_t(h),m))fault(0x4287b0);}
+src/platform/frontend_rankings.cpp | request_4ca400 | if(!s.network_put32)fault(0x4ca5c8u);
+src/platform/frontend_rankings.cpp | request_4cc170 | if(!s.network_put32)fault(0x4cc302u);
+src/platform/frontend_rankings.cpp | request_4d9230 | if(!s.network_put32)fault(0x4d933cu);
+src/platform/frontend_rankings.cpp | results_4ca5e0 | if(!s.records_65f0c0)fault(0x4ca646);
+src/platform/frontend_rankings.cpp | scroll_set_4edd50 | const Frame& frame(int i,unsigned pc){if(i<0||i>=150)fault(pc);return Frames5e70f8[i];}
+src/platform/frontend_rankings.cpp | table32 | if(address<0x65f0a0u||address+4u>0x65f0c0u)fault(address);
+src/platform/frontend_rankings.cpp | text_display | if(!s.fonts||!frontend_text_display_48f3c0(w,*s.fonts,c.lines,c.glyphs))fault(0x48f3c0);
+src/platform/frontend_rankings.cpp | text_format | if(!frontend_text_set_48f280(w,out,font,color))fault(0x48f280);
+src/platform/frontend_rankings.cpp | text_printf | format=cstr(format);if(format.find('%')!=std::string_view::npos||format.size()>=0x400)fault(0x48ee80);
+src/platform/frontend_rankings.cpp | text_printf_args | if(out.size()>=0x400)fault(0x48ee80);
+src/platform/frontend_rankings.cpp | text_set | format=cstr(format);if(format.find('%')!=std::string_view::npos)fault(0x48f280);
+src/platform/frontend_rankings.cpp | text_set | if(!frontend_text_set_48f280(w,format,font,color))fault(0x48f280);
+src/platform/frontend_requests.cpp | frontend_requests_control_4ea3c0 | if(sel>=16)return fail(s,0x4ea3c0);
+src/platform/frontend_requests.cpp | frontend_requests_display_4ea610 | if(!caption)return fail(s,0x465eb0);
+src/platform/frontend_requests.cpp | frontend_requests_display_4ea610 | if(!frontend_text_set_48f280(w,*caption,w.u32(0x450),w.u32(0x474)))return fail(s,0x48ee80);
+src/platform/frontend_requests.cpp | frontend_requests_display_4ea610 | if(!s.fonts||!frontend_text_draw(s.fonts->fonts[9],{1,1,0xff3f474a,5,1},{x,x,y},*text,c.glyphs))return fail(s,0x42cdd0);
+src/platform/frontend_requests.cpp | frontend_requests_display_4ea610 | if(!s.script||!s.script(type,blob))return fail(s,0x4f12a0);
+src/platform/frontend_requests.cpp | frontend_requests_display_4ea610 | if(!text)return fail(s,0x465eb0);
+src/platform/frontend_requests.cpp | frontend_requests_display_4ea610 | if(count<0||count>3)return fail(s,0x4f1ba0);
+src/platform/frontend_requests.cpp | frontend_requests_display_4ea610 | if(detail&&cursor>=4)return fail(s,0x4ea610);
+src/platform/frontend_requests.cpp | frontend_requests_display_4ea610 | if(grade>7)return fail(s,0x4ea610); // past the 5CE9C0 table
+src/platform/frontend_requests.cpp | frontend_requests_display_4ea610 | if(icon>=30)return fail(s,0x4ea610);
+src/platform/frontend_requests.cpp | frontend_requests_display_4ea610 | if(r>7)return fail(s,0x4ea610); // past the 5CE9C0 table
+src/platform/frontend_requests.cpp | frontend_requests_display_4ea610 | if(sel>=16)return fail(s,0x4ea610);
+src/platform/frontend_requests.cpp | frontend_requests_display_4ea610 | unsigned k{};if(!frontend_request_caption_4ea070(blob,cursor,unsigned(i),k)||k>=33)return fail(s,0x4ea070);
+src/platform/frontend_requests.cpp | frontend_requests_init_4ea330 | if(!frontend_text_setter(0x48eee0,w,rect,4))return fail(s,0x48eee0);
+src/platform/frontend_requests.cpp | group | if(g<4||!s.progress.championship_present[g-4])return fail(s,0x4ea3c0);
+src/platform/frontend_requests.cpp | resource | if(!s.ui.call(pc,object(c).sub(off,0xa0),a,n,r)||s.ui.missing_pc)return fail(s,s.ui.missing_pc?s.ui.missing_pc:pc);
+src/platform/frontend_requests.cpp | selection_4ea210 | if(cursor>=4)return fail(s,0x4ea210);
+src/platform/frontend_requests.cpp | selection_4ea210 | if(sel>=16)return fail(s,0x4ea210);
+src/platform/frontend_showroom.cpp | frontend_showroom_display_4d4350 | if(draw&&!frontend_text_display_48f3c0(w,s.fonts,c.lines,c.glyphs))fault(0x48f3c0);
+src/platform/frontend_showroom.cpp | frontend_showroom_init_4d4a30 | if(!r.ui().commands(0x440ea0,s.root.sub(0x51c,s.root.size()-0x51c),labels,8,s.globals,result))fault(r.ui().missing_pc?r.ui().missing_pc:0x440ea0);
+src/platform/frontend_showroom.cpp | guarded | catch(const Fault& f){OR2_PORT_FAULT();if(!c.fault)c.fault=f.pc;s.missing=f.pc;}
+src/platform/frontend_showroom.cpp | guarded | catch(const std::exception&){OR2_PORT_FAULT();if(!c.fault)c.fault=0x4d5880;s.missing=c.fault;}
+src/platform/frontend_showroom.cpp | sprites | FrontendVehiclePreviewServices& pv(){if(!s.preview)fault(0x48c170);return *s.preview;}
+src/platform/frontend_showroom.cpp | sprites | auto& l=list();if(!l.clear_48e440())fault(0x48e440);
+src/platform/frontend_showroom.cpp | sprites | const auto* t=s.text.get(0x3a5);if(!t)fault(0x465eb0);
+src/platform/frontend_showroom.cpp | sprites | const int sel=selected();if(sel<0||sel>=30)fault(0x4d4f4e);
+src/platform/frontend_showroom.cpp | sprites | const int sel=selected();if(sel<0||sel>=int(ShowroomColourRows5cba10.size()))fault(0x4d5591);
+src/platform/frontend_showroom.cpp | sprites | else{if(model>=ShowroomModelColours5b39f4.size())fault(0x46bd20);
+src/platform/frontend_showroom.cpp | sprites | for(unsigned r=first;r<=last;++r){unsigned index{};if(!l.add_sprite_48e390(r,s.repeat,index))fault(0x48e390);}
+src/platform/frontend_showroom.cpp | sprites | if(!c.ui)fault(0x465160);return *c.ui;}
+src/platform/frontend_showroom.cpp | sprites | if(!exe_image_loaded())fault(a);return exe_image_u32(a);}
+src/platform/frontend_showroom.cpp | sprites | if(!frontend_text_set_48f280(o.sub(off,PcTextWidgetBytes),v,font,colour))fault(0x48f280);}
+src/platform/frontend_showroom.cpp | sprites | if(!frontend_window_display_48c5f0(window(),s.fonts,c.lines,c.glyphs,c.images,c.icons))fault(0x48c5f0);
+src/platform/frontend_showroom.cpp | sprites | if(!frontend_window_init_48d0c0(window(),s.fonts,s.text,c.lines,*t,"",0,330,180,239,130,0xc,0))fault(0x48d0c0);
+src/platform/frontend_showroom.cpp | sprites | if(!l.initialize_48d970(0x5cae00,sprites(),1,2,1,std::uint8_t(scroll),limit,nullptr,0))fault(0x48d970);
+src/platform/frontend_showroom.cpp | sprites | if(!s.external||!s.external(s.user,pc,a.begin(),a.size()))fault(pc);}
+src/platform/frontend_showroom.cpp | sprites | if(!title_controller_tick_48d420(w.data(),PcFrontendWindowBytes,svc,result))fault(0x48d420);
+src/platform/frontend_showroom.cpp | sprites | if(!u.call(pc,o.sub(off,0xa0),a,n,r)||u.missing_pc)fault(u.missing_pc?u.missing_pc:pc);return r;}
+src/platform/frontend_showroom.cpp | sprites | if(byte<0||0x28+byte>=int(PcLicenseBytes))fault(0x4474e0);
+src/platform/frontend_showroom.cpp | sprites | if(item<0||item>=0xcf||!s.prices)fault(0x4ef4d0);
+src/platform/frontend_showroom.cpp | sprites | if(sel<0||sel>=30)fault(0x4d4200);return rec(unsigned(sel)).i32(8);}
+src/platform/frontend_showroom.cpp | sprites | void list_clear(){if(c.list&&!c.list->clear_48e440())fault(0x48e440);}
+src/platform/frontend_showroom.cpp | sprites | void list_display(){if(!list().display_48dda0(s.timer,c.lines,c.glyphs))fault(0x48dda0);}
+src/platform/frontend_showroom.cpp | sprites | void list_move(bool forward){bool snd{};if(!list().move(forward,snd))fault(forward?0x48dc60:0x48dc10);} // argument 0: no 4249F0
+src/platform/frontend_showroom.cpp | sprites | void preview(bool ok,unsigned pc){if(!ok)fault(s.preview&&s.preview->fault?s.preview->fault:pc);}
+src/platform/frontend_showroom.cpp | sprites | void sound(unsigned id){auto& u=ui();if(!u.effect_4249f0||!u.effect_4249f0(u.effect_user,id))fault(0x4249f0);}
+src/platform/frontend_stack.cpp | frontend_pop_444f40 | frontend pop depth
+src/platform/frontend_stack.cpp | frontend_push_444fe0 | frontend push depth
+src/platform/frontend_stack.cpp | frontend_unwind_4448c0 | frontend unwind depth
+src/platform/frontend_text.cpp | ? | bool fail(std::string* e,const char* s){if(e)*e=s;return false;}
+src/platform/frontend_text.cpp | FrontendTextTable::parse | text header invalid
+src/platform/frontend_text.cpp | FrontendTextTable::parse | text offset table invalid
+src/platform/frontend_text.cpp | FrontendTextTable::parse | text string outside payload
+src/platform/frontend_text.cpp | FrontendTextTable::parse | text table missing sentinel
+src/platform/frontend_text.cpp | FrontendTextTable::parse | text unterminated string
+src/platform/frontend_text.cpp | frontend_text_glyph_42c860 | font glyph outside original metrics
+src/platform/frontend_text.cpp | frontend_text_set_48f280 | unterminated text widget
+src/platform/frontend_text.cpp | pair_width | font character outside original metrics
+src/platform/frontend_text.cpp | pair_width | font pair outside original kerning
+src/platform/frontend_text.cpp | parse_frontend_font_pack | font payload truncated
+src/platform/frontend_text.cpp | parse_frontend_font_pack | font trailing bytes
+src/platform/frontend_text.cpp | read | rb text/font file unavailable
+src/platform/frontend_text.cpp | read | text/font file size invalid
+src/platform/frontend_transmission.cpp | ? | bool fail(FrontendTransmission& c,FrontendTransmissionServices& s,unsigned pc){if(!c.fault)c.fault=pc;s.missing=pc;return false;}
+src/platform/frontend_transmission.cpp | frontend_transmission_control_4dd4a0 | case 3:if(!frontend_carousel_move(w,Table5cd868,false,api))return fail(c,s,api.missing);return true; // 51BBA0
+src/platform/frontend_transmission.cpp | frontend_transmission_control_4dd4a0 | case 5:if(!frontend_carousel_move(w,Table5cd868,true,api))return fail(c,s,api.missing);return true; // 51BB10
+src/platform/frontend_transmission.cpp | frontend_transmission_control_4dd4a0 | if(!frontend_carousel_tick_51be30(w,Table5cd868,api))return fail(c,s,api.missing);
+src/platform/frontend_transmission.cpp | frontend_transmission_control_4dd4a0 | result=0;if(!c.constructed)return fail(c,s,0x4dd4a0);
+src/platform/frontend_transmission.cpp | frontend_transmission_init_4dd250 | if(!c.constructed)return fail(c,s,0x4dd250);
+src/platform/frontend_transmission.cpp | frontend_transmission_init_4dd250 | if(!frontend_carousel_init_51b7b0(w,Table5cd868,0,4,api))return fail(c,s,api.missing);
+src/platform/frontend_transmission.cpp | frontend_transmission_suspend_4dd2e0 | if(!frontend_carousel_release_51bc30(carousel(c),api))return fail(c,s,api.missing);
+src/platform/frontend_transmission.cpp | leave_4dd300 | if(!frontend_carousel_release_51bc30(carousel(c),api))return fail(c,s,api.missing);
+src/platform/frontend_transmission.cpp | resource | if(!s.ui.call(pc,object(c).sub(0x14c,0xa0),a,n,result)||s.ui.missing_pc)return fail(c,s,s.ui.missing_pc?s.ui.missing_pc:pc);
+src/platform/frontend_vehicle_loader.cpp | frontend_vehicle_loader_tick_48bfe0 | if(!api.ready_448960||!api.ready_448960(api.user,id,ready))return fault(s,0x448960);
+src/platform/frontend_vehicle_menu.cpp | carousel_init | if(!frontend_carousel_init_51b7b0(w,table(c),0,30,api))return fail(c,s,api.missing);
+src/platform/frontend_vehicle_menu.cpp | frontend_vehicle_menu_control_4c9290 | if(!frontend_carousel_move(w,table(c),pressed==5,carousel))return fail(c,s,carousel.missing);
+src/platform/frontend_vehicle_menu.cpp | frontend_vehicle_menu_control_4c9290 | if(!frontend_carousel_release_51bc30(w,carousel))return fail(c,s,carousel.missing);
+src/platform/frontend_vehicle_menu.cpp | frontend_vehicle_menu_control_4c9290 | if(!frontend_carousel_tick_51be30(w,table(c),carousel))return fail(c,s,carousel.missing);
+src/platform/frontend_vehicle_menu.cpp | frontend_vehicle_menu_control_4c9290 | if(index>=30)return fail(c,s,0x4c96c8);
+src/platform/frontend_vehicle_menu.cpp | frontend_vehicle_menu_control_4c9290 | if(old<0||old>=8)return fail(c,s,0x4c9620);
+src/platform/frontend_vehicle_menu.cpp | frontend_vehicle_menu_init_4c9010 | if(!s.ui.commands(0x440ea0,s.root.sub(0x51c,s.root.size()-0x51c),labels,8,s.globals,result))return fail(c,s,s.ui.missing_pc?s.ui.missing_pc:0x440ea0);
+src/platform/frontend_vehicle_menu.cpp | frontend_vehicle_menu_suspend_4c8d90 | if(!frontend_carousel_release_51bc30(b.sub(0xc8,0x118),carousel))return fail(c,s,carousel.missing);
+src/platform/frontend_vehicle_preview.cpp | frontend_vehicle_preview_init_48c170 | if(index>=30||s.scene_lists.size()<12)return fail(s,0x48c170);
+src/platform/frontend_vehicle_preview.cpp | frontend_vehicle_preview_open_48c220 | if(model>=30)return fail(s,0x48c220);
+src/platform/frontend_vehicle_preview.cpp | frontend_vehicle_preview_select_48c290 | if(index>=30)return fail(s,0x48c290);
+src/platform/frontend_vehicle_preview.cpp | frontend_vehicle_preview_select_48c290 | if(s.vehicle.size()<0x13)return fail(s,0x799d18);
+src/platform/frontend_vehicle_preview.cpp | frontend_vehicle_preview_tick_48c3f0 | bool ready{};if(!s.ready_448960||!s.ready_448960(s.user,id,ready))return fail(s,0x448960);
+src/platform/frontend_vehicle_preview.cpp | frontend_vehicle_preview_tick_48c3f0 | const unsigned index=b.u32(4);if(index>=30)return fail(s,0x48c3f0);
+src/platform/game_ui_pack.cpp | ? | void fail(std::string* error,const char* message){if(error)*error=message;}
+src/platform/game_ui_pack.cpp | game_ui_scene | GAME UI DDS byte count mismatch
+src/platform/game_ui_pack.cpp | game_ui_scene | GAME UI pack trailing data
+src/platform/game_ui_pack.cpp | game_ui_scene | GAME scene exceeds draw cap
+src/platform/game_ui_pack.cpp | load_ui_pack_file | GAME UI pack outside bounds
+src/platform/game_ui_pack.cpp | load_ui_pack_file | GAME UI pack read mismatch
+src/platform/game_ui_pack.cpp | load_ui_pack_file | cannot size GAME UI pack
+src/platform/game_ui_pack.cpp | load_ui_pack_file | null GAME UI pack path
+src/platform/game_ui_pack.cpp | load_ui_pack_file | rb cannot open GAME UI pack
+src/platform/loader_asset_pack.cpp | ? | void fail(std::string* error,const char* message){if(error)*error=message;}
+src/platform/loader_asset_pack.cpp | zlib_header | cannot size loader pack
+src/platform/loader_asset_pack.cpp | zlib_header | loader pack file outside bounds
+src/platform/loader_asset_pack.cpp | zlib_header | loader pack header mismatch
+src/platform/loader_asset_pack.cpp | zlib_header | loader pack magic mismatch
+src/platform/loader_asset_pack.cpp | zlib_header | loader pack read mismatch
+src/platform/loader_asset_pack.cpp | zlib_header | loader pack record mismatch
+src/platform/loader_asset_pack.cpp | zlib_header | loader pack reserved header field
+src/platform/loader_asset_pack.cpp | zlib_header | loader pack size outside bounds
+src/platform/loader_asset_pack.cpp | zlib_header | loader pack trailing bytes
+src/platform/loader_asset_pack.cpp | zlib_header | null loader pack path
+src/platform/loader_asset_pack.cpp | zlib_header | rb cannot open loader pack
+src/platform/menu_audio.cpp | MenuAudio::command | MENU sound service is not loaded
+src/platform/menu_audio.cpp | MenuAudio::command | stereo sound pair requires another bank
+src/platform/menu_audio.cpp | MenuAudio::command | stop command requires a bank other than MENU.pak
+src/platform/menu_audio.cpp | MenuAudio::load_bank | audio bank entry does not match original sound table
+src/platform/menu_audio.cpp | MenuAudio::load_bank | duplicate MENU.pak sound
+src/platform/menu_audio.cpp | MenuAudio::load_bank | incomplete MENU.pak bank
+src/platform/menu_audio.cpp | MenuAudio::load_bank | invalid MENU.pak terminator
+src/platform/menu_audio.cpp | MenuAudio::load_file | cannot open MENU.pak
+src/platform/menu_audio.cpp | MenuAudio::load_file | cannot read MENU.pak
+src/platform/menu_audio.cpp | MenuAudio::load_file | invalid MENU.pak size
+src/platform/menu_audio.cpp | MenuAudio::load_frontend_file | cannot open FE.PAK
+src/platform/menu_audio.cpp | MenuAudio::load_frontend_file | cannot read FE.PAK
+src/platform/menu_audio.cpp | MenuAudio::load_frontend_file | invalid FE.PAK size
+src/platform/menu_audio.cpp | MenuAudio::load_frontend_file | load MENU bank before FE bank
+src/platform/menu_audio.cpp | MenuAudio::mix | menu mixer unavailable or scheduling stall
+src/platform/menu_audio.cpp | MenuAudio::play | sound command requires a bank other than MENU.pak
+src/platform/menu_audio.cpp | MenuAudio::queue_movie | movie mixer queue stalled or odd stereo count
+src/platform/mesh_preview_pack.cpp | ? | void fail(std::string* error,const char* message){if(error)*error=message;}
+src/platform/mesh_preview_pack.cpp | load_mesh_preview_pack_file | cannot size mesh pack
+src/platform/mesh_preview_pack.cpp | load_mesh_preview_pack_file | mesh pack file outside bounds
+src/platform/mesh_preview_pack.cpp | load_mesh_preview_pack_file | mesh pack read mismatch
+src/platform/mesh_preview_pack.cpp | load_mesh_preview_pack_file | null mesh pack path
+src/platform/mesh_preview_pack.cpp | load_mesh_preview_pack_file | rb cannot open mesh pack
+src/platform/mesh_preview_pack.cpp | parse_mesh_preview_pack | mesh pack size outside bounds
+src/platform/mesh_preview_pack.cpp | parse_v1 | mesh pack counts outside bounds
+src/platform/mesh_preview_pack.cpp | parse_v1 | mesh pack index outside vertex range
+src/platform/mesh_preview_pack.cpp | parse_v1 | mesh pack v1 header mismatch
+src/platform/mesh_preview_pack.cpp | parse_v1 | mesh pack v1 header truncated
+src/platform/mesh_preview_pack.cpp | parse_v1 | mesh pack v1 ranges mismatch
+src/platform/mesh_preview_pack.cpp | parse_v2 | mesh pack batch coverage mismatch
+src/platform/mesh_preview_pack.cpp | parse_v2 | mesh pack counts outside bounds
+src/platform/mesh_preview_pack.cpp | parse_v2 | mesh pack index outside vertex range
+src/platform/mesh_preview_pack.cpp | parse_v2 | mesh pack invalid batch
+src/platform/mesh_preview_pack.cpp | parse_v2 | mesh pack invalid texture metadata
+src/platform/mesh_preview_pack.cpp | parse_v2 | mesh pack invalid texture payload
+src/platform/mesh_preview_pack.cpp | parse_v2 | mesh pack trailing texture data
+src/platform/mesh_preview_pack.cpp | parse_v2 | mesh pack v2 header mismatch
+src/platform/mesh_preview_pack.cpp | parse_v2 | mesh pack v2 header truncated
+src/platform/mesh_preview_pack.cpp | parse_v2 | mesh pack v2 ranges mismatch
+src/platform/mesh_preview_pack.cpp | parse_v2 | mesh pack v2 trailer mismatch
+src/platform/mesh_preview_pack.cpp | parse_v3 | mesh pack index outside vertex range
+src/platform/mesh_preview_pack.cpp | parse_v3 | mesh pack v3 batch coverage mismatch
+src/platform/mesh_preview_pack.cpp | parse_v3 | mesh pack v3 counts outside bounds
+src/platform/mesh_preview_pack.cpp | parse_v3 | mesh pack v3 file size mismatch
+src/platform/mesh_preview_pack.cpp | parse_v3 | mesh pack v3 header mismatch
+src/platform/mesh_preview_pack.cpp | parse_v3 | mesh pack v3 header truncated
+src/platform/mesh_preview_pack.cpp | parse_v3 | mesh pack v3 invalid batch
+src/platform/mesh_preview_pack.cpp | parse_v3 | mesh pack v3 invalid texture metadata
+src/platform/mesh_preview_pack.cpp | parse_v3 | mesh pack v3 invalid texture payload
+src/platform/mesh_preview_pack.cpp | parse_v3 | mesh pack v3 non-finite transform
+src/platform/mesh_preview_pack.cpp | parse_v3 | mesh pack v3 ranges mismatch
+src/platform/mesh_preview_pack.cpp | parse_v3 | mesh pack v3 trailing texture data
+src/platform/mesh_preview_pack.cpp | parse_v3 | mesh pack v3 unreferenced vertex
+src/platform/mesh_preview_pack.cpp | parse_v3 | mesh pack v3 vertex shared across transforms
+src/platform/mesh_preview_pack.cpp | read_bounds | mesh pack inverted bounds
+src/platform/mesh_preview_pack.cpp | read_bounds | mesh pack non-finite bounds
+src/platform/mesh_preview_pack.cpp | read_vertex | mesh pack invalid color
+src/platform/mesh_preview_pack.cpp | read_vertex | mesh pack local position outside bounds
+src/platform/mesh_preview_pack.cpp | read_vertex | mesh pack non-finite UV
+src/platform/mesh_preview_pack.cpp | read_vertex | mesh pack non-finite normal
+src/platform/mesh_preview_pack.cpp | read_vertex | mesh pack non-finite position
+src/platform/mesh_preview_pack.cpp | read_vertex | mesh pack normalized position outside clip bounds
+src/platform/mission_manager.cpp | mission_manager_control_496a30 | const auto t=q.type();if(t>7u)return q.fail(0x496b5e);
+src/platform/mission_manager.cpp | mission_manager_control_496a30 | if(!mission_manager_time_4961f0(m,s,frames))return q.fail(0x49700b);
+src/platform/mission_manager.cpp | mission_manager_control_496a30 | if(present&&r.racers->v80fb2c==2u){const auto k=rc.u8(0x76);if(k>=6)return q.fail(0x496e3e);m.v67e6b8=std::int32_t(Rival67e6f8[k]);}
+src/platform/mission_manager.cpp | mission_manager_select_4965a0 | bool fail(std::uint32_t pc){if(!r.missing)r.missing=pc;return false;}
+src/platform/mission_manager.cpp | mission_manager_select_4965a0 | const auto k=rc.u8(0x76);if(k>=6)return fail(0x495844); // 495840 reads 67E710[k]
+src/platform/mission_manager.cpp | mission_manager_select_4965a0 | if((std::size_t(i)+1u)*0xa0u>r.racers->racers_80fb00.size())return fail(0x477b80);
+src/platform/mission_manager.cpp | mission_manager_select_4965a0 | if((std::size_t(r.racers->v64e194)+1u)*0xa0u>r.racers->racers_80fb00.size())return fail(0x47735c);
+src/platform/mission_manager.cpp | mission_manager_select_4965a0 | if(car_index!=0xffffffffu){if(!r.release_car_4763d0||!r.release_car_4763d0(r.user,car_index))return fail(0x4763d0);}
+src/platform/mission_manager.cpp | mission_marker_495e90 | if(i<0||i>6)return q.fail(0x496056);
+src/platform/mission_manager.cpp | mission_rank_495c20 | if(index<0||(std::size_t(index)+1u)*0xa0u>rs.racers_80fb00.size())return q.fail(0x495c9e); // PC reads [null+0x98]
+src/platform/mission_manager.cpp | mission_rank_495c20 | if(rs.table_80fb1c.size()<0x28)return q.fail(0x477dd0);
+src/platform/music_stream.cpp | MusicStream::open | music: not an Ogg Vorbis stream
+src/platform/music_stream.cpp | MusicStream::open | music: unsupported Vorbis layout
+src/platform/music_stream.cpp | MusicStream::refill | music: loop seek failed
+src/platform/native_car_select.cpp | ? | bool latch(NativeRuntimeContext& c,unsigned pc){auto& s=car(c);if(!s.fault)s.fault=pc;return false;}
+src/platform/native_car_select.cpp | native_car_loader_drain_49e442 | if(!c.game_mode.driving_data){latch(c,0x4a6ed0);return true;}
+src/platform/native_car_select.cpp | native_car_loader_drain_49e442 | if(!c.game_mode.driving_data){latch(c,0x4a7080);return true;}
+src/platform/native_car_select.cpp | native_car_loader_drain_49e442 | if(!c.game_mode.driving_data){latch(c,0x4a7270);return true;}
+src/platform/native_car_select.cpp | native_car_loader_drain_49e442 | if(!ok)latch(c,0x4a6ed0);else ++s.race_inits;
+src/platform/native_car_select.cpp | native_car_loader_drain_49e442 | if(!ok)latch(c,0x4a7080);else ++s.preview_inits;
+src/platform/native_car_select.cpp | native_car_loader_drain_49e442 | if(!ok)latch(c,0x4a7270);else ++s.preview_inits;
+src/platform/native_car_select.cpp | native_car_loader_drain_49e442 | if(!race_player_car_arcade_475670(c,matrices))latch(c,0x475670);
+src/platform/native_car_select.cpp | native_car_loader_drain_49e442 | if(!race_player_car_control_4a8330(c,matrices))latch(c,0x4a8330);
+src/platform/native_car_select.cpp | native_car_loader_drain_49e442 | if(!race_player_car_pas_475720(c,matrices))latch(c,0x475720);
+src/platform/native_car_select.cpp | native_car_loader_tick_48bfe0 | if(!ok)latch(c,0x48bfe0);
+src/platform/native_car_select.cpp | native_car_select_virtual | if(slot==0x4c8de0u){s.fault=0;return frontend_vehicle_menu_construct_4c8de0(s.menu,s.repeat)?1u:0u;}
+src/platform/native_car_select.cpp | native_showroom_virtual | if(!ok){if(!sr.fault)sr.fault=preview.fault?preview.fault:(s.missing?s.missing:0x4d5880);st.frontend_ui_missing_pc=sr.fault;return 0u;}
+src/platform/native_car_select.cpp | resource_ready | if(id>=s.resources_7c2800.size())return latch(c,0x448960);
+src/platform/native_car_select.cpp | resource_request | if(!store||!retail_asset_lookup(*store,id,mode))return latch(c,0x448ad0);
+src/platform/native_car_select.cpp | resource_request | if(id>=s.resources_7c2800.size())return latch(c,0x448ad0);
+src/platform/native_race_effects.cpp | sprite_pool | SPRANI bank: 
+src/platform/native_runtime.cpp | load_event_metadata_file | event metadata size mismatch
+src/platform/native_runtime.cpp | load_event_metadata_file | null event metadata path
+src/platform/native_runtime.cpp | load_event_metadata_file | rb cannot open event metadata file
+src/platform/native_runtime.cpp | native_common_defaults_448730 | 40ED70: morph entry outside 89BDB8
+src/platform/native_runtime.cpp | native_common_defaults_448730 | 40ED70: morph_var.dat truncated
+src/platform/native_runtime.cpp | native_courses_virtual | if(!ok){if(!child.fault)child.fault=svc.missing?svc.missing:0x4d06d0;state.frontend_ui_missing_pc=child.fault;return 0;}
+src/platform/native_runtime.cpp | native_event_mode_inputs | 444E10 callback list capacity
+src/platform/native_runtime.cpp | native_frontend_help_bar | void fail(std::string* e,const char* s){if(e)*e=s;}
+src/platform/native_runtime.cpp | native_ghosts_virtual | if(!ok){if(!child.fault)child.fault=svc.missing?svc.missing:0x4cef30;state.frontend_ui_missing_pc=child.fault;return 0;}
+src/platform/native_runtime.cpp | native_object_db_step_448b90 | \\Common\\object_db_bin.sz unreadable: 
+src/platform/native_runtime.cpp | native_rankings_list_virtual | if(!ok){if(!child.fault)child.fault=svc.missing?svc.missing:0x4da3f0;state.frontend_ui_missing_pc=child.fault;return 0;}
+src/platform/native_runtime.cpp | native_rankings_menu_virtual | if(!ok){if(!child.fault)child.fault=svc.missing?svc.missing:control;state.frontend_ui_missing_pc=child.fault;return 0;}
+src/platform/native_runtime.cpp | native_rankings_virtual | if(!ok){if(!child.fault)child.fault=svc.missing?svc.missing:0x4cb480;state.frontend_ui_missing_pc=child.fault;return 0;}
+src/platform/native_runtime.cpp | native_scene_owner_models_49b870 | case 0x44c220u:{std::uint32_t v;if(!course_field(context,a[0],v))return fault(pc);return v;}
+src/platform/native_runtime.cpp | native_scene_owner_models_49b870 | case 0x44c2d0u:{std::uint32_t v;if(!read_descriptor(selected_primary(context),0,v))return fault(pc);return v;}
+src/platform/native_runtime.cpp | native_scene_owner_models_49b870 | case 0x44dbb0u:{std::uint32_t v;if(!course_world_id(context,a[0],v))return fault(pc);return v;}
+src/platform/native_runtime.cpp | native_scene_owner_models_49b870 | case 0x46bbe0u:{unsigned id{};if(!vehicle_resource_46bbe0(a[0],id))return fault(pc);return id;}
+src/platform/native_runtime.cpp | native_scene_owner_models_49b870 | else{if(pick>=6u||!exe_view().u32(0x6549b0u+list[pick]*4u,index))return fault(pc);}
+src/platform/native_runtime.cpp | native_scene_owner_models_49b870 | if(!context.race_area){if(a[0]!=0u)return fault(pc);m.map(0x7d34a8u,empty_area.data(),empty_area.size());}
+src/platform/native_runtime.cpp | native_scene_owner_models_49b870 | if(!exe_view().u32(0x6549c8u+slot*4u,index))return fault(pc);
+src/platform/native_runtime.cpp | native_scene_owner_models_49b870 | if(!exe_view().u32(0x6af268u+(k*3u+n)*4u,slot))return fault(0x505340u);
+src/platform/native_runtime.cpp | native_scene_owner_models_49b870 | if(!native_race_hud_quest_object_45c470(context,a[0],path,why)){if(start.scene_owner_fault_reason.empty())start.scene_owner_fault_reason=why;return fault(pc);}
+src/platform/native_runtime.cpp | native_scene_owner_models_49b870 | if(!scene_owner_motion_group_ready_table(context,eax,bytes))return fault(0x4f2020u);
+src/platform/native_runtime.cpp | native_scene_owner_models_49b870 | if(!start.scene_state_8421c0_known)return fault(pc);
+src/platform/native_runtime.cpp | native_scene_owner_models_49b870 | if(a[0]>3u)return fault(pc);
+src/platform/native_runtime.cpp | native_scene_owner_models_49b870 | if(a[0]>=SceneMeterIds.size())return fault(pc);
+src/platform/native_runtime.cpp | native_scene_owner_models_49b870 | if(at+4u>rs.bookkeeping.size())return fault(0x452dc5u);
+src/platform/native_runtime.cpp | native_scene_owner_models_49b870 | if(at+4u>rs.bookkeeping.size())return fault(0x452e48u);
+src/platform/native_runtime.cpp | native_scene_owner_models_49b870 | if(pick>=6u)return fault(pc);
+src/platform/native_runtime.cpp | native_scene_owner_models_49b870 | if(start.scene_owner_fault_reason.empty())start.scene_owner_fault_reason=g.error;return fault(g.fault);}
+src/platform/native_runtime.cpp | native_scene_owner_models_49b870 | if(start.scene_owner_special_driver_80fb28<0)return fault(pc);
+src/platform/native_runtime.cpp | native_scene_owner_models_49b870 | std::uint32_t id;if(!exe_view().u32(0x654868u+index*16u,id))return fault(pc);
+src/platform/native_runtime.cpp | native_scene_owner_models_49b870 | std::uint32_t id;if(!exe_view().u32(0x654868u+v*16u,id))return fault(pc);
+src/platform/native_runtime.cpp | native_title_pause_service | if(!ok){child.fault=svc.missing?svc.missing:0x4e8780;state.frontend_ui_missing_pc=child.fault;return 0;}
+src/platform/native_runtime.cpp | native_title_pause_service | if(!ok){child.fault=svc.missing?svc.missing:0x4e9360;state.frontend_ui_missing_pc=child.fault;return 0;}
+src/platform/native_runtime.cpp | native_title_pause_service | if(!ok){child.fault=svc.missing?svc.missing:0x4ea3c0;state.frontend_ui_missing_pc=child.fault;return 0;}
+src/platform/native_runtime.cpp | native_title_pause_service | if(!ok){menu.fault=svc.missing?svc.missing:(key==6?0x4c5bf0:key==7?0x4c5df0:0x4c61a0);state.frontend_ui_missing_pc=menu.fault;return 0;}
+src/platform/native_runtime.cpp | parse_event_metadata | event metadata magic mismatch
+src/platform/object_db.cpp | object_db_build_448b90 | object db: table 7CC1E0 full (the PC would overwrite 7D25E0)
+src/platform/object_db.cpp | object_db_find_448b10 | object db: hash of   shared by different handles (qsort order)
+src/platform/object_db.cpp | object_db_find_448b10 | object db: lookup past a full table (reads 7D25E0)
+src/platform/object_db.cpp | object_db_hash_448a70 | object db: name byte outside ASCII (5822D2 toupper of a negative char)
+src/platform/pc_car_reflection.cpp | car_reflection_align_40a6d0 | 414050: no 4056D0 service
+src/platform/pc_car_reflection.cpp | car_reflection_align_40a6d0 | 414050: no 44CD30 service
+src/platform/pc_car_reflection.cpp | car_reflection_align_40a6d0 | 414050: no 451C20 service
+src/platform/pc_coli0200.cpp | check_open | COLI0200 lane outside four PC roots
+src/platform/pc_input_devices.cpp | map_state | 738B48 joystick map not in the EXE ranges
+src/platform/pc_input_devices.cpp | run | %08X with ECX %08X outside the owner
+src/platform/pc_input_devices.cpp | run | 403EF0: the device slot is not a joystick
+src/platform/pc_input_devices.cpp | run | 465EB0 text 
+src/platform/pc_input_devices.cpp | run | 48EE80 outside the owner
+src/platform/pc_input_devices.cpp | run | input device heap full
+src/platform/pc_input_devices.cpp | scale_255 | 402900: GetDeviceState failed (the fake pad never fails)
+src/platform/pc_input_devices.cpp | scale_255 | 402900: button source past rgbButtons
+src/platform/pc_input_devices.cpp | scale_255 | 403800: GetDeviceState failed (the fake keyboard never fails)
+src/platform/pc_network.cpp | network_external | 465EB0 text 
+src/platform/pc_network.cpp | network_external | network: 4C05F0 on another work
+src/platform/pc_network.cpp | network_external | network: array constructor failed
+src/platform/pc_network.cpp | network_external | network: array destructor failed
+src/platform/pc_network.cpp | system_native | CreateThread: no runtime
+src/platform/pc_network.cpp | system_native | ResumeThread: no runtime
+src/platform/pc_network.cpp | system_native | difftest: CryptGenRandom length
+src/platform/pc_network_bd2.inc | ? | const auto timeout=[&]{if(std::int32_t(net.u32(o+0x5cu))>0x4b0)fail(0x2bcu);};
+src/platform/pc_network_bd2.inc | ? | divide error
+src/platform/pc_network_bd2.inc | ? | if(!(net.lookup_send_438650(o)&0xffu))fail(0x2bcu);
+src/platform/pc_network_bd2.inc | ? | if(!done){OR2_BD_ASSERT(0x60d334u,0x60d490u,0xb7u,0x5ea6b8u,0x60bbd4u,0x6080d4u)fail();}
+src/platform/pc_network_bd2.inc | ? | if(!net.u8(h+0x84u))fail(0xdu);
+src/platform/pc_network_bd2.inc | ? | if(!net.u8(ok)){fail(0x2bcu);break;}
+src/platform/pc_network_bd2.inc | ? | if((e=net.call(0x575e30u,{Z,Z}))){fail(e);break;}
+src/platform/pc_network_bd2.inc | ? | if((e=net.call(0x576650u,{X,net.u32(row),0x40u}))){fail(e);break;}
+src/platform/pc_network_bd2.inc | ? | if((e=net.call(0x576650u,{Y,net.u32(row-4u),0x40u}))){fail(e);break;}
+src/platform/pc_network_bd2.inc | ? | if((e=net.call(0x576b00u,{X,1u,Z}))){fail(e);break;}
+src/platform/pc_network_bd2.inc | ? | if((e=net.call(0x57c330u,{Y,Z,X,Z}))){fail(e);break;}
+src/platform/pc_network_bd2.inc | ? | if(n>4u){OR2_BD_ASSERT(0x60b604u,0x60b91cu,0x141u,0x5ea764u,0x5ecfb0u,0x60b8e4u)fail(r);}
+src/platform/pc_network_bd2.inc | ? | if(net.call(0x4f1f00u,{},net.u32(net.u32(0x98a6fcu)+8u))!=2u){fail(0x2bcu);break;}
+src/platform/pc_network_bd2.inc | ? | if(s!=0x2bcu)fail(s);
+src/platform/pc_network_bd2.inc | ? | if(std::int32_t(slots)<1)fail(5u);
+src/platform/pc_network_bd2.inc | ? | network: 56F190 divides by zero (the x86 #DE)
+src/platform/pc_network_bd2.inc | ? | network: 572600 divides by zero (the x86 #DE)
+src/platform/pc_network_bd2.inc | ? | network: 572880 divides by zero (the x86 #DE)
+src/platform/pc_network_bd2.inc | ? | network: 57FE90 divides by zero (the x86 #DE)
+src/platform/pc_network_lobby.inc | ? | 4E9FD0: stage outside the 5CE954 table
+src/platform/pc_network_lobby.inc | ? | network list helper %06X: missing %06X
+src/platform/pc_network_lobby.inc | ? | network: 42C370 font 9 not loaded
+src/platform/pc_network_lobby.inc | ? | network: 459AA0 text 
+src/platform/pc_network_native.inc | ? | network: native scratch stack overflow
+src/platform/pc_network_tick.inc | ? | if(kind==1u){p32(L(0x10),1);if(ws(SetSockOpt,{sock,0xffffu,0x20u,L(0x10),4u}))return fail();}
+src/platform/pc_network_tick.inc | ? | if(std::int32_t(ws(Bind,{u32(slot),L(0),0x10u}))<0)return fail();
+src/platform/pc_network_tick.inc | ? | if(std::int32_t(ws(IoctlSocket,{u32(slot),0x8004667eu,L(0x14)}))<0)return fail();
+src/platform/pc_pmt_loader.cpp | upload | PMT buffer Lock failed (the PC would copy through an invalid pointer)
+src/platform/pc_pmt_loader.cpp | video_bytes | PMT video section
+src/platform/pc_render_flush.cpp | PcRenderGlobals::w_search | unaligned PC renderer global
+src/platform/pc_render_flush.cpp | exe_u | 404700 declaration without elements
+src/platform/pc_render_flush.cpp | exe_u | 405890 entry bank not loaded
+src/platform/pc_render_flush.cpp | exe_u | 405890 matrix pool
+src/platform/pc_render_flush.cpp | exe_u | 405890 palette
+src/platform/pc_render_flush.cpp | exe_u | 405890 pointer array
+src/platform/pc_render_flush.cpp | exe_u | 408C80 bank without texture table (uninitialised on the PC)
+src/platform/pc_render_flush.cpp | exe_u | 408C80 colour texture bank not loaded
+src/platform/pc_render_flush.cpp | exe_u | 40ECC0: animation value outside morph_var.dat
+src/platform/pc_render_flush.cpp | exe_u | PC renderer global outside the modelled ranges
+src/platform/pc_render_flush.cpp | render_environment_40d840 | 40D840 environment index
+src/platform/pc_render_flush.cpp | render_material_census | census bank not loaded
+src/platform/pc_render_flush.cpp | render_normal_cube_420b80 | 420B80: cube map surface lock failed
+src/platform/pc_render_flush.cpp | render_queue_flush_4052c0 | 4052C0 undo bank not loaded
+src/platform/pc_render_queue.cpp | bank_of |  object bank not loaded
+src/platform/pc_render_queue.cpp | matrix_slot_404a80 | 404A80 matrix pool slot
+src/platform/pc_render_queue.cpp | render_node_visible_404b00 | 405360 immediate mode without a 4052C0 owner
+src/platform/pc_render_queue.cpp | render_node_visible_404b00 | 405450 morph target in another bank (descriptor +10 is b's bank)
+src/platform/pc_render_queue.cpp | render_node_visible_404b00 | 405580 matrix pool
+src/platform/pc_render_queue.cpp | walk_404d10 | 899560 node stack
+src/platform/pc_render_queue.cpp | walk_descriptor | immediate mode without a 4052C0 owner
+src/platform/pc_scene_renderer.cpp | PcSceneRenderer::environment_frame_44a890 | 44A890 table-0 gate needs the 49EED0 demo round
+src/platform/pc_scene_renderer.cpp | PcSceneRenderer::environment_frame_44a890 | 44A890 table-2 gate needs the 49B2D0 timer
+src/platform/pc_scene_renderer.cpp | PcSceneRenderer::object_shaders_4103f0 | 4103F0: resource outside the 7C2800 bank table
+src/platform/pc_scene_renderer.cpp | PcSceneRenderer::run_frame | 43FB40 kind query needs the event work
+src/platform/pc_shadow_volume.cpp | layout_word | 46BA20 model outside 5B2F68's thirty layouts
+src/platform/pc_shadow_volume.cpp | shadow_edge_421850 | 421850 vertex outside the vertex buffer
+src/platform/pc_shadow_volume.cpp | shadow_edges_4211f0 | 4211F0 index outside the index buffer
+src/platform/pc_shadow_volume.cpp | shadow_edges_4211f0 | 4211F0 vertex outside the vertex buffer
+src/platform/pc_shadow_volume.cpp | shadow_edges_4211f0 | 4211F0: shadow model buffer not lockable
+src/platform/pc_shadow_volume.cpp | shadow_silhouette_421740 | 421740: shadow model vertex buffer not lockable
+src/platform/pc_sound_tables.inc | build_sound_tables | ICS layers exceed 130
+src/platform/pc_sound_tables.inc | build_sound_tables | sound bank id lists exceed 2213 entries
+src/platform/pc_sound_tables.inc | build_sound_tables | unexpected ICS layer count
+src/platform/pc_sound_tables.inc | build_sound_tables | unexpected PC sound tables
+src/platform/pc_sprite_2d.cpp | draw_42a3a0 | if(!pc_texture_logical_size(*c.d,tex,0,tw,th))throw Fault{0x42a3dcu,tex};
+src/platform/pc_sprite_2d.cpp | draw_42a3a0 | if(!pc_texture_logical_size(*c.d,tex,0,w2,h2))throw Fault{0x42a444u,tex};
+src/platform/pc_sprite_2d.cpp | fld_fstp | if(index>=b.textures.size())throw Fault{0x42a052u,token}; // the PC reads past its texture array
+src/platform/pc_sprite_2d.cpp | frame_48bba0 | if(idx<0)throw Fault{0x48bbdeu,std::uint32_t(idx)}; // the PC indexes before the frame table
+src/platform/pc_sprite_2d.cpp | image_42a0a0 | if(!pc_texture_logical_size(*c.d,tex,0,W,H))throw Fault{0x42a116u,tex};
+src/platform/pc_sprite_2d.cpp | image_42a0a0 | if(index>=s.banks[bank].textures.size())throw Fault{0x42a0f3u,token};
+src/platform/pc_sprite_2d.cpp | image_42c2f0 | if(at+0x1c>b.header.size())throw Fault{0x42c324u,token};
+src/platform/pc_sprite_2d.cpp | latch | ++s.missing_counts[pc];if(!s.missing){s.missing=pc;s.fault=address;}
+src/platform/pc_sprite_2d.cpp | mask_42a800 | if(!driving::pc_d3dx_matrix_inverse(inv,mm))throw Fault{0x42a976u,r}; // the PC would use uninitialised stack
+src/platform/pc_sprite_2d.cpp | mask_42a800 | if(!pc_texture_logical_size(d,t,0,w,h))throw Fault{0x42a8c7u,t};
+src/platform/pc_sprite_2d.cpp | mask_42a800 | if(count>=4)throw Fault{0x42a8a0u,r}; // the PC's stack arrays hold 4 stages
+src/platform/pc_sprite_2d.cpp | pc_image_42d300 | if(index>=s.banks[bank].textures.size())throw Fault{0x42d3f9u,rd32(t.data())}; // the PC reads past its texture array
+src/platform/pc_sprite_2d.cpp | pc_image_group_42d5f0 | if(entry+0x10>b.header.size())throw Fault{0x42d680u,token};
+src/platform/pc_sprite_2d.cpp | pc_image_group_42d5f0 | if(group+8>b.header.size())throw Fault{0x42d634u,token};
+src/platform/pc_sprite_2d.cpp | pc_sprani_render_429460 | ++s.missing_counts[0x429460u];if(!s.missing){s.missing=0x429460u;s.fault=root;}
+src/platform/pc_sprite_2d.cpp | pc_sprani_render_429460 | ++s.missing_counts[f.pc];if(!s.missing){s.missing=f.pc;s.fault=f.address;}
+src/platform/pc_sprite_2d.cpp | pc_sprite_bank_load_animation | ani component
+src/platform/pc_sprite_2d.cpp | pc_sprite_bank_load_animation | ani footage
+src/platform/pc_sprite_2d.cpp | pc_sprite_bank_load_animation | ani frame
+src/platform/pc_sprite_2d.cpp | pc_sprite_bank_load_animation | ani layer
+src/platform/pc_sprite_2d.cpp | pc_sprite_bank_load_animation | ani scene
+src/platform/pc_sprite_2d.cpp | pc_sprite_bank_load_animation | ani scene table
+src/platform/pc_sprite_2d.cpp | pc_sprite_pool_display_428170 | catch(const Fault& f){OR2_PORT_FAULT();++s.missing_counts[f.pc];if(!s.missing){s.missing=f.pc;s.fault=f.address;}driving::pc_matrix_pop(st);continue;}
+src/platform/pc_sprite_2d.cpp | quad_42be60 | if(!pc_texture_logical_size(*c.d,tex,0,W,H))throw Fault{0x42be72u,tex};
+src/platform/pc_sprite_2d.cpp | size_42ddf0 | if(!tex||!c.d||!pc_texture_logical_size(*c.d,tex,0,tw,th))throw Fault{0x42de2bu,token}; // the PC calls through the texture object
+src/platform/pc_vehicle_display.cpp | vehicle_draw_calls_execute | shadow volume leaf without a report
+src/platform/pc_vehicle_display.cpp | vehicle_draw_calls_execute | vehicle draw matrix stack
+src/platform/pc_vertex_shader_setup.cpp | link_vertex_shader_40e140 | 40F4E0 shader cache full
+src/platform/pc_vertex_shader_setup.cpp | stream1_declaration | 4101C0 FVF declaration
+src/platform/pc_vertex_shader_setup.cpp | stream1_declaration | 4101C0 declaration
+src/platform/pc_vertex_shader_setup.cpp | type_size | FVF declaration
+src/platform/race_area.cpp | PcRaceMemory::at_slow |  (read-only)
+src/platform/race_area.cpp | PcRaceMemory::at_slow | const auto* r=find(a,n);if(!r)throw PcRaceUnmapped(a,n);
+src/platform/race_area.cpp | PcRaceMemory::build | PcRaceMemory: sweep table differs from the reference
+src/platform/race_area.cpp | race_area_map_tables | race area: display without draw list
+src/platform/race_area.cpp | race_area_map_tables | race area: no service for PC call
+src/platform/race_area_runtime.cpp | execute | 4044C0 without a 4044A0
+src/platform/race_area_runtime.cpp | execute | 405360: enhancement node list   replaced before its draw
+src/platform/race_area_runtime.cpp | map_pmt_guest_images | OR2_LOCKSTEP_PMT: the PMT images exceed their window
+src/platform/race_area_runtime.cpp | native_race_area | road table   (  bytes) overruns its region
+src/platform/race_area_runtime.cpp | native_race_area | road table  : 
+src/platform/race_area_runtime.cpp | native_race_area | road table  : no retail store
+src/platform/race_area_runtime.cpp | native_race_area_bind_records | 44E590 entered in state 0: needs the PC ECX
+src/platform/race_area_runtime.cpp | native_race_area_bind_records | course record table not identified (7D33BC)
+src/platform/race_area_runtime.cpp | native_race_area_bind_records | if(!o.fault_pc&&o.fault.empty())o.fault=why;
+src/platform/race_area_runtime.cpp | native_race_area_bind_records | sky work token mismatch
+src/platform/race_area_runtime.cpp | race_manager_service | 7F1930 with a network manager
+src/platform/race_area_runtime.cpp | race_manager_service | 7F1930/7F1884 with a network manager
+src/platform/race_area_runtime.cpp | race_manager_service | : 
+src/platform/race_area_runtime.cpp | race_manager_service | : larger than the synthetic window
+src/platform/race_area_runtime.cpp | race_manager_service | PC  : 
+src/platform/race_area_runtime.cpp | race_manager_service | camera course query needs the renderer matrices
+src/platform/race_area_runtime.cpp | race_manager_service | case 0x4f21c0:routed(pc);if(!native_rob_motion_group_release_4f21c0(c,a[0]))missing_value(pc,c.race.robots.motion_tables.error);return 0u;
+src/platform/race_area_runtime.cpp | race_manager_service | collision lane outside 0..3
+src/platform/race_area_runtime.cpp | race_manager_service | course type outside 0..3
+src/platform/race_area_runtime.cpp | race_manager_service | dynamic object event   outside 15C..165
+src/platform/race_area_runtime.cpp | race_manager_service | file   unreadable: 
+src/platform/race_area_runtime.cpp | race_manager_service | if(!native_race_hud_service(c,pc,a.data(),k.argc,eax,why))missing_value(pc,why);
+src/platform/race_area_runtime.cpp | race_manager_service | if(!void_service(pc))missing_value(pc,why);
+src/platform/race_area_runtime.cpp | race_manager_service | if(pc==0x429920&&!native_sprani_bind_bank(c,a[0],err))missing_value(pc,err);
+src/platform/race_area_runtime.cpp | race_manager_service | no free async slot (44F920 returns 0: the PC then returns a null slot)
+src/platform/race_area_runtime.cpp | race_manager_service | no renderer (bank object count)
+src/platform/race_area_runtime.cpp | race_manager_service | no renderer (bank objects)
+src/platform/race_area_runtime.cpp | race_manager_service | no retail store for 
+src/platform/race_area_runtime.cpp | race_manager_service | readiness not owned
+src/platform/race_area_runtime.cpp | race_manager_service | resource 
+src/platform/race_area_runtime.cpp | race_manager_service | stage-object lane   outside 0..2
+src/platform/race_asset_pack.cpp | ? | void fail(std::string* error,const char* message){if(error)*error=message;}
+src/platform/race_asset_pack.cpp | race_asset_pointer | RaceAssignment.bin read mismatch
+src/platform/race_asset_pack.cpp | race_asset_pointer | Races.bin read mismatch
+src/platform/race_asset_pack.cpp | race_asset_pointer | Races.bin size outside bounds
+src/platform/race_asset_pack.cpp | race_asset_pointer | cannot open RaceAssignment.bin
+src/platform/race_asset_pack.cpp | race_asset_pointer | cannot open Races.bin
+src/platform/race_asset_pack.cpp | race_asset_pointer | cannot size RaceAssignment.bin
+src/platform/race_asset_pack.cpp | race_asset_pointer | cannot size Races.bin
+src/platform/race_asset_pack.cpp | race_asset_pointer | null RaceAssignment.bin path
+src/platform/race_asset_pack.cpp | race_asset_pointer | null Races.bin path
+src/platform/race_autoscene.cpp | draw_4b5750 | if(!c.draws)throw PcAutosceneUnported{0x405360u};
+src/platform/race_course_passes.cpp | exe_bytes | if(address<PcSceneEffectsState::WorkBase||std::size_t(at)+bytes>w.size())throw PcRaceUnmapped(address,bytes);
+src/platform/race_course_passes.cpp | exe_bytes | if(index>=b.textures.size())throw PcRaceUnmapped(0x0fc00000u+index*4u,4);
+src/platform/race_course_passes.cpp | headlight_40c550 | if(!(p.r.vehicle_camera&&p.r.vehicle_camera(vehicle,camera)&&vehicle.size()))throw PcRaceUnmapped(0x799d18u,4); // read first on the PC
+src/platform/race_course_passes.cpp | load_flare_table | sun pass: 4056D0 bank not loaded
+src/platform/race_course_passes.cpp | load_flare_table | sun pass: 448810 bank not loaded
+src/platform/race_course_passes.cpp | load_flare_table | sun pass: race manager accessor
+src/platform/race_course_passes.cpp | shadow_map_422820 | if(out_address<PcSceneEffectsState::WorkBase||std::size_t(at)+64>w.size())throw PcRaceUnmapped(out_address,64);
+src/platform/race_course_passes.cpp | sun_flare_40cbc0 | if(!(p.r.vehicle_camera&&p.r.vehicle_camera(sun.car,sun.cam)))throw PcRaceUnmapped(0x79f574u,4);
+src/platform/race_end_runtime.cpp | format_42cce0 | 42CCE0 format not modelled: 
+src/platform/race_end_runtime.cpp | guest_format | sprintf: missing argument
+src/platform/race_end_runtime.cpp | native_race_end_event_invoke | event 8 work is not the player car
+src/platform/race_end_runtime.cpp | run_end | 2D image outside a display
+src/platform/race_end_runtime.cpp | run_end | 2D image record outside a display
+src/platform/race_end_runtime.cpp | run_end | 41C420:  41FB10: 
+src/platform/race_end_runtime.cpp | run_end | 443060 on another object
+src/platform/race_end_runtime.cpp | run_end | 443EA0 on another object
+src/platform/race_end_runtime.cpp | run_end | 457940: CommRace 456790: 
+src/platform/race_end_runtime.cpp | run_end | 47EE70: 
+src/platform/race_end_runtime.cpp | run_end | 47EF30: 
+src/platform/race_end_runtime.cpp | run_end | 48C5F0: message box display refused
+src/platform/race_end_runtime.cpp | run_end | 48D420: message box input refused
+src/platform/race_end_runtime.cpp | run_end | 4A7C50 neither native nor translated
+src/platform/race_end_runtime.cpp | run_end | 4F6E40 on another car
+src/platform/race_end_runtime.cpp | run_end | 7F1930/7F1884 with a network manager
+src/platform/race_end_runtime.cpp | run_end | 7F1C80 outside the NAVI block
+src/platform/race_end_runtime.cpp | run_end | 7F9460 manager method neither native nor translated
+src/platform/race_end_runtime.cpp | run_end | AUTOSCENE: 
+src/platform/race_end_runtime.cpp | run_end | CommRace block
+src/platform/race_end_runtime.cpp | run_end | HUD draw outside a display
+src/platform/race_end_runtime.cpp | run_end | OutrunMiles.bin: category blob rejected
+src/platform/race_end_runtime.cpp | run_end | Races record outside Races.bin
+src/platform/race_end_runtime.cpp | run_end | Races.bin not loaded
+src/platform/race_end_runtime.cpp | run_end | SCN_EFC (event 387) work not open
+src/platform/race_end_runtime.cpp | run_end | SCN_EFC setter
+src/platform/race_end_runtime.cpp | run_end | SPRANI bank  : 
+src/platform/race_end_runtime.cpp | run_end | Scripts/bin/OutrunMiles.bin OutrunMiles.bin: 
+src/platform/race_end_runtime.cpp | run_end | car id
+src/platform/race_end_runtime.cpp | run_end | car shadow of another car
+src/platform/race_end_runtime.cpp | run_end | case 0x4299a0u:if(e.bank_pending_failed)throw EndUnported(0x4299a0u,e.bank_error);return 1u;
+src/platform/race_end_runtime.cpp | run_end | course world id
+src/platform/race_end_runtime.cpp | run_end | delete of an unknown block
+src/platform/race_end_runtime.cpp | run_end | digits 4BA9D0: missing   unmapped 
+src/platform/race_end_runtime.cpp | run_end | digits outside a display
+src/platform/race_end_runtime.cpp | run_end | ghost module:  :: 467A50 / 466DD0 run in the ghost module (C15); a ghost module failure stops as the former unported END path did
+src/platform/race_end_runtime.cpp | run_end | glow record 8A8C18 not bound
+src/platform/race_end_runtime.cpp | run_end | lap time
+src/platform/race_end_runtime.cpp | run_end | message box outside 836D30
+src/platform/race_end_runtime.cpp | run_end | message box outside a display
+src/platform/race_end_runtime.cpp | run_end | message box without fonts / text
+src/platform/race_end_runtime.cpp | run_end | mode   outside the mode table
+src/platform/race_end_runtime.cpp | run_end | motion group  : 
+src/platform/race_end_runtime.cpp | run_end | network manager present
+src/platform/race_end_runtime.cpp | run_end | no AREA owner for the bank objects
+src/platform/race_end_runtime.cpp | run_end | no category blob
+src/platform/race_end_runtime.cpp | run_end | no renderer for the bank objects
+src/platform/race_end_runtime.cpp | run_end | no renderer for the light records
+src/platform/race_end_runtime.cpp | run_end | no retail store
+src/platform/race_end_runtime.cpp | run_end | no selected Races record
+src/platform/race_end_runtime.cpp | run_end | object db not built
+src/platform/race_end_runtime.cpp | run_end | race manager accessor refused
+src/platform/race_end_runtime.cpp | run_end | race text outside a display
+src/platform/race_end_runtime.cpp | run_end | race text outside the font
+src/platform/race_end_runtime.cpp | run_end | race text width without a font
+src/platform/race_end_runtime.cpp | run_end | race text without a font
+src/platform/race_end_runtime.cpp | run_end | race text: font not loaded
+src/platform/race_end_runtime.cpp | run_end | racer table 80FB20 shorter than its count
+src/platform/race_end_runtime.cpp | run_end | record table on another object
+src/platform/race_end_runtime.cpp | run_end | request object sprite resource
+src/platform/race_end_runtime.cpp | run_end | request row 4BB9E0: missing   unmapped 
+src/platform/race_end_runtime.cpp | run_end | request row outside a display
+src/platform/race_end_runtime.cpp | run_end | resource 
+src/platform/race_end_runtime.cpp | run_end | sector banners 4BE020/4BE150
+src/platform/race_end_runtime.cpp | run_end | sector banners outside a display
+src/platform/race_end_runtime.cpp | run_end | sprite draw outside a display
+src/platform/race_end_runtime.cpp | run_end | text   not loaded
+src/platform/race_end_runtime.cpp | run_end | total time
+src/platform/race_end_runtime.cpp | run_end | unexpected category
+src/platform/race_end_runtime.cpp | run_end | unexpected category file
+src/platform/race_ending.cpp | draw | ending: display without a draw list
+src/platform/race_ghost_car.cpp | ghost_car_init_4ad000 | 4874F0: car work too small
+src/platform/race_ghost_car.cpp | record_car_control_4ad080 | ghost car display without a draw list
+src/platform/race_ghost_car.cpp | record_car_init_4ad1f0 | 4874F0: car work too small
+src/platform/race_ghosts_runtime.cpp | native_ghost_car_display | Races record outside Races.bin
+src/platform/race_ghosts_runtime.cpp | native_ghost_car_invoke | ghost car callback outside events 9..12
+src/platform/race_ghosts_runtime.cpp | run_ghost | 43F370: course type without a length table
+src/platform/race_ghosts_runtime.cpp | run_ghost | 43F370: polygon outside the length table
+src/platform/race_ghosts_runtime.cpp | run_ghost | 4B5FD0 needs the active AUTOSCENE work 799CA0
+src/platform/race_ghosts_runtime.cpp | run_ghost | ghost car work outside 7815A0..
+src/platform/race_ghosts_runtime.cpp | run_ghost | ghost files: bad handle
+src/platform/race_ghosts_runtime.cpp | run_ghost | ghost files: read past the file
+src/platform/race_ghosts_runtime.cpp | run_ghost | ghost heap: allocation size 
+src/platform/race_ghosts_runtime.cpp | run_ghost | ghost heap: every window in use
+src/platform/race_ghosts_runtime.cpp | run_ghost | ghost module: 440180 init callback not a ghost car
+src/platform/race_ghosts_runtime.cpp | run_ghost | ghost module: 440200 destroy callback not a ghost car
+src/platform/race_ghosts_runtime.cpp | run_ghost | ghost module: race manager accessor refused
+src/platform/race_hud_navi.cpp | NaviPubGlobals::map | if(!s.matrices)return n.fail(0x4295f6);
+src/platform/race_hud_navi.cpp | NaviPubGlobals::map | if(!s.sprites||!s.sprani||!s.scene_draws||!s.blend_9564e0)return n.fail(0x428af0);
+src/platform/race_hud_navi.cpp | car_blocks | if(idx>=6)return n.fail(0x4bc478); // [esp+ebp*4+0x14] beyond the six car pointers
+src/platform/race_hud_navi.cpp | countdown_4bda30 | if(var>=3u&&var<=4u&&m.u8(0x7de784))return n.fail(0x4bda5f);
+src/platform/race_hud_navi.cpp | course_objects_45db70 | if(kind-5u<=0x11u&&Case[kind-5u]!=2u)return n.fail(0x45d950u);
+src/platform/race_hud_navi.cpp | course_objects_45db70 | if(kind==0xau||kind==0x22u||kind==0x39u)return n.fail(0x43f2f0u);
+src/platform/race_hud_navi.cpp | cvtt | bool fail(std::uint32_t pc){if(!s.missing)s.missing=pc;return false;}
+src/platform/race_hud_navi.cpp | cvtt | if(!s.sprites){fail(0x428320);return -1;}
+src/platform/race_hud_navi.cpp | cvtt | if(!s.sprites){fail(0x428460);return -1;}
+src/platform/race_hud_navi.cpp | cvtt | if(!s.sprites->set_speed(std::uint32_t(h),v))fail(0x428800);}
+src/platform/race_hud_navi.cpp | cvtt | if(h<0)return;if(!s.sprites){fail(0x428800);return;}
+src/platform/race_hud_navi.cpp | cvtt | if(v==3u||v==4u){if(!s.lan_rank||!s.lan_rank(s.lan_user,id,out))return fail(0x45a2d6);out&=0xffu;return true;}
+src/platform/race_hud_navi.cpp | cvtt | std::uint32_t player_count_496440(){if(variant()==4u){fail(0x456e30);return 0;}return racer_count();}
+src/platform/race_hud_navi.cpp | drift_stages_4be270 | if(row>=5)return n.fail(0x4be3cc);
+src/platform/race_hud_navi.cpp | drift_stages_4be270 | if(stage>=15)return n.fail(0x4be363); // 836178 table read past its end
+src/platform/race_hud_navi.cpp | guarded | catch(const PcRaceUnmapped& e){OR2_PORT_FAULT();if(!s.missing)s.missing=0xfa000000u;s.fault=e.address;return false;}
+src/platform/race_hud_navi.cpp | lan_markers_4bb300 | if(!n.s.matrices)return n.fail(0x4bb3a2);
+src/platform/race_hud_navi.cpp | lan_markers_4bb300 | if(slot>=6u)return n.fail(0x4bb5c5); // past the six colours of the frame
+src/platform/race_hud_navi.cpp | lap_4b9630 | if(var==3u||var==4u)return n.fail(0x4b96aa);
+src/platform/race_hud_navi.cpp | line_of_sight_4ba0e0 | if(!(L>X87(0.0001)))return n.fail(0x40f0ce); // S would keep uninitialised stack words
+src/platform/race_hud_navi.cpp | line_of_sight_4ba0e0 | if(!n.s.ground_43eb60(n.s.user,0x100,p,flags))return n.fail(0x43eb60);
+src/platform/race_hud_navi.cpp | line_of_sight_4ba0e0 | if(!n.s.ground_43eb60)return n.fail(0x43eb60);
+src/platform/race_hud_navi.cpp | marker_4bbc70 | if(!n.s.matrices)return n.fail(0x4bbd91);
+src/platform/race_hud_navi.cpp | marker_4bbc70 | if(slot>=15u)return n.fail(0x4bc204); // past the two token tables of the frame
+src/platform/race_hud_navi.cpp | marker_4bbc70 | if(std::uint8_t(rk)>3u)return n.fail(0x4bc2c6); // layer table {3,2,1,0} read past its end
+src/platform/race_hud_navi.cpp | messages_456540 | if(!msg)return n.fail(0x465eb0);
+src/platform/race_hud_navi.cpp | navi_pub_control_4bcc40_impl | }else if(var==2u){if(!s.heart||!s.heart(s.heart_user,0x464d20u))return n.fail(0x464d20);}
+src/platform/race_hud_navi.cpp | navi_pub_display_4beb00_impl | if(!s.heart||!s.heart(s.heart_user,0x462cd0u))return n.fail(0x462cd0);}
+src/platform/race_hud_navi.cpp | navi_pub_display_4beb00_impl | if(!s.heart||!s.heart(s.heart_user,0x46c220u))return n.fail(0x46c220);
+src/platform/race_hud_navi.cpp | navi_pub_display_4beb00_impl | if(!s.heart||!s.heart(s.heart_user,0x46c220u))return n.fail(0x46c220); // 46C220 -> 481A40 (request manager)
+src/platform/race_hud_navi.cpp | navi_pub_display_4beb00_impl | if(!s.heart||!s.heart(s.heart_user,0x46ed20u))return n.fail(0x46ed20); // 46ED20 pair markers (state 9)
+src/platform/race_hud_navi.cpp | navi_pub_display_4beb00_impl | if(md==0xdu){m.put32(0x842c10,0);if(!s.heart||!s.heart(s.heart_user,0x46ed20u))return n.fail(0x46ed20);return !s.missing;}
+src/platform/race_hud_navi.cpp | navi_rival_labels_4bad20_impl | divisor=m.i16(0x804388);if(divisor==0)return n.fail(0x4bad5c);
+src/platform/race_hud_navi.cpp | navi_rival_labels_4bad20_impl | if(!s.matrices)return n.fail(0x4baeaa);
+src/platform/race_hud_navi.cpp | navi_rival_labels_4bad20_impl | if(count==list.size())return n.fail(0x4badc3);
+src/platform/race_hud_navi.cpp | quest_45e050 | if(bad)return n.fail(0x45e0c5);
+src/platform/race_hud_navi.cpp | request_row_4bb9e0 | if(row>=5u)return n.fail(0x4bba18); // token table read past the frame
+src/platform/race_hud_navi.cpp | requests_4bcd50 | if(!n.s.sprites)return n.fail(0x428880);
+src/platform/race_hud_navi.cpp | route_451350 | if(v>=0&&std::int32_t(lvl)<14){m.put32(0x7d39a0+lvl*4u,std::uint32_t(v));if(n.variant()==4u)return n.fail(0x456d20);}
+src/platform/race_hud_navi.cpp | sector_list_4be150 | if(k>=4)return n.fail(0x4be1b7); // token table read past its end
+src/platform/race_hud_navi.cpp | sector_points_4be0b0 | if(!v){if(k>=4)return n.fail(0x4be0f7);continue;} // 495500 past the four sectors
+src/platform/race_hud_navi.cpp | sight_4babf0 | if(!n.s.ground_43eb60(n.s.user,0x100,p,flags))return n.fail(0x43eb60);
+src/platform/race_hud_navi.cpp | sight_4babf0 | if(!n.s.ground_43eb60)return n.fail(0x43eb60);
+src/platform/race_hud_navi.cpp | sight_4babf0 | if(!n.s.matrices)return n.fail(0x4bac21);
+src/platform/race_hud_navi.cpp | stages_4be4b0 | if(row>=5)return n.fail(0x4be5b8);
+src/platform/race_hud_navi.cpp | stages_4be4b0 | if(row>=5)return n.fail(0x4be958);
+src/platform/race_hud_navi.cpp | target_marker_4bbaf0 | if(!n.s.matrices)return n.fail(0x4bbb51);
+src/platform/race_input.cpp | pc_input_joystick_config | 7D6880 joystick configuration outside 5A7B50
+src/platform/race_input.cpp | row | 7C24CB steering option outside 5A7C30
+src/platform/race_input.cpp | word_at | input axis index outside the device record
+src/platform/race_manager.cpp | RaceManagerState::put32 | race manager write outside 7D3650..7D39FF
+src/platform/race_manager.cpp | RaceManagerState::put8 | race manager write outside 7D3650..7D39FF
+src/platform/race_manager.cpp | RaceManagerState::u32 | race manager read outside 7D3650..7D39FF
+src/platform/race_manager.cpp | RaceManagerState::u8 | race manager read outside 7D3650..7D39FF
+src/platform/race_manager.cpp | RaceManagerWorld::open | race manager event open byte not provided
+src/platform/race_manager.cpp | RaceManagerWorld::work | race manager event work not provided
+src/platform/race_manager.cpp | find_stage_44c8d0 | stage records not provided
+src/platform/race_manager.cpp | race_extended_time_44dc70 | area time table index outside 7D2E98 table
+src/platform/race_manager.cpp | race_extended_time_44dc70 | area time table not provided
+src/platform/race_manager.cpp | sector_bounds | 450E10 negative stage number
+src/platform/race_manager.cpp | sector_bounds | 450E10 stage number outside embedded 5A4518 table
+src/platform/race_manager_runtime.cpp | ? | 447F60: code outside the common save
+src/platform/race_manager_runtime.cpp | ? | 467190 needs the race matrix stack
+src/platform/race_manager_runtime.cpp | ? | 467E00 needs the race matrix stack
+src/platform/race_manager_runtime.cpp | ? | 48B3A0: route 451350
+src/platform/race_manager_runtime.cpp | ? | 48B3D0: total time 450580
+src/platform/race_manager_runtime.cpp | ? | 495B30 without a mission record (the PC reads [0+2C/1C])
+src/platform/race_manager_runtime.cpp | ? | 8421C0 unknown (event-function 0x21 owner not ported)
+src/platform/race_manager_runtime.cpp | ? | CommRace save without the matrix stack
+src/platform/race_manager_runtime.cpp | ? | course type   outside 0..3
+src/platform/race_manager_runtime.cpp | ? | event   is open: its work   has no native owner (callbacks  / / , flags  )
+src/platform/race_manager_runtime.cpp | ? | event 8 work token   is not the car work 7804B0
+src/platform/race_manager_runtime.cpp | ? | goal side test without the matrix stack
+src/platform/race_manager_runtime.cpp | ? | if(!native_ghost_goal_467190(c,*matrices))fault(0x467190u,native_race_ghosts(c).error);routed(0x467190u);}
+src/platform/race_manager_runtime.cpp | ? | if(!native_ghost_restart_467e00(c,*matrices))fault(0x467e00u,native_race_ghosts(c).error);routed(0x467e00u);}
+src/platform/race_manager_runtime.cpp | ? | mission record 83637C outside Races.bin
+src/platform/race_manager_runtime.cpp | ? | no matrix stack for 43E3B0
+src/platform/race_manager_runtime.cpp | ? | ranking without the matrix stack
+src/platform/race_manager_runtime.cpp | ? | record +1C pointer not relocated
+src/platform/race_manager_runtime.cpp | latch | if(!m.latched){m.latched=true;m.fault_pc=pc;m.fault_frame=m.frame;m.fault=why;
+src/platform/race_manager_runtime.cpp | native_race_manager_call | race manager accessor  : missing argument
+src/platform/race_modes.cpp | ? | modes: no service for PC call
+src/platform/race_name_entry.cpp | board_input_4b1010 | if(typed>4u)throw PcRaceEndUnreachable{0x4b1377u};
+src/platform/race_name_entry.cpp | board_slots | if(typed>5u)throw PcRaceEndUnreachable{0x4b12f0u}; // the PC frames come from an uninitialised local
+src/platform/race_name_entry.cpp | guest_format_int | if(at==std::string::npos||f.find('%',at+1)!=std::string::npos||f.back()!='d')throw PcRaceEndUnreachable{format};
+src/platform/race_particles_draw.cpp | particles_display_41bd10 | particles: display without device
+src/platform/race_particles_effects.cpp | texchg_ctrl_420180 | particles: 420180 divide by zero (the PC faults)
+src/platform/race_particles_effects.cpp | texchg_ctrl_4203e0 | particles: 4203E0 divide by zero (the PC faults)
+src/platform/race_player_car.cpp | ? | EXE table outside the embedded ranges
+src/platform/race_player_car.cpp | ? | void fail(std::uint32_t pc,const char* why){if(!failed){failed=true;w.last_error_pc=pc;w.last_error=why;}}
+src/platform/race_player_car.cpp | arcade_475670_body | if(!native_race_traffic_car_call(c,0x46e4b0u,Car,matrices,r,error)){f.fail(0x46e4b0u,error.c_str());return false;}
+src/platform/race_player_car.cpp | arcade_475670_body | if(!native_race_traffic_car_call(c,0x504e70u,Car,matrices,r,error)){f.fail(0x504e70u,error.c_str());return false;}
+src/platform/race_player_car.cpp | arcade_475670_body | if(tilt&&!native_race_traffic_car_call(c,0x46e740u,Car,matrices,r,error)){f.fail(0x46e740u,error.c_str());return false;}
+src/platform/race_player_car.cpp | common_service | 4866C0 model outside the constructor table
+src/platform/race_player_car.cpp | common_service | 4B5FD0 needs the active AUTOSCENE work 799CA0
+src/platform/race_player_car.cpp | game_service | 457770 LAN progress (race traffic latched)
+src/platform/race_player_car.cpp | game_service | 45A2B0 LAN rank (race traffic latched)
+src/platform/race_player_car.cpp | game_service | no driving data
+src/platform/race_player_car.cpp | race_player_car_pas_475720 | 43D390 course type
+src/platform/race_player_car.cpp | race_player_car_pas_475720 | 43EB60 special output
+src/platform/race_player_car.cpp | race_ready_4963e0 | 4963E0 network record outside 84A208..
+src/platform/race_player_car.cpp | race_ready_4963e0 | 4963E0 record outside the Races view
+src/platform/race_records.cpp | records_advance_47fd40 | 47FD40: record sample interval 0 (IDIV)
+src/platform/race_records.cpp | records_encode_47f330 | 47F330: interval 0 (DIV)
+src/platform/race_records.cpp | records_init_480fe0 | 480130 record path longer than the PC buffer
+src/platform/race_records.cpp | records_play_480220 | 480220: record sample interval 0 (DIV)
+src/platform/race_records.cpp | records_ranking_47ef30 | 47EF30: a stage flag 47EE70 did not write (PC stack garbage)
+src/platform/race_requests.cpp | ? | 50E560: no A sign to count (the original loops forever)
+src/platform/race_requests.cpp | ? | request manager: native frame stack overflow
+src/platform/race_requests.cpp | ? | request manager: too many PC call arguments
+src/platform/race_robots.cpp | cvtt | race robots: no service for PC call
+src/platform/race_robots.cpp | race_robot_driver_chara_487ee0 | race robots: 487EE0 index [7C2400] outside its 6-entry stack list
+src/platform/race_robots.cpp | race_robot_flagman_control_488820 | 487F50: licence slot 7C2400 outside 0..5
+src/platform/race_robots_runtime.cpp | native_race_robots_invoke | robot files: bad file handle
+src/platform/race_robots_runtime.cpp | native_race_robots_invoke | robot files: heap exhausted
+src/platform/race_robots_runtime.cpp | native_race_robots_invoke | robot files: read past the file
+src/platform/race_robots_runtime.cpp | native_rob_motion_group_release_4f21c0 | 4F21C0: group outside the 63 slots
+src/platform/race_robots_runtime.cpp | native_rob_motion_group_request_4f2020 | 4F2020: group outside the 63 slots
+src/platform/race_robots_runtime.cpp | run | AUTOSCENE script heap exhausted
+src/platform/race_robots_runtime.cpp | run | else if(!(payload>=NativeRaceRobots::AutosceneFileBase&&payload<NativeRaceRobots::AutosceneFileEnd)){++r.missing[k.pc];throw RobotMissing(k.pc);}
+src/platform/race_robots_runtime.cpp | run | if(!bank){++r.missing[0x448810u];throw RobotMissing(0x448810u);}
+src/platform/race_robots_runtime.cpp | run | if(!c.object_db.built){++r.missing[0x448b90u];throw RobotMissing(0x448b90u);}
+src/platform/race_robots_runtime.cpp | run | if(!native_race_bank_ensure(c,rr,resource)){++r.missing[0x448810u];throw RobotMissing(0x448810u);}
+src/platform/race_robots_runtime.cpp | run | if(!native_race_hud_service(c,k.pc,k.args.data(),k.argc,eax,why))throw RobotMissing(k.pc);
+src/platform/race_robots_runtime.cpp | run | if(!r.renderer){++r.missing[k.pc];throw RobotMissing(k.pc);}
+src/platform/race_robots_runtime.cpp | run | if(ev!=6u){++r.missing[k.pc];throw RobotMissing(k.pc);}
+src/platform/race_robots_runtime.cpp | run | if(ev!=6u||k.args[0]!=NativeRaceRobots::AutosceneWorkSize){++r.missing[k.pc];throw RobotMissing(k.pc);}
+src/platform/race_robots_runtime.cpp | run | if(k.args[0]<NativeRaceRobots::AutosceneFileHandle||i>=r.autoscene_handles.size()||!r.autoscene_handles[i]){++r.missing[k.pc];throw RobotMissing(k.pc);}
+src/platform/race_robots_runtime.cpp | run | race robots: 448CD0 name not terminated
+src/platform/race_robots_runtime.cpp | run | std::uint32_t v{};if(!exe.u32(0x6af268u+(k.args[0]*3u+k.args[1])*4u,v)){++r.missing[k.pc];throw RobotMissing(k.pc);}
+src/platform/race_sky.cpp | ? | race sky: display without draw list
+src/platform/race_sky.cpp | ? | race sky: no service for PC call
+src/platform/race_sound.cpp | player_pc | race sound: player work 799D18 not provided
+src/platform/race_sound.cpp | race_sound_engine_4252e0 | 425535 _CIpow domain (car sound +0x20 outside [0,1])
+src/platform/race_sound.cpp | race_sound_engine_4252e0 | 425552 _CIpow domain (1 - car sound +0x20 outside [0,1])
+src/platform/race_sound.cpp | race_sound_near_cars_4267c0 | race sound: car event work not provided
+src/platform/race_sound.cpp | race_sound_near_cars_4267c0 | race sound: distance table 802AF0 not provided
+src/platform/race_sound.cpp | race_sound_passing_426f50 | race sound: car event work not provided
+src/platform/race_sound.cpp | rd623 | race sound table read outside 623EA4..624037
+src/platform/race_sound.cpp | setc | race sound object field outside view
+src/platform/race_sound_runtime.cpp | native_race_sound_invoke | event   is open: its car work has no native owner
+src/platform/race_traffic.cpp | cvtt | 46C870: model without a family entry
+src/platform/race_traffic.cpp | cvtt | 46CDA0: endless lane walk (lane outside 0..11)
+src/platform/race_traffic.cpp | cvtt | if(!(i8(F(0x12))>i8(F(0x13)))&&!(i16(0x804388u)>0)){fail();return;}
+src/platform/race_traffic.cpp | cvtt | if(!(len>0.0f))return fail();
+src/platform/race_traffic.cpp | cvtt | if(!advance_46fe70(place,i32(F(0x18)))){fail();return;}
+src/platform/race_traffic.cpp | cvtt | if(!gt(f32(A+0xc),K(0x6281f0u)))return fail();
+src/platform/race_traffic.cpp | cvtt | if(!gt(f32(Bp+0xc),K(0x6281f0u)))return fail();
+src/platform/race_traffic.cpp | cvtt | if(!lane_478640(pl,place,rec,0)){fail();return;}
+src/platform/race_traffic.cpp | cvtt | if(!place_pose_470240(place,0,F(0x2c),F(0x38),F(0x18))){fail();return;}
+src/platform/race_traffic.cpp | cvtt | if(!place_pose_470240(place,0,F(0x2c),F(0x38),F(0x1c))){fail();return;}
+src/platform/race_traffic.cpp | cvtt | if(e0==0||std::int32_t(std::int16_t(esi))>e0){fail();return;}
+src/platform/race_traffic.cpp | cvtt | if(e1==0||std::int32_t(std::int16_t(esi))>e1){fail();return;}
+src/platform/race_traffic.cpp | cvtt | if(i8(F(0x12))!=i8(F(0x13))){fail();return;}
+src/platform/race_traffic.cpp | cvtt | if(u16(t)!=0x4f53u)return fail();
+src/platform/race_traffic.cpp | cvtt | if(u32(F(0x1c))==1u){fail();return;}
+src/platform/race_traffic.cpp | cvtt | if(u32(F(0x28))==1u){fail();return;}
+src/platform/race_traffic.cpp | cvtt | race traffic: 471590 found no open lane (the original loops forever)
+src/platform/race_traffic.cpp | cvtt | race traffic: no service for PC call
+src/platform/race_traffic.cpp | cvtt | race traffic: scratch stack overflow
+src/platform/race_traffic.cpp | cvtt | race traffic: too many PC call arguments
+src/platform/race_traffic.cpp | cvtt | }else if(i8(place+0xa)>5){fail();return;}
+src/platform/race_traffic_network.inc | ? | race traffic: 456000 history walk without a state
+src/platform/race_traffic_objects.inc | ? | 43F3D0: more strips than its frame holds
+src/platform/race_traffic_runtime.cpp | map_course_world_pc | course table larger than its synthetic window
+src/platform/race_traffic_runtime.cpp | native_race_objects_display | course object display
+src/platform/race_traffic_runtime.cpp | native_race_requests_word | request manager word outside its block
+src/platform/race_traffic_runtime.cpp | native_race_traffic_object_invoke | course object callback
+src/platform/race_traffic_runtime.cpp | racers_out | racer table pointer replaced
+src/platform/race_traffic_runtime.cpp | requests_diff_report | request manager entry neither native nor translated
+src/platform/race_traffic_runtime.cpp | requests_stage_script_4829d0 | course id outside the 64EF38 script names
+src/platform/race_traffic_runtime.cpp | requests_stage_script_4829d0 | no course descriptors
+src/platform/race_translated.cpp | device_call | translated code: Clear with rectangles
+src/platform/race_translated.cpp | diff_pointee_bytes | if(!r.thrown.empty())throw std::runtime_error(r.thrown);
+src/platform/race_translated.cpp | diff_pointee_bytes | if(!thrown.empty())throw std::runtime_error(thrown);
+src/platform/race_translated.cpp | object_call | translated code: COM call +  on an unknown object 
+src/platform/race_translated.cpp | object_call | translated code: COM method +  of   is not bridged
+src/platform/race_translated.cpp | tr_coverage_hit | translated call  : guest stack exhausted
+src/platform/race_translated.cpp | tr_coverage_hit | translated call  : stack not balanced
+src/platform/race_translated.cpp | tr_coverage_hit | translated call:   is not translated
+src/platform/race_translated.cpp | x87_entry | x87 getter  : memory not mapped
+src/platform/race_variant_owners.cpp | cross_40eff0 | 4FB090: course type outside 0..3
+src/platform/race_variant_owners.cpp | native_race_attack_display_4b0490 | 4B0490: language outside the marker tables
+src/platform/race_variant_owners.cpp | native_race_attack_value | 4B0100: stage outside 686260
+src/platform/race_variant_owners.cpp | native_race_attack_value | 4B01A0: rank outside 686274
+src/platform/race_variant_owners.cpp | native_race_attack_value | variant 9 accessor without its argument
+src/platform/race_variant_owners.cpp | native_race_variant8_stage_end_495610 | 495610: 451350 refused
+src/platform/race_variant_owners.cpp | racers_release_47da40 | 47DA40: 4763D0 refused
+src/platform/race_variant_owners.cpp | racers_spawn_4b02b0 | 47D8B0 not run by the traffic module
+src/platform/race_variant_owners.cpp | segments_44b780 | 44B780: course record table (7D33BC) not identified
+src/platform/race_variant_owners.cpp | variant8_destroy_4957a0 | 448230: record table outside the common save
+src/platform/race_variant_owners.cpp | variant8_destroy_4957a0 | 4483D0: record table outside the common save
+src/platform/race_variant_owners.cpp | variant8_destroy_4957a0 | RaceAttack record outside the file
+src/platform/race_variant_owners.cpp | variant9_control_4b0590 | 4659F0: message resource refused
+src/platform/race_variant_owners.cpp | variant9_control_4b0590 | 4B0330 not run by the traffic module
+src/platform/race_variant_owners.cpp | variant9_control_4b0590 | 4B0590: stage rank outside 686260
+src/platform/racer_setup.cpp | racer_setup_47cf40 | const auto* src=v.at(name,32);if(!src)return fail(s,0x47d85b);
+src/platform/racer_setup.cpp | racer_setup_47cf40 | else{float a,b;if(!rf(0x64def8u,b)||!rf(0x64def4u,a))return fail(s,0x47d4c0);x0=x0*b;x0=x0*K5B4324;x0=x0+a;}
+src/platform/racer_setup.cpp | racer_setup_47cf40 | float a,b;if(!rf(e24+4,b)||!rf(e24,a))return fail(s,0x47d7f1);
+src/platform/racer_setup.cpp | racer_setup_47cf40 | float p8,pc;if(!rf(profile+8,p8)||!rf(profile+0xc,pc))return fail(s,0x47d0dd);
+src/platform/racer_setup.cpp | racer_setup_47cf40 | for(;;++j){std::uint8_t b;if(!v.u8(0x5b3c74u+2u*j,b))return fail(s,0x47d5b4);if(std::int8_t(b)>=0&&b==cl)break;}
+src/platform/racer_setup.cpp | racer_setup_47cf40 | if(!rd(0x64e090u+c24*8u,list)||!rd(0x64e094u+c24*8u,list_count)||list_count==0)return fail(s,0x47d15e);
+src/platform/racer_setup.cpp | racer_setup_47cf40 | if(!rd(cfg+0x24,c24)||!rd(cfg+0x28,c28u)||!rd(cfg+0x3c,c3c))return fail(s,0x47d13e);
+src/platform/racer_setup.cpp | racer_setup_47cf40 | if(!rd(cfg+0x2c,c2c)||!rd(cfg+0x40,c40)||!ri(cfg,count))return fail(s,0x47cf71);
+src/platform/racer_setup.cpp | racer_setup_47cf40 | if(!ri(cfg+0x1c,c1c)||!ri(cfg+0x18,c18)||!ri(cfg+0x10,c10)||!ri(cfg+0x14,c14)||!ri(cfg+4,c4)||!ri(cfg+8,c8))return fail(s,0x47cfec);
+src/platform/racer_setup.cpp | racer_setup_47cf40 | if(!s.car_present)return fail(s,0x47cf57);
+src/platform/racer_setup.cpp | racer_setup_47cf40 | if(!s.course_length_44b820||!s.course_length_44b820(c18,length))return fail(s,0x44b820);
+src/platform/racer_setup.cpp | racer_setup_47cf40 | if(!s.view)return fail(s,0x47cf40);
+src/platform/racer_setup.cpp | racer_setup_47cf40 | if(!v.u8(0x5b3a80u+(seed&7u)+std::uint32_t(k)*8u,colour))return fail(s,0x47d1e1);
+src/platform/racer_setup.cpp | racer_setup_47cf40 | if(0x78u+length>RacerRecordBytes)return fail(s,0x47d50b);
+src/platform/racer_setup.cpp | racer_setup_47cf40 | if(c3c){float a,b;if(!rf(c3c+4,b)||!rf(c3c,a))return fail(s,0x47d4a8);x0=x0*b;x0=x0*K5B4324;x0=x0+a;}
+src/platform/racer_setup.cpp | racer_setup_47cf40 | if(count<0||count>0x4000)return fail(s,0x47cfc7); // malloc(count*0xA0) bound
+src/platform/racer_setup.cpp | racer_setup_47cf40 | if(slot<0||slot>=count)return fail(s,0x47d5a1);
+src/platform/racer_setup.cpp | racer_setup_47cf40 | std::int32_t cc,c8b;if(!ri(cfg+0xc,cc)||!ri(cfg+8,c8b))return fail(s,0x47d616);
+src/platform/racer_setup.cpp | racer_setup_47cf40 | std::int32_t next;if(!ri(e+0x28,next))return fail(s,0x47d863);
+src/platform/racer_setup.cpp | racer_setup_47cf40 | std::uint32_t flags;if(!rd(cfg+0x30,flags))return fail(s,0x47d879);
+src/platform/racer_setup.cpp | racer_setup_47cf40 | std::uint32_t name;if(!rd(0x6af250u+std::uint32_t(e8)*4u,name))return fail(s,0x505390);
+src/platform/racer_setup.cpp | racer_setup_47cf40 | std::uint32_t profile;if(!rd(cfg+0x38,profile))return fail(s,0x47d0cb);
+src/platform/racer_setup.cpp | racer_setup_47cf40 | std::uint32_t special;if(!rd(cfg+0x34,special))return fail(s,0x47d564);
+src/platform/racer_setup.cpp | racer_setup_47cf40 | std::uint8_t cl;if(!v.u8(0x5b3c35u+2u*j,cl))return fail(s,0x47d1b0);
+src/platform/racer_setup.cpp | racer_setup_47cf40 | std::uint8_t model;if(!v.u8(list+pick,model))return fail(s,0x47d16c);
+src/platform/retail_asset_store.cpp | ? | void fail(std::string* error,const char* message){ if(error)*error=message; }
+src/platform/retail_asset_store.cpp | normalize_relative | compressed retail asset too large
+src/platform/retail_asset_store.cpp | normalize_relative | empty zlib stream
+src/platform/retail_asset_store.cpp | normalize_relative | retail .sz is not one complete zlib stream
+src/platform/retail_asset_store.cpp | normalize_relative | zlib inflateInit failed
+src/platform/retail_asset_store.cpp | retail_asset_store_open | cannot size retail file
+src/platform/retail_asset_store.cpp | lookup_path | invalid guest asset path
+src/platform/retail_asset_store.cpp | retail_asset_store_open | invalid retail relative path
+src/platform/retail_asset_store.cpp | retail_asset_store_open | rb retail file missing
+src/platform/retail_asset_store.cpp | retail_asset_store_open | retail file exceeds size limit
+src/platform/retail_asset_store.cpp | retail_asset_store_open | retail file read mismatch
+src/platform/retail_gpu_cache.cpp | ? | void fail(std::string* error,const std::string& text){if(error)*error=text;}
+src/platform/retail_gpu_cache.cpp | build_fonts | font metrics bounds
+src/platform/retail_gpu_cache.cpp | build_frontend | SUMO_FE wrapper invalid
+src/platform/retail_gpu_cache.cpp | build_frontend | SprAni draw texture outside XST generated frontend cache exceeds limit OR2LDP2\0 OR2FEP6\0
+src/platform/retail_gpu_cache.cpp | decode_frontend_scenes | SprAni component pointer invalid SprAni layer table invalid SprAni layer source invalid unexpected animated footage in static menu SprAni footage has no frame S
+src/platform/retail_gpu_cache.cpp | decode_frontend_scenes | SprAni scene token out of range SprAni scene pointer out of range invalid SprAni scene
+src/platform/retail_gpu_cache.cpp | decode_frontend_scenes | unexpected SprAni animation wrapper invalid SprAni scene pointer table SprAni scene terminator mismatch
+src/platform/retail_gpu_cache.cpp | load_retail_sprani |  animation scenes invalid
+src/platform/retail_gpu_cache.cpp | load_retail_sprani |  animation wrapper invalid
+src/platform/retail_gpu_cache.cpp | scan_dds | DDS  unexpected SprAni DDS count
+src/platform/retail_gpu_cache.cpp | scan_dds | invalid SprAni DDS header unsupported SprAni DDS format SprAni DDS pages are not contiguous top-level images
+src/platform/rob_disp.cpp | call | rob disp: no service for PC call
+src/platform/rob_disp.cpp | rdata32 | rob disp: .rdata outside 5E62F0..5E6B40
+src/platform/rob_disp.cpp | rdata_string | rob disp: name outside 5E62F0..5E6B40
+src/platform/rob_disp.cpp | rob_disp_init_514bf0 | rob disp: 409F90(NULL) on the ground disc (no bone 0)
+src/platform/rob_disp.cpp | rob_disp_init_514bf0 | rob disp: 513E90 (712E34 is 1 in the EXE)
+src/platform/rob_motion.cpp | RobotHeap::free | race robots: 580BC2 frees an address the robot heap did not return
+src/platform/rob_motion_tables.cpp | call | rob motion: no service for PC call
+src/platform/rob_osage.cpp | ? | rob osage: 580253 returned NULL (the PC writes through it)
+src/platform/rob_osage.cpp | ? | rob osage: 722C60 sphere list (85DE58 is never set by the EXE)
+src/platform/stage17_asset_pack.cpp | ? | void fail(std::string* error,const char* message){if(error)*error=message;}
+src/platform/stage17_asset_pack.cpp | crc32 | cannot size stage17 pack
+src/platform/stage17_asset_pack.cpp | crc32 | null stage17 pack path
+src/platform/stage17_asset_pack.cpp | crc32 | rb cannot open stage17 pack
+src/platform/stage17_asset_pack.cpp | crc32 | stage17 pack contains null table token
+src/platform/stage17_asset_pack.cpp | crc32 | stage17 pack magic mismatch
+src/platform/stage17_asset_pack.cpp | crc32 | stage17 pack read mismatch
+src/platform/stage17_asset_pack.cpp | crc32 | stage17 pack record cursor mismatch
+src/platform/stage17_asset_pack.cpp | crc32 | stage17 pack size mismatch
+src/platform/translated_crt.cpp | translated_crt_call | guest heap full (operator new)
+src/platform/vehicle_body_init.cpp | vehicle_collision_init_4f6e40 | vehicle collision model
+src/platform/vehicle_body_init.cpp | vehicle_ground_init_519300 | vehicle initial ground course type
+src/platform/vehicle_constructor.cpp | vehicle_reset_timer_455a90 | if(!copy_driving_parameter_view(pack,choice.map,choice.base_model,storage.data(),storage.size()))return fail(0x5051d0);
+src/platform/vehicle_constructor.cpp | vehicle_reset_timer_455a90 | if(!vehicle_parameter_choice_5051d0(pack,model,selection,choice))return fail(0x5051d0);
+src/platform/vehicle_constructor.cpp | vehicle_reset_timer_455a90 | if(e.size()<PcVehicleObjectBytes||shared.size()<60)return fail(0x4a5830);
+src/platform/vehicle_constructor.cpp | vehicle_reset_timer_455a90 | if(index<0||index>=16||count<0||count>16||index>=count)return fail(0x4a5830);
+src/platform/vehicle_constructor.cpp | vehicle_reset_timer_455a90 | if(p.u32(0x10a0)>6)return fail(0x487570);
+src/platform/vehicle_creation_queue.cpp | vehicle_creation_append_49fa80 | if(index<0||index>=16){s.fault=0x49fa80;return false;}
+src/platform/vehicle_creation_queue.cpp | vehicle_creation_offline_440380 | if(!api.event_setup_440110||!api.event_setup_440110(api.user,8,0x26)){s.fault=0x440110;return false;}
+src/platform/vehicle_creation_queue.cpp | vehicle_creation_offline_440380 | if(!api.event_setup_440110||!api.event_setup_440110(api.user,lane,function)){s.fault=0x440110;return false;}
+src/platform/vehicle_creation_queue.cpp | vehicle_creation_offline_440380 | if(at+1>=size){s.fault=0x4579e0;return false;}
+src/platform/vehicle_creation_queue.cpp | vehicle_creation_offline_440380 | if(player_slot>=8){s.fault=0x455ad0;return false;}
+src/platform/vehicle_creation_queue.cpp | vehicle_creation_offline_440380 | if(self>=8){s.fault=0x455ad0;return false;}
+src/platform/vehicle_creation_queue.cpp | vehicle_creation_preview_4406f0 | if(!api.event_setup_440110||!api.event_setup_440110(api.user,8,0x2c)){s.fault=0x440110;return false;}
+src/platform/vehicle_model_draw.cpp | vehicle_ending_model_draw_469ff0 | 469FF0 colour table index
+src/platform/vehicle_model_draw.cpp | vehicle_ending_model_draw_469ff0 | 469FF0 layout index outside 5B2F68's thirty records
+src/platform/vehicle_model_draw.cpp | vehicle_model_draw_46ae70 | 46AE70 colour table index
+src/platform/vehicle_model_draw.cpp | vehicle_model_draw_46ae70 | 46AE70 layout index outside 5B2F68's thirty records
+src/platform/vehicle_model_draw.cpp | vehicle_race_model_draw_469600 | 469600 colour table index
+src/platform/vehicle_model_draw.cpp | vehicle_race_model_draw_469600 | 469600 layout index outside 5B2F68's thirty records
+src/platform/vehicle_model_draw.cpp | vehicle_select_model_draw_46a560 | 46A560 colour table index
+src/platform/vehicle_model_draw.cpp | vehicle_select_model_draw_46a560 | 46A560 layout index outside 5B2F68's thirty records
+src/platform/vehicle_model_draw.cpp | vehicle_select_model_draw_46a560 | 46A560 without a car (the PC faults on the colour bytes)
+src/platform/vehicle_preview_event.cpp | vehicle_preview_control_4a5b20 | preview vehicle model
+src/platform/vehicle_preview_init.cpp | game_pl_car_init_4a6ed0 | 4A6ED0 parameter view
+src/platform/vehicle_preview_init.cpp | game_pl_car_init_4a6ed0 | 4A6ED0 rank provider 45A2B0 unavailable
+src/platform/vehicle_preview_init.cpp | game_pl_car_init_4a6ed0 | 4A6ED0 variant-4 grid 4963B0/456E00/43F730 unavailable
+src/platform/vehicle_preview_init.cpp | game_pl_car_init_4a6ed0 | start rank outside 5C24D0
+src/platform/vehicle_preview_init.cpp | vehicle_arcade_init_4a7080 | 4A7080 other-car reset 46F350 unavailable
+src/platform/vehicle_preview_init.cpp | vehicle_arcade_init_4a7080 | 4A7080 parameter view
+src/platform/vehicle_preview_init.cpp | vehicle_arcade_init_4a7080 | 4A7080 rank provider 45A2B0 unavailable
+src/platform/vehicle_preview_init.cpp | vehicle_preview_init_4a7270 | 4A7270 parameter view
+src/platform/vehicle_preview_init.cpp | vehicle_preview_init_4a7270 | 4A7270 rank provider 45A2B0 unavailable
+src/platform/vehicle_preview_init.cpp | vehicle_preview_start_position | start rank outside 5C24D0
+src/platform/world_source_pack.cpp | ? | void fail(std::string* error,const char* message){if(error)*error=message;}
+src/platform/world_source_pack.cpp | crc32 | BEAC descriptor unavailable
+src/platform/world_source_pack.cpp | crc32 | BEAC descriptor/path token mismatch
+src/platform/world_source_pack.cpp | crc32 | cannot open world source pack
+src/platform/world_source_pack.cpp | crc32 | cannot size world source pack
+src/platform/world_source_pack.cpp | crc32 | null world source path
+src/platform/world_source_pack.cpp | crc32 | world source read mismatch
+src/platform/world_source_pack.cpp | crc32 | world source tail mismatch
+# Reviewed 2026-10-29:4295D0 directly uses780030. Valid owned-image startup and
+# extract_exe_ranges.py .data62A000..7800FF supply this initializer. Missing data
+# is a malformed runtime input; keep the guard rather than invent a matrix.
+# Reviewed 2026-10-29:46C470 reads live800AAC. START49DBCD/49DBDA sets the
+# C2C gate and synchronously initializes46C2D0 before a player update. The owner
+# persists in NativeRuntimeContext; ints_out mirrors its gate while owning it.
+# tests/test_c2c_slip_binding.cpp exercises real481250/livegrip/reset and rejects
+# forged gate-without-owner state. These reviews do not certify arbitrary corruption.
+src/platform/race_hud_runtime.cpp | map_sprite_projection | 4295D0 projection initializer missing
+src/platform/race_player_car.cpp | race_player_car_slip_inputs | 46C470 without the live C2C request manager
+
+# C6 exact host adapter guards reviewed in work/audit/continuous-20261023/parallel-four/coordination/collision-records-public/refusal-review-public/six-guard-review.json.
+src/platform/race_end_runtime.cpp | run_end | collision lane outside 0..3 :: C6 exact adapter precondition; see six-guard-review.json; original leaf/lifecycle limits retained.
+src/platform/race_end_runtime.cpp | run_end | record owner is absent :: C6 exact adapter precondition; see six-guard-review.json; original leaf/lifecycle limits retained.
+src/platform/race_end_runtime.cpp | run_end | record owner has a latched fault:  :: C6 exact adapter precondition; see six-guard-review.json; original leaf/lifecycle limits retained.
+src/platform/records_owner_reset.cpp | records_owner_reset_47f1e0 | record reset: entry is not 47F1E0 :: C6 exact adapter precondition; see six-guard-review.json; original leaf/lifecycle limits retained.
+src/platform/records_owner_reset.cpp | records_owner_reset_47f1e0 | record reset: flag argument is absent :: C6 exact adapter precondition; see six-guard-review.json; original leaf/lifecycle limits retained.
+src/platform/records_owner_reset.cpp | records_owner_reset_47f1e0 | record reset: owner has a latched fault :: C6 exact adapter precondition; see six-guard-review.json; original leaf/lifecycle limits retained.
+# 2026-11-05 reviewed (render worker, lazy event pages, traffic map reuse, renderer guards): port glue, no EXE body.
+src/platform/frontend_rankings.cpp | online_record | if(!s.records_65f0c0||slot<0||std::size_t(slot+1)*0x40>PcRecordManagerBytes)fault(0x51e1a0);
+src/platform/pc_car_reflection.cpp | set_view | 414050: no 4056D0 service
+src/platform/pc_car_reflection.cpp | set_view | 414050: no 44CD30 service
+src/platform/pc_car_reflection.cpp | set_view | 414050: no 451C20 service
+src/platform/pc_render_flush.cpp | rw_op | 4052C0 undo bank not loaded
+src/platform/pc_render_flush.cpp | rw_op | 4056D0 override bank not loaded
+src/platform/pc_render_flush.cpp | rw_op | 405890 async without the render worker
+src/platform/pc_render_flush.cpp | world_inverse | 404700 declaration without elements (declaration 
+src/platform/pc_render_flush.cpp | world_inverse | 405890 entry bank not loaded
+src/platform/pc_render_flush.cpp | world_inverse | 405890 matrix pool
+src/platform/pc_render_flush.cpp | world_inverse | 405890 palette
+src/platform/pc_render_flush.cpp | world_inverse | 405890 pointer array
+src/platform/pc_render_flush.cpp | world_inverse | 408C80 bank without texture table (uninitialised on the PC)
+src/platform/pc_render_flush.cpp | world_inverse | 408C80 colour texture bank not loaded
+src/platform/pc_render_flush.cpp | world_inverse | 40ECC0: animation value outside morph_var.dat
+src/platform/pc_render_flush.cpp | world_inverse | PC renderer global outside the modelled ranges
+src/platform/pc_render_queue.cpp | bank_of |  object bank not loaded (token  , bank  )
+src/platform/pc_vertex_shader_setup.cpp | pc_shader_data_u32 | PC renderer data needs the EXE image (not loaded; tests: OR2_EXE)
+src/platform/race_area_runtime.cpp | free_allocation | 7F1930 with a network manager
+src/platform/race_area_runtime.cpp | free_allocation | 7F1930/7F1884 with a network manager
+src/platform/race_area_runtime.cpp | free_allocation | : 
+src/platform/race_area_runtime.cpp | free_allocation | : larger than the synthetic window
+src/platform/race_area_runtime.cpp | free_allocation | PC  : 
+src/platform/race_area_runtime.cpp | free_allocation | camera course query needs the renderer matrices
+src/platform/race_area_runtime.cpp | free_allocation | case 0x4f21c0:routed(pc);if(!native_rob_motion_group_release_4f21c0(c,a[0]))missing_value(pc,c.race.robots.motion_tables.error);return 0u;
+src/platform/race_area_runtime.cpp | free_allocation | collision lane outside 0..3
+src/platform/race_area_runtime.cpp | free_allocation | course type outside 0..3
+src/platform/race_area_runtime.cpp | free_allocation | dynamic object event   outside 15C..165
+src/platform/race_area_runtime.cpp | free_allocation | file   unreadable: 
+src/platform/race_area_runtime.cpp | free_allocation | if(!native_race_hud_service(c,pc,a.data(),k.argc,eax,why))missing_value(pc,why);
+src/platform/race_area_runtime.cpp | free_allocation | if(!void_service(pc))missing_value(pc,why);
+src/platform/race_area_runtime.cpp | free_allocation | if(pc==0x429920&&!native_sprani_bind_bank(c,a[0],err))missing_value(pc,err);
+src/platform/race_area_runtime.cpp | free_allocation | no renderer (bank object count)
+src/platform/race_area_runtime.cpp | free_allocation | no renderer (bank objects)
+src/platform/race_area_runtime.cpp | free_allocation | no retail store for 
+src/platform/race_area_runtime.cpp | free_allocation | readiness not owned
+src/platform/race_area_runtime.cpp | free_allocation | resource 
+src/platform/race_area_runtime.cpp | free_allocation | stage-object lane   outside 0..2
+src/platform/race_area_runtime.cpp | native_race_area | road table  : inflated .sz shorter than its size word
+src/platform/race_area_runtime.cpp | native_race_area | road table  : inflated .sz size word   != payload 
+src/platform/race_course_passes.cpp | course_shadow_stage | if(address<PcSceneEffectsState::WorkBase||std::size_t(at)+bytes>w.size())throw PcRaceUnmapped(address,bytes);
+src/platform/race_course_passes.cpp | course_shadow_stage | if(index>=b.textures.size())throw PcRaceUnmapped(0x0fc00000u+index*4u,4);
+src/platform/race_end_runtime.cpp | run_end | collision lane outside 0..3
+src/platform/race_end_runtime.cpp | run_end | ghost module: 
+src/platform/race_end_runtime.cpp | run_end | record owner has a latched fault: 
+src/platform/race_end_runtime.cpp | run_end | record owner is absent
+src/platform/race_player_car.cpp | race_player_car_slip_inputs | EXE table outside the embedded ranges
+src/platform/race_player_car.cpp | race_player_car_slip_inputs | void fail(std::uint32_t pc,const char* why){if(!failed){failed=true;w.last_error_pc=pc;w.last_error=why;}}
+src/platform/race_traffic_runtime.cpp | racers_out | course table larger than its synthetic window
+src/platform/records_owner_reset.cpp | records_owner_reset_47f1e0 | record reset: entry is not 47F1E0
+src/platform/records_owner_reset.cpp | records_owner_reset_47f1e0 | record reset: flag argument is absent
+src/platform/records_owner_reset.cpp | records_owner_reset_47f1e0 | record reset: owner has a latched fault

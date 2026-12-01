@@ -1,7 +1,12 @@
+#include "enhancements/fsr_motion.hpp"
+#include "platform/render_worker_queue.hpp"
 #include "enhancements/frame_rate.hpp"
 #include "platform/pc_vehicle_display.hpp"
+#include "platform/extra_vehicle.hpp"
 #include "platform/pc_screen.hpp"
+#include "platform/pc_scenery_occlusion.hpp"
 #include "driving/pc_x87.hpp"
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <stdexcept>
@@ -12,30 +17,42 @@ inline float mulf(float a,float b){volatile float x=a*b;return x;}
 }
 void vehicle_draw_calls_execute(PcVehicleDisplayContext& c,const std::vector<PcVehicleDrawCall>& calls){
     auto& q=c.queue;
+    const scenery_occlusion::TinyKindScope tiny_kind(scenery_occlusion::TinyVehicles);   // port: small distant objects
+    // Port: a fault in a leaf (thrown below) leaves the 404D10 flag stack as it found it (a balanced
+    // list does too): unbalanced, every later walk failed on "899560 node stack" (2026-10-21).
+    struct Restore {PcRenderContext& q;std::int32_t flags;
+        ~Restore(){q.flag_depth_8999a0=flags;}} restore{q,q.flag_depth_8999a0};
     bool darkened=false;for(const auto& call:calls)darkened|=call.pc==0x422740u;
     for(const auto& call:calls){
         const auto& a=call.args;
+        const auto extra_passenger_seat=[&](bool override_colour){
+            const auto object=a[0]&0xffffu;
+            if(!c.extra_passenger_present||c.visual_resource!=ScudF40Resource||(a[0]>>16)!=9u||
+               (object!=0u&&object!=16u&&object!=28u))return;
+            const auto seat=(ScudF40Resource<<16)|32u;
+            if(override_colour)render_object_override_4056d0(q,seat,a[1],0,-1);
+            else render_object_405360(q,seat,std::int32_t(a[1]),Bytes(nullptr,0),0,-1,std::int32_t(a[5]));
+        };
         auto load_matrix=[&]{
             if(q.matrices.depth>=q.matrices.capacity)throw std::runtime_error("vehicle draw matrix stack");
-            for(unsigned k=0;k<64;++k)q.matrices.current().put8(k,call.matrix[k]);
+            vehicle_draw_matrix_apply(call,q.matrices);
         };
         switch(call.pc){
         case 0x405360u:
             load_matrix();
-            render_object_405360(q,a[0],std::int32_t(a[1]),Bytes(nullptr,0),a[3],std::int32_t(a[4]),std::int32_t(a[5]));
+            render_object_405360(q,extra_vehicle_object(a[0],c.visual_resource),std::int32_t(a[1]),Bytes(nullptr,0),a[3],std::int32_t(a[4]),std::int32_t(a[5]));
+            extra_passenger_seat(false);
             break;
         case 0x4056d0u:
             load_matrix();
-            render_object_override_4056d0(q,a[0],a[1],a[2],std::int32_t(a[3]));
+            render_object_override_4056d0(q,extra_vehicle_object(a[0],c.visual_resource),a[1],a[2],std::int32_t(a[3]));
+            extra_passenger_seat(true);
             break;
         case 0x4044f0u:render_pass_record_4044f0(c.flush.g,a[0],a[1],a[2],a[3],a[4]);break;
         case 0x404540u:render_pass_defaults_404540(c.flush.g,c.layer_7d25f0);break;
         case 0x4052b0u:render_queue_mode_4052b0(q);break;
         case 0x4052c0u:render_queue_flush_4052c0(c.flush,q);break;
-        case 0x405350u:{
-            std::vector<std::uint32_t> order(q.opaque.count);
-            for(std::uint32_t k=0;k<q.opaque.count;++k)order[k]=k;
-            render_queue_flush_405890(c.flush,q.opaque,order);break;}
+        case 0x405350u:render_worker_raw_flush(c.flush,q);break;   // on the render worker when it runs
         case 0x422550u:case 0x422740u:
             if(call.pc==0x422550u&&!darkened&&g_pc_skip_unread_shadow_volumes)break;
             if(c.shadow){load_matrix();if(c.shadow(call))break;}
@@ -46,6 +63,7 @@ void vehicle_draw_calls_execute(PcVehicleDisplayContext& c,const std::vector<PcV
     }
 }
 void vehicle_display_46c140(PcVehicleDisplayContext& c,Bytes car){
+    const enhancements::FsrOwnerScope temporal(car.data());
     Bytes sun=c.environment.lights_899b98.sub(0x899cd8u-0x899b98u,0xa0);
     std::array<std::uint8_t,16> saved{};
     for(unsigned k=0;k<16;++k)saved[k]=sun.u8(8+k);
@@ -57,7 +75,7 @@ void vehicle_display_46c140(PcVehicleDisplayContext& c,Bytes car){
     driving::pc_matrix_push_load(c.matrices,car.sub(0xb0,64));
     PcVehicleModelDraw in{};
     in.car=car;in.model=std::int32_t(car.i8(0x11));in.variant=0;in.body_82e7f0=c.body_82e7f0;
-    in.game_mode_78026c=c.game_mode_78026c;in.scene_82e7d4=c.scene_82e7d4;
+    in.visual_resource=c.visual_resource;in.game_mode_78026c=c.game_mode_78026c;in.scene_82e7d4=c.scene_82e7d4;
     std::vector<PcVehicleDrawCall> calls;
     vehicle_model_draw_46ae70(in,c.matrices,calls);
     vehicle_draw_calls_execute(c,calls);
@@ -70,6 +88,7 @@ driving::X87 x87_sin(float v){return driving::x87_sin(driving::X87(v));} // 4493
 }
 void vehicle_race_display_46bd30(PcVehicleDisplayContext& c,PcRaceCarDisplayState& st,const PcRaceCarDisplayInputs& in,
     Bytes car,const std::function<void(std::uint32_t)>& unported){
+    const enhancements::FsrOwnerScope temporal(car.data());
     Bytes sun=c.environment.lights_899b98.sub(0x899cd8u-0x899b98u,0xa0);
     const float brightness=car.f32(0x58);
     for(unsigned k=0;k<16;++k)st.diffuse_7f944c[k]=sun.u8(8+k);
@@ -99,7 +118,7 @@ void vehicle_race_display_46bd30(PcVehicleDisplayContext& c,PcRaceCarDisplayStat
     }
     PcRaceModelDraw draw{};
     draw.car=car;draw.model=std::int32_t(car.i8(0x11));draw.variant=0;draw.body_82e7f0=c.body_82e7f0;
-    draw.game_mode_78026c=c.game_mode_78026c;draw.scene_82e7d4=c.scene_82e7d4;
+    draw.visual_resource=c.visual_resource;draw.game_mode_78026c=c.game_mode_78026c;draw.scene_82e7d4=c.scene_82e7d4;
     std::vector<PcVehicleDrawCall> calls;
     vehicle_race_model_draw_469600(draw,c.matrices,calls);
     c.unported=unported;

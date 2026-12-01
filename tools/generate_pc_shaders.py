@@ -31,6 +31,63 @@ import sys
 EXPECTED_SHA256 = 'bdafa88a5abdd2a9743f6bdcc5e2189288c0203790412fce10b9bb649933482f'
 BLOB_RANGE = (0x61E700, 0x625C40)
 VERSIONS = {0xFFFE0101: 'vs', 0xFFFF0101: 'ps11', 0xFFFF0104: 'ps14'}
+# Port fragments, not in the EXE: appended after the EXE's blobs of their kind (so every EXE blob
+# keeps its index), at addresses outside the image, their tokens written here.
+#   sky_glow (enhancements/tweaks.hpp): the HDR exposure alpha op (0x10101230 / 0x4C00), whose EXE
+#   fragments 61ED30 / 61F184 are empty: mul r0.a, r0.a, c7.a (r4 in ps_1_4).
+PORT_BLOBS = [
+    # Linked arcade scenery: stage-3 coordinates include a homogeneous projector.
+    (0x7F000100, [0xFFFE0101, 1, 0xE20F0004, 0xA1FF0000, 0xFFFF]),
+    (0x7F000000, [0xFFFF0101, 0x00000005, 0x80080000, 0x80FF0000, 0xA0FF0007, 0xFFFF]),
+    (0x7F000020, [0xFFFF0104, 0x00000005, 0x80080004, 0x80FF0004, 0xA0FF0007, 0xFFFF]),
+    # xbox_lighting: stage 0's MODULATE2X (61EB38 / 61EF8C copied from MODULATE) with its _x2 result
+    # shift: mul_x2 r0.rgb, t0, v0 (r4 in ps_1_4).
+    (0x7F000040, [0xFFFF0101, 0x00000005, 0x81070000, 0xB0E40000, 0x90E40000, 0xFFFF]),
+    (0x7F000060, [0xFFFF0104, 0x00000005, 0x81070004, 0x80E40000, 0x90E40000, 0xFFFF]),
+    # Lindbergh paint: secondary.rgb * tex0.rgb * (1 - tex0.a) * 4, saturated.
+    # Keep the masked secondary in r1 (ps11) or r5 (ps14) for the arcade fog epilogue.
+    (0x7F000140, [0xFFFF0101, 5, 0x80170001, 0x90E40001, 0xB0E40000,
+        5, 0x82170001, 0x80E40001, 0xB6FF0000, 2, 0x80070000, 0x80E40000, 0x80E40001, 0xFFFF]),
+    (0x7F000160, [0xFFFF0104, 5, 0x80170005, 0x90E40001, 0x80E40000,
+        5, 0x82170005, 0x80E40005, 0x86FF0000, 2, 0x80070000, 0x80E40004, 0x80E40005,
+        1, 0x80080000, 0x80FF0004, 0xFFFF]),
+    # Lindbergh glass: preserve the combined colour and alpha, with no
+    # secondary specular colour in the final combiner.
+    (0x7F000180, [0xFFFF0101, 1, 0x800F0000, 0x80E40000, 0xFFFF]),
+    (0x7F0001A0, [0xFFFF0104, 1, 0x800F0000, 0x80E40004, 0xFFFF]),
+    # Lindbergh opaque HDR: alpha >= 0.5 selects the material exposure.
+    # c7.rgb is zero; c7.a contains SetHDRPostProcessConstant's packed alpha.
+    (0x7F0001C0, [0xFFFF0101, 0x58, 0x80080000, 0x82FF0000, 0xA0FF0007, 0xA0000007, 0xFFFF]),
+    (0x7F0001E0, [0xFFFF0104, 0x58, 0x80080004, 0x82FF0004, 0xA0FF0007, 0xA0000007, 0xFFFF]),
+]
+# Lindbergh's two-sided material shader has separate COL/BFC outputs. Reuse
+# TEX5..7, unwritten by every retail VS, for a marker and the two back colours.
+# Runtime bytecode is derived from the owned EXE; no retail token bytes emitted.
+# Native backends designate CW as API-front (the side CULL_CW discards). It is
+# the arcade program's back side, hence the gl_FrontFacing colour selection.
+ARCADE_LIGHT_BLOBS = {0x7F000080: (0x61FB48, 0x61FBE8), 0x7F0000A0: (0x61FC88, 0x61FDC8)}
+ARCADE_LIGHT_MARKER = [1, 0xE30F0005, 0xA1FF0000]  # mov_x8 oT5, -c0.wwww (-8)
+# The arcade single-sided specular term also uses -N (original program 11).
+# Append a fragment so existing retail and front/back blob indices stay stable.
+ARCADE_SINGLE_LIGHT_BLOBS = {0x7F0000C0: 0x61FC88}
+# Original bound Lindbergh VP 266: type-3 water has front/back colours.
+# Keep its raw binormal basis; TEX5=-16 selects its distinct reflection equation.
+ARCADE_WATER_VA = 0x7F0000E0
+ARCADE_WATER_SOURCE = 0x621848
+ARCADE_GLOW_VA = 0x7F000120
+ARCADE_GLOW_SOURCE = 0x622348
+ARCADE_WATER_BACK_DIFFUSE = [4, 0xE00F0006, 0x80E40000, 0x80E40002, 0x80E40001]
+ARCADE_WATER_TAIL = [5, 0xE00F0007, 0x80AA0001, 0xA0E40020,
+    1, 0xD0080001, 0xA0FF0000, 1, 0xE0080007, 0xA0FF0000,
+    1, 0x830F0000, 0xA1FF0000, 2, 0xE00F0005, 0x80E40000, 0x80E40000]
+
+def arcade_water_parts(tokens):
+    body=tokens[1:-1]
+    pattern=[11,0x800F0000,0x80000008,0xA0E40000]
+    starts=[i+len(pattern) for i in range(len(body)-len(pattern)+1) if body[i:i+len(pattern)]==pattern]
+    assert len(starts)==1
+    return body,starts[0]
+
 
 OP = {0: 'nop', 1: 'mov', 2: 'add', 3: 'sub', 4: 'mad', 5: 'mul', 6: 'rcp', 7: 'rsq', 8: 'dp3', 9: 'dp4',
       10: 'min', 11: 'max', 12: 'slt', 13: 'sge', 16: 'lit', 17: 'dst', 18: 'lrp',
@@ -71,7 +128,31 @@ def blobs(img):
                     break
             out.append((va, toks))
         va += 4
-    return out
+    by_va = dict(out)
+    for va, (front, back) in ARCADE_LIGHT_BLOBS.items():
+        f = list(by_va[front][1:-1])
+        # Arcade front specular uses -normal dot half-vector (PC uses +normal).
+        if va == 0x7F0000A0:
+            f = [0x81E4000A if t == 0x80E4000A else t for t in f]
+        b = list(by_va[back][1:-1])
+        for i,t in enumerate(b):
+            if (t & 0xF00007FF) in (0xD0000000, 0xD0000001):
+                b[i] = (t & ~0xF00007FF) | 0xE0100000 | (6 + (t & 1))
+        out.append((va, [0xFFFE0101] + f + b + ARCADE_LIGHT_MARKER + [0xFFFF]))
+    for va, source in ARCADE_SINGLE_LIGHT_BLOBS.items():
+        body = list(by_va[source])
+        assert body.count(0x80E4000A) == 1
+        body = [0x81E4000A if t == 0x80E4000A else t for t in body]
+        out.append((va, body))
+    body,at=arcade_water_parts(by_va[ARCADE_WATER_SOURCE])
+    out.append((ARCADE_WATER_VA,[0xFFFE0101]+body[:at]+ARCADE_WATER_BACK_DIFFUSE+body[at:]+ARCADE_WATER_TAIL+[0xFFFF]))
+    glow = list(by_va[ARCADE_GLOW_SOURCE])
+    # Original arcade FP381 tests the completed dot product and writes alpha 1.
+    # Retail PC co-issues the threshold add and writes alpha 0.5 instead.
+    assert glow[33] == 0x40000002 and glow[46] == 0xA0FF0007
+    glow[33], glow[46] = 2, 0xA0000007
+    out.append((ARCADE_GLOW_VA, glow))
+    return out + PORT_BLOBS
 
 
 def reg_type(p):
@@ -98,6 +179,15 @@ def parse(toks):
         ins.append((OP[op], toks[i + 1:j], bool(tok & 0x40000000)))
         i = j
     return ins
+
+
+def arcade_colour_stage(kind,va,toks):
+    if va in (0x61F218,0x61EDC4) or not (va<0x61F220 or va in (0x7F000040,0x7F000060)):
+        return False
+    register=4 if kind=='ps14' else 0
+    return any(op not in ('def','tex','texbeml','texm3x3pad','texm3x3vspec') and ps and
+               reg_type(ps[0])==0 and (ps[0]&0x7ff)==register and (ps[0]&0x70000)
+               for op,ps,co in parse(toks))
 
 
 def fbits(u):
@@ -291,20 +381,25 @@ class Gen:
             e = ('sample_stage(%d,TC[%d])' % (n, n)) if g else 's.sample(%d,s.TC[%d])' % (n, n)
             return ['T[%d]=%s;' % (n, e)] if g else ['s.T[%d]=%s;' % (n, e)]
         m = ps[1] & 0x7FF
+        # The source t register with its modifier (texm3x3pad / texm3x3vspec t0_bx2: the normal map
+        # expanded to -1..1; without it the reflection vector leans and the sea samples dark sky).
+        sv = self.src(ps[1])
         if op == 'texbeml':
             if g:
                 return ['T[%d]=sample_bump(%d,TC[%d],T[%d]);' % (n, n, n, m)]
             return ['s.T[%d]=s.sample_bump(%d,s.TC[%d],s.T[%d]);' % (n, n, n, m)]
+        if op in ('texm3x3pad','texm3x3vspec'):
+            sv=('arcade_water_normal(%s)' if g else 's.arcade_water_normal(%s)') % sv
         if op == 'texm3x3pad':
             if g:
-                return ['M3[%d]=dot(TC[%d].xyz,T[%d].xyz);' % (n, n, m)]
-            return ['s.M3[%d]=dp3(s.TC[%d],s.T[%d]).x;' % (n, n, m)]
+                return ['M3[%d]=dot(TC[%d].xyz,(%s).xyz);' % (n, n, sv)]
+            return ['s.M3[%d]=dp3(s.TC[%d],%s).x;' % (n, n, sv)]
         if op == 'texm3x3vspec':
             if g:
-                return ['T[%d]=sample_vspec(%d,vec3(M3[%d],M3[%d],dot(TC[%d].xyz,T[%d].xyz)),vec3(TC[%d].w,TC[%d].w,TC[%d].w));'
-                        % (n, n, n - 2, n - 1, n, m, n - 2, n - 1, n)]
-            return ['s.T[%d]=s.sample_vspec(%d,s.M3[%d],s.M3[%d],dp3(s.TC[%d],s.T[%d]).x,v4(s.TC[%d].w,s.TC[%d].w,s.TC[%d].w,0.f));'
-                    % (n, n, n - 2, n - 1, n, m, n - 2, n - 1, n)]
+                return ['T[%d]=sample_vspec(%d,vec3(M3[%d],M3[%d],dot(TC[%d].xyz,(%s).xyz)),vec3(TC[%d].w,TC[%d].w,TC[%d].w));'
+                        % (n, n, n - 2, n - 1, n, sv, n - 2, n - 1, n)]
+            return ['s.T[%d]=s.sample_vspec(%d,s.M3[%d],s.M3[%d],dp3(s.TC[%d],%s).x,v4(s.TC[%d].w,s.TC[%d].w,s.TC[%d].w,0.f));'
+                    % (n, n, n - 2, n - 1, n, sv, n - 2, n - 1, n)]
         raise ValueError(op)
 
 
@@ -323,6 +418,13 @@ vec4 d3d_rsq(float v){v=abs(v);float f=v==1.0?1.0:(v==0.0?uintBitsToFloat(0x7f80
 vec4 d3d_lit(vec4 s){vec4 d=vec4(1.0,0.0,0.0,1.0);float p=clamp(s.w,-127.9961,127.9961);
     if(s.x>0.0){d.y=s.x;if(s.y>0.0)d.z=pow(s.y,p);}return d;}
 vec4 d3d_dst(vec4 a,vec4 b){return vec4(1.0,a.y*b.y,a.z,b.w);}
+float arcade_vertex_fog(float authored,vec4 parameters,vec4 position){
+    float distance=parameters.x*position.z;
+    if(parameters.w==1.0)return clamp(exp2(-distance),0.0,1.0);
+    if(parameters.w==2.0)return clamp(exp2(-distance*distance),0.0,1.0);
+    if(parameters.w==3.0)return clamp((parameters.z-position.z)/(parameters.z-parameters.y),0.0,1.0);
+    return clamp(authored,0.0,1.0);
+}
 '''
 
 
@@ -374,8 +476,13 @@ def emit(img, root):
         out_d0=vec4(P[0].x/80.0,P[0].y/80.0,P[0].z/80.0,1.0);}
     if(clip_fix.w==8.0){gl_Position=vec4(dot(in_v0,C[64]),dot(in_v0,C[65]),dot(in_v0,C[66]),dot(in_v0,C[67]));
         out_d0=vec4(clamp(oPos.w/200.0,0.0,1.0),clamp(abs(oPos.x/oPos.w),0.0,1.0),clamp(oPos.z/oPos.w,0.0,1.0),1.0);}
-    out_t0=oT[0];out_t1=oT[1];out_t2=oT[2];out_t3=oT[3];out_t4=oT[4];out_t5=oT[5];out_t6=oT[6];out_t7=oT[7];
-    out_fog=clamp(oFog.x,0.0,1.0);
+    out_t0=oT[0];out_t1=oT[1];out_t2=oT[2];out_t3=oT[3];out_t4=oT[4];out_t5=oT[5];
+    // Back colours are vertex colours on the arcade GPU: clamp before interpolation.
+    bool arcade_back=all(lessThan(oT[5],vec4(-7.0)));
+    out_t6=arcade_back?clamp(oT[6],0.0,1.0):oT[6];
+    out_t7=arcade_back?clamp(oT[7],0.0,1.0):oT[7];
+    // Lindbergh's NV programs use their D3D-style clip-space Z directly.
+    out_fog=arcade_vertex_fog(oFog.x,C[12],oPos);
 }''')
     ps_common = [head,
                  'layout(std140,binding=0) uniform PsConstants{vec4 PC[8];};',
@@ -388,7 +495,8 @@ def emit(img, root):
     for k in range(6):
         ps_common.append('layout(binding=%d) uniform sampler2D tex2d%d;' % (k, k))
         ps_common.append('layout(binding=%d) uniform samplerCube texcube%d;' % (6 + k, k))
-    sampler = ['vec4 sample_stage(int n,vec4 c){']
+    sampler = ['vec4 sample_stage(int n,vec4 c){',
+        '    if(n==3&&in_t4.w<-3.0&&stage_kind[0][3]!=1)c/=c.w;']
     for k in range(6):
         sampler.append('    if(n==%d)return stage_kind[%d][%d]==1?texture(texcube%d,c.xyz):texture(tex2d%d,c.xy);' % (k, k >> 2, k & 3, k, k))
     sampler.append('    return vec4(0.0);}')
@@ -402,13 +510,20 @@ def emit(img, root):
     if(alpha_test.x!=0.0&&alpha_test.w!=1.0){float a=floor(clamp(c.a,0.0,1.0)*255.0+0.5);float ref=alpha_test.y;int f=int(alpha_test.z);
         bool pass=f==8||(f==2&&a<ref)||(f==3&&a==ref)||(f==4&&a<=ref)||(f==5&&a>ref)||(f==6&&a!=ref)||(f==7&&a>=ref);
         if(!pass)discard;}
+#ifdef OR2_SAMPLE_SHADING
+    // Port (transparency_supersampling, enhancements/tweaks.hpp): reading gl_SampleID runs this
+    // shader once per MSAA sample, so each sample takes its own alpha test (smooth cut-out edges).
+    if(gl_SampleID<0)discard;
+#endif
     if(fog_params.x!=0.0){float fz=gl_FragCoord.z;float fw=1.0/gl_FragCoord.w;float d=fog_params.w!=0.0?fw:fz;float f;
         int mode=int(fog_params.x);
         if(mode==3)f=(fog_colour.w-d)/max(fog_colour.w-fog_params.y,1e-20);
         else if(mode==1)f=exp(-fog_params.z*d);
         else if(mode==2)f=exp(-(fog_params.z*d)*(fog_params.z*d));
+        else if(mode>=5){f=clamp((fw-fog_params.y)*fog_params.z,0.0,1.0);if(mode==6)f*=fog_colour.w;}   // port: near fade, view depth past FOGSTART times FOGDENSITY (6: times FOGEND)
         else f=in_fog;
-        f=clamp(f,0.0,1.0);c.rgb=mix(fog_colour.rgb,c.rgb,f);}
+        f=clamp(f,0.0,1.0);c.rgb=mix(fog_colour.rgb,c.rgb,f);if(mode==5)c.a=f;else if(mode==6)c.a*=f;}   // port: fog modes 5 / 6 = near fade (pc_render_flush 404700): the alpha (5) or its scale (6)
+    if(in_t4.w < -3.0 || all(lessThan(in_t5,vec4(-15.0))))c.rgb=clamp(c.rgb+arcade_secondary.rgb,0.0,1.0);
     out_colour=c;'''
     for kind, regs in (('ps14', 'vec4 R[6];vec4 T[6];vec4 VC[2];'), ('ps11', 'vec4 R[2];vec4 T[4];vec4 TC[4];vec4 VC[2];float M3[4];')):
         src = list(ps_common) + [regs, GLSL_COMMON] + sampler
@@ -417,9 +532,18 @@ def emit(img, root):
     vec4 m=bump[n];vec2 uv=tc.xy+vec2(m.x*t.x+m.z*t.y,m.y*t.x+m.w*t.y);
     vec4 c=sample_stage(n,vec4(uv,0.0,1.0));vec4 l=lum[n>>1];float s=(n&1)==0?l.x:l.z;float o=(n&1)==0?l.y:l.w;
     c.rgb*=clamp(t.z*s+o,0.0,1.0);return c;}
-vec4 sample_vspec(int n,vec3 nrm,vec3 eye){vec3 r=2.0*nrm*dot(nrm,eye)/dot(nrm,nrm)-eye;return sample_stage(n,vec4(r,1.0));}''')
+vec4 arcade_water_normal(vec4 n){if(all(lessThan(in_t5,vec4(-15.0))))n.y=-n.y-2.0/255.0;return n;}
+vec4 sample_vspec(int n,vec3 nrm,vec3 eye){
+    vec3 r=2.0*nrm*dot(nrm,eye)/dot(nrm,nrm)-eye;
+    if(all(lessThan(in_t5,vec4(-15.0)))){vec3 a=nrm/dot(nrm,nrm),e=eye/dot(eye,eye);r=2.0*a*dot(a,e)-e;}
+    return sample_stage(n,vec4(r,1.0));}''')
         for i, (va, toks) in enumerate(kinds[kind]):
             body = Gen(kind, True).blob(toks)
+            # Arcade register combiners saturate each stage before the next
+            # stage, fog and bloom; retail PC SM1 fragments leave it unclamped.
+            register = 4 if kind == 'ps14' else 0
+            if arcade_colour_stage(kind,va,toks):
+                body.append('R[%d]=mix(R[%d],clamp(R[%d],0.0,1.0),float(in_t4.w < -3.0));' % (register,register,register))
             src.append('void f%d(){ // %X\n    %s\n}' % (i, va, '\n    '.join(body)))
         src.append('void run(int id){switch(id){')
         for i in range(len(kinds[kind])):
@@ -428,7 +552,23 @@ vec4 sample_vspec(int n,vec3 nrm,vec3 eye){vec3 r=2.0*nrm*dot(nrm,eye)/dot(nrm,n
         init = ('for(int k=0;k<6;++k){R[k]=vec4(0.0);}T[0]=in_t0;T[1]=in_t1;T[2]=in_t2;T[3]=in_t3;T[4]=in_t4;T[5]=in_t5;'
                 if kind == 'ps14' else
                 'R[0]=vec4(0.0);R[1]=vec4(0.0);for(int k=0;k<4;++k){T[k]=vec4(0.0);M3[k]=0.0;}TC[0]=in_t0;TC[1]=in_t1;TC[2]=in_t2;TC[3]=in_t3;')
-        src.append('void main(){\n    %s\n    VC[0]=in_d0;VC[1]=in_d1;\n    // Unrolled with constant indices (dynamic indexing misbehaved on the\n    // console GPU, 2026-09-30); a negative entry ends the list.\n    if(program[0].x>=0)run(program[0].x);if(program[0].y>=0)run(program[0].y);if(program[0].z>=0)run(program[0].z);if(program[0].w>=0)run(program[0].w);if(program[1].x>=0)run(program[1].x);if(program[1].y>=0)run(program[1].y);if(program[1].z>=0)run(program[1].z);if(program[1].w>=0)run(program[1].w);if(program[2].x>=0)run(program[2].x);if(program[2].y>=0)run(program[2].y);if(program[2].z>=0)run(program[2].z);if(program[2].w>=0)run(program[2].w);if(program[3].x>=0)run(program[3].x);if(program[3].y>=0)run(program[3].y);if(program[3].z>=0)run(program[3].z);if(program[3].w>=0)run(program[3].w);\n%s\n}' % (init, epilogue))
+        init += '\n    if(gl_FrontFacing&&all(lessThan(in_t5,vec4(-7.0)))){VC[0]=in_t6;VC[1]=vec4(in_t7.rgb,in_d1.a);}'
+        # The assignments to VC must precede the face selection.
+        init = 'VC[0]=in_d0;VC[1]=in_d1;\n    ' + init
+        def has_blob(address):
+            index=next(i for i,(va,toks) in enumerate(kinds[kind]) if va==address)
+            return '||'.join('program[%d].%s==%d' % (i//4,'xyzw'[i%4],index) for i in range(16))
+        has_final=has_blob(0x61F218 if kind=='ps14' else 0x61EDC4)
+        has_paint=has_blob(0x7F000160 if kind=='ps14' else 0x7F000140)
+        secondary_register=5 if kind=='ps14' else 1
+        final_colour=('vec4 c=R[0];\n    bool paint_specular=(%s);\n'
+            '    bool arcade_final=in_t4.w < -3.0 && (paint_specular || %s);\n'
+            '    vec4 arcade_secondary=vec4(0.0);\n'
+            '    if(arcade_final || all(lessThan(in_t5,vec4(-15.0))))'
+            'arcade_secondary.rgb=paint_specular?R[%d].rgb:VC[1].rgb;\n'
+            '    if(arcade_final)c.rgb-=arcade_secondary.rgb;') % (has_paint,has_final,secondary_register)
+        kind_epilogue=epilogue.replace('vec4 c=R[0];',final_colour)
+        src.append('void main(){\n    %s\n    // Unrolled with constant indices (dynamic indexing misbehaved on the\n    // console GPU, 2026-09-30); a negative entry ends the list.\n    if(program[0].x>=0)run(program[0].x);if(program[0].y>=0)run(program[0].y);if(program[0].z>=0)run(program[0].z);if(program[0].w>=0)run(program[0].w);if(program[1].x>=0)run(program[1].x);if(program[1].y>=0)run(program[1].y);if(program[1].z>=0)run(program[1].z);if(program[1].w>=0)run(program[1].w);if(program[2].x>=0)run(program[2].x);if(program[2].y>=0)run(program[2].y);if(program[2].z>=0)run(program[2].z);if(program[2].w>=0)run(program[2].w);if(program[3].x>=0)run(program[3].x);if(program[3].y>=0)run(program[3].y);if(program[3].z>=0)run(program[3].z);if(program[3].w>=0)run(program[3].w);\n%s\n}' % (init, kind_epilogue))
         with open(os.path.join(root, 'switch/shaders/pc_%s_uber_fsh.glsl' % kind), 'w', newline='\n') as f:
             f.write('\n'.join(src) + '\n')
     with open(os.path.join(root, 'switch/shaders/pc_vs_uber_vsh.glsl'), 'w', newline='\n') as f:
@@ -442,6 +582,15 @@ vec4 sample_vspec(int n,vec3 nrm,vec3 eye){vec3 r=2.0*nrm*dot(nrm,eye)/dot(nrm,n
         names = []
         for i, (va, toks) in enumerate(kinds[kind]):
             body = Gen(kind, False).blob(toks)
+            if va in (0x61F218,0x61EDC4,0x7F000140,0x7F000160):
+                secondary=('s.R[5]' if kind=='ps14' else 's.R[1]') if va>=0x7F000140 else 's.VC[1]'
+                base='s.R[4]' if kind=='ps14' else 'sub(s.R[0],%s)' % secondary
+                body.append('if(s.io&&s.io->arcade_projector){wmask(s.R[0],%s,7);wmask(s.secondary_after_fog,%s,7);}' % (base,secondary))
+            if va == 0x623C88:
+                body.append('if(s.io&&s.io->arcade_water)wmask(s.secondary_after_fog,s.VC[1],7);')
+            if kind != 'vs' and arcade_colour_stage(kind,va,toks):
+                register = 4 if kind == 'ps14' else 0
+                body.append('if(s.io&&s.io->arcade_projector)s.R[%d]=sat(s.R[%d]);' % (register,register))
             cpp.append('void %s_%d(%s& s){ // %X\n    %s\n}' % (kind, i, state, va, '\n    '.join(body) if body else '(void)s;'))
             names.append('%s_%d' % (kind, i))
         tables.append((kind, state, names))
@@ -457,15 +606,50 @@ vec4 sample_vspec(int n,vec3 nrm,vec3 eye){vec3 r=2.0*nrm*dot(nrm,eye)/dot(nrm,n
             blob_lines.append('    {0x%XU,0x%08XU,%dU,%dU,%dU},' % (va, toks[0], i, offset, len(body)))
             token_lines.append(','.join('0x%XU' % t for t in body))
             offset += len(body)
-    # Tokens are not emitted: they are copied from the player's EXE image.
+    # Tokens are not emitted: they are copied from the player's EXE image (the port blobs' below).
     cpp.append('std::uint32_t PcShaderBlobTokens[%d]{};' % max(offset, 1))
+    port = {va for va, _ in PORT_BLOBS}
     cpp.append('const PcShaderBlob PcShaderBlobs[%d]={' % len(blob_lines))
     cpp.extend(blob_lines)
     cpp.append('};')
     cpp.append('const std::size_t PcShaderBlobCount=%d;' % len(blob_lines))
     cpp.append('const std::size_t PcShaderBlobCounts[3]={%d,%d,%d}; // vs, ps11, ps14' % (
         len(kinds['vs']), len(kinds['ps11']), len(kinds['ps14'])))
-    cpp.append("// Shader bytecode tokens: copied from the player's EXE image at each blob\n// address (version token excluded, END excluded) when the image is installed.\nvoid build_shader_blob_tokens(){\n    for(std::size_t i=0;i<PcShaderBlobCount;++i){\n        const auto& b=PcShaderBlobs[i];\n        std::memcpy(PcShaderBlobTokens+b.token_offset,exe_image_bytes(b.va+4u,b.token_count*4u),b.token_count*4u);\n    }\n}\nOR2_EXE_BIND(build_shader_blob_tokens);")
+    # The port blobs' tokens (not in the EXE).
+    cpp.append('struct PortBlob { std::size_t offset,count; std::uint32_t tokens[%d]; };' %
+               max(len(toks)-2 for _,toks in PORT_BLOBS))
+    entries = []
+    for kind in ('vs', 'ps11', 'ps14'):
+        for i, (va, toks) in enumerate(kinds[kind]):
+            if va in port:
+                entries.append('{%dU,%dU,{%s}}' % (next(int(l.split(',')[3].rstrip('U')) for l in blob_lines if l.strip().startswith('{0x%XU,' % va)), len(toks) - 2, ','.join('0x%XU' % t for t in toks[1:-1])))
+    cpp.append('const PortBlob PortBlobTokens[%d]={%s};' % (max(len(entries), 1), ','.join(entries) if entries else '{0U,0U,{}}'))
+    cpp.append("// Shader bytecode tokens: copied from the player's EXE image at each blob\n// address (version token excluded, END excluded) when the image is installed.\nvoid build_shader_blob_tokens(){\n    for(std::size_t i=0;i<PcShaderBlobCount;++i){\n        const auto& b=PcShaderBlobs[i];\n        if(b.va>=0x7F000000u)continue;   // port blobs (PortBlobTokens)\n        std::memcpy(PcShaderBlobTokens+b.token_offset,exe_image_bytes(b.va+4u,b.token_count*4u),b.token_count*4u);\n    }\n    for(const auto& p:PortBlobTokens)std::memcpy(PcShaderBlobTokens+p.offset,p.tokens,p.count*4u);\n}\nOR2_EXE_BIND(build_shader_blob_tokens);")
+    derived = []
+    by_va = dict(all_blobs)
+    for va,(front,back) in ARCADE_LIGHT_BLOBS.items():
+        off = next(int(l.split(',')[3].rstrip('U')) for l in blob_lines if l.strip().startswith('{0x%XU,' % va))
+        nf,nb = len(by_va[front])-2,len(by_va[back])-2
+        derived.append('{auto* d=PcShaderBlobTokens+%du;std::memcpy(d,exe_image_bytes(0x%Xu,%du),%du);' % (off,front+4,nf*4,nf*4))
+        if va == 0x7F0000A0:
+            derived.append('for(unsigned k=0;k<%du;++k)if(d[k]==0x80e4000au)d[k]=0x81e4000au;' % nf)
+        derived.append('auto* b=d+%du;std::memcpy(b,exe_image_bytes(0x%Xu,%du),%du);' % (nf,back+4,nb*4,nb*4))
+        derived.append('for(unsigned k=0;k<%du;++k){const auto t=b[k];if((t&0xf00007ffu)==0xd0000000u||(t&0xf00007ffu)==0xd0000001u)b[k]=(t&~0xf00007ffu)|0xe0100000u|(6u+(t&1u));}' % nb)
+        derived.append('b[%d]=1u;b[%d]=0xe30f0005u;b[%d]=0xa1ff0000u;}' % (nb,nb+1,nb+2))
+    for va,source in ARCADE_SINGLE_LIGHT_BLOBS.items():
+        off = next(int(l.split(',')[3].rstrip('U')) for l in blob_lines if l.strip().startswith('{0x%XU,' % va))
+        n = len(by_va[source])-2
+        derived.append('{auto* d=PcShaderBlobTokens+%du;std::memcpy(d,exe_image_bytes(0x%Xu,%du),%du);for(unsigned k=0;k<%du;++k)if(d[k]==0x80e4000au)d[k]=0x81e4000au;}' % (off,source+4,n*4,n*4,n))
+    water_body,water_at=arcade_water_parts(by_va[ARCADE_WATER_SOURCE])
+    water_off=next(int(l.split(',')[3].rstrip('U')) for l in blob_lines if l.strip().startswith('{0x%XU,' % ARCADE_WATER_VA))
+    derived.append('{auto* d=PcShaderBlobTokens+%du;std::memcpy(d,exe_image_bytes(0x%Xu,%du),%du);' % (water_off,ARCADE_WATER_SOURCE+4,water_at*4,water_at*4))
+    derived.append('const std::uint32_t middle[]={%s};std::memcpy(d+%du,middle,sizeof middle);' % (','.join('0x%Xu'%t for t in ARCADE_WATER_BACK_DIFFUSE),water_at))
+    derived.append('std::memcpy(d+%du,exe_image_bytes(0x%Xu,%du),%du);' % (water_at+len(ARCADE_WATER_BACK_DIFFUSE),ARCADE_WATER_SOURCE+4+water_at*4,(len(water_body)-water_at)*4,(len(water_body)-water_at)*4))
+    derived.append('const std::uint32_t tail[]={%s};std::memcpy(d+%du,tail,sizeof tail);}' % (','.join('0x%Xu'%t for t in ARCADE_WATER_TAIL),len(water_body)+len(ARCADE_WATER_BACK_DIFFUSE)))
+    glow_off=next(int(l.split(',')[3].rstrip('U')) for l in blob_lines if l.strip().startswith('{0x%XU,' % ARCADE_GLOW_VA))
+    glow_size=(len(by_va[ARCADE_GLOW_SOURCE])-2)*4
+    derived.append('{auto* d=PcShaderBlobTokens+%du;std::memcpy(d,exe_image_bytes(0x%Xu,%du),%du);d[32]=2u;d[45]=0xa0000007u;}' % (glow_off,ARCADE_GLOW_SOURCE+4,glow_size,glow_size))
+    cpp[-1] = cpp[-1].replace('\n}\nOR2_EXE_BIND', '\n    // Arcade front/back lighting derived from the owned EXE.\n    '+''.join(derived)+'\n}\nOR2_EXE_BIND')
     cpp.append('}')
     with open(os.path.join(root, 'src/platform/pc_shader_programs_generated.cpp'), 'w', newline='\n') as f:
         f.write('\n'.join(cpp) + '\n')

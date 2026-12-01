@@ -1,4 +1,5 @@
 #include "frontend_license_widgets.hpp"
+#include "system/port_fault.hpp"
 #include "title_owner.hpp"
 #include <algorithm>
 #include <cmath>
@@ -121,7 +122,7 @@ bool FrontendLicenseWidgets::open_context_4e12b0(){
     int width=0;FrontendTextStyle style;style.flags=0x100;
     try{for(unsigned i=0;i<7;++i){
         if(visible[i])width=std::max(width,frontend_text_width_42c480(fonts_.fonts[9],style,labels[i]));
-    }}catch(const std::out_of_range&){return false;}
+    }}catch(const std::out_of_range&){OR2_PORT_FAULT();return false;}
     width=std::clamp(width+50,320,630);
     // 48D4E0 instant move then 48CAC0 height, without a premature layout tick.
     w.putf(0x1280,float(320-width/2));w.putf(0x1284,110);w.putf(0x1288,0);
@@ -210,7 +211,7 @@ bool FrontendLicenseWidgets::populate_panels_4e2150(){
             if(index>=count)break;
             const auto slot=b.u32(0x9c94+12*index);if(slot>=4)return false;
             // 4E1BB0 copies the live active record back into the selected bank.
-            if(slot==profiles_->selected)profiles_->licenses[slot]=profiles_->active;
+            if(slot==profiles_->selected)frontend_profiles_sync_active(*profiles_);   // (port: the real unlocks, frontend_profiles_saved_license_416420)
             auto& record=profiles_->licenses[slot];Bytes p(record.data(),record.size());
             double completion{};
             if(!progress_call_||!progress_call_(progress_user_,record,completion)||!std::isfinite(completion)){
@@ -272,7 +273,7 @@ bool FrontendLicenseWidgets::display_panel_4e2640(){
         if(!position(0x3a14,359,209)||!position(0x432c,364,255)||!position(0x47b8,359,278))return false;
     }else{
         const auto slot=b.u32(0x9c94+12*selected);if(slot>=4)return false;
-        if(slot==profiles_->selected)profiles_->licenses[slot]=profiles_->active;
+        if(slot==profiles_->selected)frontend_profiles_sync_active(*profiles_);   // (port: the real unlocks, frontend_profiles_saved_license_416420)
         // The PC compares +108 here, but both outcomes share the same layout.
         if(!position(0x432c,359,255)||!position(0x3a14,354,209)||!position(0x47b8,354,278))return false;
     }
@@ -384,7 +385,7 @@ bool FrontendLicenseWidgets::call(unsigned pc,std::size_t off,const unsigned* a,
         if(pc==4||pc==0x4e19e0){const bool ok=license_chooser_init_4e19e0(object_,*profiles_,*chooser_state_,services_);result=ok;return ok;}
         if(pc==8||pc==0x4e2970)return license_chooser_tick_4e2970(object_,*profiles_,*chooser_state_,services_,result);
         if(pc==12)return display_chooser_4e3240();
-        if(pc==0x4e1a70)return license_chooser_reset_4e1a70(object_,*profiles_,*chooser_state_);
+        if(pc==0x4e1a70)return license_chooser_reset_4e1a70(object_,*profiles_,*chooser_state_,services_);
         return license_chooser_suspend_4e1ac0(object_,*profiles_,*chooser_state_,services_);
     }
     if(keyboard_constructed_&&off==0xa78){

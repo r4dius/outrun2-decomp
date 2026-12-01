@@ -1,4 +1,6 @@
 #include "platform_api.hpp"
+#include "platform/game_folder.hpp"   // pc/, arcade/, cache/, savegame/
+#include "enhancements/vibration.hpp"
 #include "native_window.hpp"
 #include "platform/retail_asset_store.hpp"
 #include <winrt/Windows.Foundation.Collections.h>
@@ -41,29 +43,38 @@ bool writable(const std::string& folder){
     std::FILE* f=std::fopen(probe.c_str(),"wb");if(!f)return false;std::fclose(f);std::remove(probe.c_str());return true;
 }
 }
-bool application_initialize(std::string&){running=true;return true;}
-void application_shutdown(){running=false;}
+bool application_initialize(std::string&){
+    running=true;
+    outrun::enhancements::set_vibration_output([](float low,float high){   // enhancements/vibration.hpp
+        const auto pads=wgi::Gamepad::Gamepads();if(pads.Size()==0)return;
+        wgi::GamepadVibration v{};v.LeftMotor=low;v.RightMotor=high;pads.GetAt(0).Vibration(v);});
+    // HD frames: the same motor speeds plus the impulse triggers (One / Series pads) from the
+    // frame's cue: impacts, gravel, scrapes, gear changes (enhancements::hd_trigger_rumble).
+    outrun::enhancements::set_hd_vibration_output([](const outrun::enhancements::HdVibration& hd){
+        const auto pads=wgi::Gamepad::Gamepads();if(pads.Size()==0)return;
+        const auto t=outrun::enhancements::hd_trigger_rumble(hd);
+        wgi::GamepadVibration v{};v.LeftMotor=hd.left.amp_low;v.RightMotor=hd.right.amp_high;v.LeftTrigger=t.left;v.RightTrigger=t.right;
+        pads.GetAt(0).Vibration(v);});
+    return true;
+}
+void application_shutdown(){outrun::enhancements::vibration_stop();outrun::enhancements::set_hd_vibration_output({});outrun::enhancements::set_vibration_output({});running=false;}
 bool application_running(){return running;}
 void platform_sleep_ns(s64 ns){if(ns>0)std::this_thread::sleep_for(std::chrono::nanoseconds(ns));else std::this_thread::yield();}
 // The game folder is the home: the original data is read there and the
 // cache, saves, options and logs are written there, as the PC executable
 // does in its installation folder. PC build: the executable's folder (it is
-// copied into the Steam game folder). Xbox: OutRun2006 at the root of a USB
-// drive, then the application's LocalState\OutRun2006.
-std::string application_home(int argc,char** argv){
-    for(int i=1;i<argc;++i){const std::string a=argv[i]?argv[i]:"";if(a.rfind("--data=",0)==0)retail_root=a.substr(7);}
-    if(retail_root.empty()){
-        std::vector<std::string> candidates{outrun::xbox_runtime::launch_folder()};
-        for(char drive='D';drive<='Z';++drive)candidates.push_back(std::string(1,drive)+":/OutRun2006");
-        if(auto local=outrun::xbox_runtime::local_state_folder();!local.empty())candidates.push_back(local+"/OutRun2006");
-        for(const auto& path:candidates)if(!path.empty()&&outrun::platform::retail_asset_store_is_game_root(path)){retail_root=path;break;}
-    }
-    if(retail_root.empty())throw std::runtime_error("OutRun 2006 game folder not found (USB drive OutRun2006, LocalState\\OutRun2006 or next to the executable)");
-    if(!writable(retail_root))throw std::runtime_error("the game folder is read-only: "+retail_root);
-    std::error_code ec;
-    std::filesystem::create_directories(retail_root+"/SaveGame",ec);
-    if(ec)throw std::runtime_error("cannot create SaveGame: "+ec.message());
-    return retail_root;
+// copied into the Steam game folder). Xbox: the package folder is read-only, so
+// the application's own writable folder, LocalState\OutRun2006. The game never
+// reads or writes outside it (no other drive, no parent folder).
+std::string application_home(int,char**){
+    const auto local=outrun::xbox_runtime::local_state_folder();   // empty on the PC test build
+    const std::string folder=local.empty()?outrun::xbox_runtime::launch_folder():local+"/OutRun2006";
+    // The Steam game in pc/ (or at the folder's root in older installs; platform/game_folder.hpp).
+    retail_root=outrun::platform::game_data_folder(folder);
+    if(retail_root.empty())throw std::runtime_error("OutRun 2006 game files not found in "+folder+"/pc");
+    if(!writable(folder))throw std::runtime_error("the game folder is read-only: "+folder);
+    (void)outrun::platform::save_folder(folder);
+    return folder;
 }
 std::string application_retail_root(){return retail_root;}
 // stdout goes to runtime.log in the game folder (window_*.cpp); no text console.

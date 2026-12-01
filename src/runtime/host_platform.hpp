@@ -13,7 +13,6 @@
 #include <functional>
 #include <string>
 #include <vector>
-namespace outrun::platform { class PcD3D9Device; }
 namespace outrun::runtime {
 // Pad buttons (the libnx HidNpadButton bits; other platforms map onto them).
 enum PadButton : std::uint64_t {
@@ -52,7 +51,8 @@ public:
     virtual bool set_frontend_overlay(std::uint32_t token,float frame)=0;
     virtual bool set_frontend_game_backdrop(bool)=0;
     virtual bool set_movie_frame(const std::uint8_t* rgba,std::uint32_t width,std::uint32_t height)=0;
-    virtual bool set_pc_scene(std::function<void(platform::PcD3D9Device&)> scene)=0;
+    // The presenter opens its frame before invoking the game's scene producer.
+    virtual bool set_pc_scene(std::function<void()> scene)=0;
     virtual bool draw()=0;
     // Authored SUMO_FE animation of the frontend finished (fed back to key 22).
     virtual bool frontend_animation_complete()const=0;

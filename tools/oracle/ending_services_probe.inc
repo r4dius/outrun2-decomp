@@ -10,7 +10,7 @@ if(only=="ending_services_probe"){
     if(argc<=7||std::string(argv[7])=="-")throw std::runtime_error("ending services probe requires the pinned d3dx9_29.dll");
     wire_d3dx_imports(map_d3dx29(argv[7]));
     constexpr unsigned base=0x50000000u,stubs=base,trace=base+0x1000u,Camera=base+0x2000u,Work=base+0x3000u,Motion=base+0x4000u,Vec=base+0x5000u;
-    map_at(base,0x10000,PROT_READ|PROT_WRITE|PROT_EXEC);map_original_arithmetic_bridge(file);
+    map_at(base,0x10000,PROT_READ|PROT_WRITE|PROT_EXEC);
     for(std::uint32_t page:{0x899000u,0x89a000u,0x7d3000u,0x79f000u,0x857000u,0x7f2000u})
         if(mprotect(reinterpret_cast<void*>(page),4096,PROT_READ|PROT_WRITE))throw std::runtime_error("ending services pages");
     init_matrix_oracle_globals();

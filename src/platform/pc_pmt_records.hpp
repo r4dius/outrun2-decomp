@@ -69,6 +69,21 @@ template<class T> T pmt(const std::vector<std::uint8_t>& system,u32 offset){retu
 template<class T> T pmt(const driving::Bytes& system,u32 offset){return pmt<T>(system.data(),system.size(),offset);}
 inline u32 pmt_u32(const std::vector<std::uint8_t>& system,u32 offset){return pmt<u32>(system,offset);}
 
+// The serialized object lays out nodes, matrices, then meshes. The relocated
+// object can point to a second copy of its matrices, so its mesh pointer is not
+// the end of the nodes. Retail headers use relative offsets, converted headers
+// use system offsets. Keep the old span for fixtures without an object header.
+inline u32 pmt_node_count(const std::uint8_t* system,std::size_t size,const PmtObject& object){
+    if(object.meshes<=object.nodes||object.meshes>size)return 0u;
+    u32 end=object.meshes;
+    if(object.info&&std::size_t(object.info)+12u<=size){
+        const auto first=pmt<u32>(system,size,object.info),matrix=pmt<u32>(system,size,object.info+4u),mesh=pmt<u32>(system,size,object.info+8u);
+        const auto matches=[&](u32 base){return std::uint64_t(base)+first==object.nodes&&std::uint64_t(base)+mesh==object.meshes;};
+        if((matches(0u)||matches(object.info))&&matrix>=first&&matrix<mesh)end=object.nodes+(matrix-first);
+    }
+    return (end-object.nodes)/sizeof(PmtNode);
+}
+
 // Render queue entry: the first 15 words of the PC draw descriptor (405360).
 struct DrawEntry {
     u32 depth;           // +00 float, 4499E0 sort key (view z of the node centre)
@@ -84,8 +99,24 @@ struct DrawEntry {
     u32 colour;          // +28 colour list index
     u32 morph_target;    // +2C 405450 target object (0: none)
     u32 morph_weight;    // +30 float
-    u32 flags;           // +34 bit 0: cull mode 3 (mirrored)
+    u32 flags;           // +34 bit 0: cull mode 3 (mirrored); bit 1 (port): near glass
     u32 id;              // +38
 };
 static_assert(sizeof(DrawEntry)==60);
+// Port: the 405360 `flag` value that queues an object as near glass (DrawEntry flags bit 1): the
+// player's car seen from the cockpit with the head turned (camera_views.hpp). Its blended pass
+// (windscreen and side glass, around the driver's eye) is drawn at the nearest depth without
+// writing it, so the near plane never cuts it (404700). The EXE passes only 0 and 1.
+constexpr u32 ObjectFlagNearGlass=0x100u,DrawFlagNearGlass=2u;
+// The car's other parts at the same time (roof frame, steering wheel...): their opaque pass fades like the body's
+// (DrawEntry flags bit 2), their blended pass is left as it is.
+constexpr u32 ObjectFlagNearPart=0x101u,DrawFlagNearPart=4u;
+// The reflection sky has no fog. Its base uses the original diffuse alpha,
+// and the transition layer takes its alpha from the stage fade.
+constexpr u32 ObjectFlagCubeSky=0x102u,DrawFlagCubeSky=8u;
+constexpr u32 ObjectFlagCubeSkyFade=0x103u,DrawFlagCubeSkyFade=16u;
+inline float g_near_glass_opacity=1.f;   // the near glass's opacity this frame (its head turn; set by 469600)
+// The near fade (glass and body alike, per pixel): clear at NearFadeStart metres of view depth, solid
+// NearFadeLength further, so what comes up to the eye fades out before the near plane would cut it.
+constexpr float NearFadeStart=0.10f,NearFadeLength=0.15f;   // user 2026-10-20: 0.3 made the parts too clear (gaps behind the pillar)
 }

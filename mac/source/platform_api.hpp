@@ -1,6 +1,7 @@
 // macOS adaptation of ps5/source/platform_api.hpp; reference baseline remains unchanged.
 #pragma once
 #include "input/dual_sense.hpp"
+#include <array>
 #include <cstdint>
 #include <string>
 using u64=std::uint64_t;using u32=std::uint32_t;using s64=std::int64_t;
@@ -17,6 +18,10 @@ constexpr u64 Button_StickL=outrun::ps5::StickL,Button_StickR=outrun::ps5::Stick
 bool application_initialize(std::string& error);
 void application_shutdown();
 bool application_running();
+// The keyboard as 256 DIK key states (bit 7 down) for the game's key tables (403800).
+void read_keyboard(std::array<std::uint8_t,256>& keys);
+// F3 went down since the last call: the performance overlay key (Tab is a game key; F3 is in no EXE table).
+bool overlay_key_pressed();
 void platform_sleep_ns(s64 ns);
 std::string application_home(int argc,char** argv);
 std::string application_retail_root();

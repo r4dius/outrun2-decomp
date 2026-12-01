@@ -1,4 +1,5 @@
 #include "platform/frontend_fixed_choice.hpp"
+#include "enhancements/tweaks.hpp"
 #include <array>
 #include <cstdio>
 #include <cstdlib>
@@ -33,7 +34,7 @@ struct Fixture {
     bool tick(unsigned key,unsigned mask=0){input.feature_mask=mask;s.timer+=1.0f/60; sprites.tick();return fixed_choice_tick(child.data(),child.size(),key,s,result);}
     const FrontendSprite& image(){const auto* image=sprites.get(b.u32(0x40));CHECK(image);return *image;}
 };
-int main(){
+int main(){outrun::enhancements::set_tweak(outrun::enhancements::Tweak::MenuSelectionWrap,false);   // the PC: no wrap
     for(unsigned key:{1u,2u}){
         Fixture f;f.init(key);CHECK(f.tick(key));CHECK(f.image().token==(key==1?0x4400dd:0x440017));
         CHECK(f.image().first==20&&f.image().last==20&&f.image().mode==0);
@@ -48,6 +49,14 @@ int main(){
         CHECK(f.image().first==100&&f.image().last==80&&f.image().speed==-1);
         for(unsigned i=0;i<25;++i)CHECK(f.tick(key));
         CHECK(f.image().first==80&&f.image().last==80&&f.image().mode==0);
+#if OR2_ENHANCEMENTS
+        // menu_selection_wrap: from the last entry to the first and back.
+        outrun::enhancements::set_tweak(outrun::enhancements::Tweak::MenuSelectionWrap,true);
+        CHECK(f.tick(key,0x2000)&&f.b.u32(0xe8)==4);CHECK(f.tick(key));
+        CHECK(f.tick(key,0x2000)&&f.b.u32(0xe8)==0&&f.b.u32(0xe4)==0);CHECK(f.tick(key));
+        CHECK(f.tick(key,0x1000)&&f.b.u32(0xe8)==4);CHECK(f.tick(key));
+        outrun::enhancements::set_tweak(outrun::enhancements::Tweak::MenuSelectionWrap,false);
+#endif
         const unsigned sprite=f.b.u32(0x40);CHECK(fixed_choice_suspend(f.b,key,f.s));CHECK(!f.sprites.get(sprite)->allocated);
     }
     constexpr unsigned destinations[2][5]{{2,6,0x53,0x31,0x2c},{0x3a,0x24,0x24,0x24,0x2b}};

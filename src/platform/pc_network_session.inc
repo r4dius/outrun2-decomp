@@ -114,7 +114,9 @@
     // players, race records, the seven host writers, the start counters cleared; colour,
     // timers, active; this machine's player made (453DF0, 4F4590) at the local address;
     // a host also hosts (id 453FE0, state 2).
-    void start_session_454c60(std::uint32_t s,std::uint32_t host){
+    // EAX (returned): 4917A0's (AL 1 over [7D6894], its fifth argument), or for a host 4F46A0's
+    // (the CRT qsort's, through its case).
+    std::uint32_t start_session_454c60(std::uint32_t s,std::uint32_t host){
         p32(s+0x14u,0);p32(s+0x54u,0xffffffffu);p32(s+0x58u,0);p32(s+0x5cu,0);p32(s+0x60u,0);p8(s+0x64u,0);
         for(std::uint32_t r=0x7d68e0u;r<0x7d6958u;r+=0x14u)record_reset_4f58f0(r);
         for(std::uint32_t k=0;k<7u;++k){
@@ -131,14 +133,44 @@
         const std::uint32_t p=new_player_453df0(s);
         p32(s+0x58u,p);
         own_player_4f4590(p);
-        address_4917a0(p+0x244u,0x7d6894u,0xa1ef,0,0x7d6894u);
+        std::uint32_t eax;
+        if(u32(0x7d68acu)==0x98a650u){
+            // the online session (454DBC..454F4E): this machine's addresses from the Demonware client
+            // [98A6FC] +8: its address list (5300E0 by reference, 524380) copied (433A40) into a
+            // temporary array; the first entry (4339A0) as 7D6894 and the public address (56F230)
+            // as 7D68A0 / 7D6890; the player's address from them; the copies destroyed and freed
+            Frame L(*this,0x30);
+            const std::uint32_t ref1=L(0x10),ref2=L(0x14),pub=L(0x18),local=L(0x1c),tmp=L(0x24);
+            const std::uint32_t client=u32(u32(0x98a6fcu)+8u);
+            const auto release=[&](std::uint32_t at){if(const std::uint32_t r=u32(at)){const std::uint32_t c=u32(r+4u)-1u;p32(r+4u,c);if(!c){vcall(r,0,{1u});p32(at,0);}}};
+            const std::uint32_t list=call(0x524380u,{},u32(call(0x5300e0u,{ref1},client)));
+            const std::uint32_t n=u32(list+8u);
+            const std::uint32_t buf=call(0x5231d0u,{u32(list+4u)*8u});
+            call(0x433a40u,{buf,u32(list),u32(list+8u)},tmp);
+            p32(tmp,buf);
+            release(ref1);
+            call(0x524d00u,{call(0x570ac0u,{},call(0x4339a0u,{0},tmp))},local);
+            call(0x524d00u,{call(0x570ac0u,{},call(0x56f230u,{},u32(call(0x5300e0u,{ref2},client))))},pub);
+            release(ref2);
+            p32(0x7d68a0u,call(0x48c360u,{},pub));
+            p32(0x7d6894u,call(0x48c360u,{},local));
+            address_4917a0(p+0x244u,0x7d68a0u,0xa1ef,0,0x7d6894u);
+            p32(0x7d6890u,u32(0x7d68a0u));
+            call(0x524cf0u,{},pub);call(0x524cf0u,{},local);
+            for(std::uint32_t i=0;i<n;++i)call(0x524cf0u,{},buf+i*8u);
+            eax=call(0x523200u,{buf});   // EAX: bdFree's
+        }else{
+            address_4917a0(p+0x244u,0x7d6894u,0xa1ef,0,0x7d6894u);
+            eax=(u32(p+0x244u+8u)&0xffffff00u)|1u;   // mov al,1 over [7D6894] (the value 4917A0 stored at +8)
+        }
         if(host&0xffu){
             p32(s+0x5cu,u32(s+0x58u));
             Frame L(*this,0x10);
             new_id_453fe0(L(0));
-            set_id_4f46a0(u32(s+0x58u),u16(L(0)));
+            eax=call(0x4f46a0u,{u16(L(0))},u32(s+0x58u));
             p32(u32(s+0x58u)+8u,2);
         }
+        return eax;
     }
     // 430630(ecx = session): made current (its five listeners added once), host flag clear,
     // the listeners reset (453C40).
@@ -153,17 +185,17 @@
     // (join that address).
     void host_430690(){start_session_454c60(0x988dc8u,1);}
     void search_4306a0(){p8(0x988ea4u,0);p32(0x659930u,0);p32(0x988ea0u,0x3c);clear_event_48f8e0(0x988e90u);p32(0x988e90u,1);}
-    void join_slot_430700(std::uint32_t i){
+    std::uint32_t join_slot_430700(std::uint32_t i){   // EAX: 491E60's (the slot +C it jumps to)
         p32(0x988ed0u,i);
         p32(0x7d689cu,u32(0x7dbdd8u+i*0x90u));
         p32(0x7d6898u,0xa1ef);
-        p32(0x830c08u,0x988eb4u);vcall(0x988eb4u,0xc);
+        p32(0x830c08u,0x988eb4u);return vcall_eax(0x988eb4u,0xc);
     }
     void address_4306d0(std::uint32_t ip){Frame L(*this,0x10);p32(L(0),ip);address_4917a0(0x988ea8u,L(0),0xa1ef,0,0);}
-    void join_address_430740(std::uint32_t a){
+    std::uint32_t join_address_430740(std::uint32_t a){   // EAX: 491E60's (the slot +C it jumps to)
         p32(0x988ed0u,0xffffffffu);
         p32(0x7d689cu,u32(a));p32(0x7d6898u,u16(a+4u));
-        p32(0x830c08u,0x988eb4u);vcall(0x988eb4u,0xc);
+        p32(0x830c08u,0x988eb4u);return vcall_eax(0x988eb4u,0xc);
     }
     // 453D20(ecx = session, flag): [7D68BF] = flag, then vtable +14 (active) or +18.
     void leave_453d20(std::uint32_t s,std::uint32_t flag){p8(0x7d68bfu,(flag&0xffu)?1u:0u);vcall(s,u8(s+5u)?0x14u:0x18u);}
@@ -181,9 +213,12 @@
     // 453DC0(ecx = session): every player's +294 = 0x80000000 (4F4580).
     void mark_players_453dc0(std::uint32_t s){for(std::int32_t i=0;i<i32(s+0x14u);++i)p32(player_at(s,std::uint32_t(i))+0x294u,0x80000000u);}
     // 4305B0(ecx = 988DB4): after 60 frames, in the lobby screens (state 2) its event cleared.
-    void lobby_tick_4305b0(std::uint32_t o){
+    // EAX: the counter + 1 while it runs, else 56EE70's flags (48F8E0 leaves EAX as it is).
+    std::uint32_t lobby_tick_4305b0(std::uint32_t o){
         const std::uint32_t n=u32(0x98abdcu);p32(0x98abdcu,n+1u);
-        if(std::int32_t(n)<=0x3c)return;
-        if(net_flags()==2u)clear_event_48f8e0(o+4u);
+        if(std::int32_t(n)<=0x3c)return n+1u;
+        const std::uint32_t flags=net_flags();
+        if(flags==2u)clear_event_48f8e0(o+4u);
         p32(0x98abdcu,0);
+        return flags;
     }

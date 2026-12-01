@@ -4,38 +4,51 @@
 
 namespace outrun::switch_runtime {
 namespace en=outrun::enhancements;
-namespace {
-// The scene rectangle of the 1280x720 frame is 1280 (16:9) or 960 (4:3) wide.
-constexpr unsigned FrameHeight=720u;
+unsigned SwitchVideoBackend::frame_height()const{
+    return hooks_.docked&&hooks_.docked()?1080u:720u;
 }
 std::vector<std::uint32_t> SwitchVideoBackend::heights()const{
     std::vector<std::uint32_t> list;
-    for(unsigned p=50u;p<=100u;p+=10u)list.push_back(FrameHeight*p/100u);   // 360, 432, ... 720
+    for(unsigned p=50u;p<=100u;p+=10u)list.push_back(frame_height()*p/100u);   // 50..100% of the current output mode
     return list;
 }
 std::vector<en::Antialiasing> SwitchVideoBackend::antialiasing_modes()const{
     std::vector<en::Antialiasing> modes{en::Antialiasing::Off};
     if(!hooks_.fxaa_ready||hooks_.fxaa_ready())modes.push_back(en::Antialiasing::Fxaa);
-    modes.push_back(en::Antialiasing::Msaa2x);modes.push_back(en::Antialiasing::Msaa4x);
+    modes.push_back(en::Antialiasing::Msaa2x);   // no MSAA 4x on the Switch (user, 2026-10-09: far too heavy in handheld)
     return modes;
 }
+std::vector<std::uint32_t> SwitchVideoBackend::handheld_gpu_clocks()const{
+    return {}; // The handheld clock is a platform profile, not a gameplay option.
+}
 en::VideoSettings SwitchVideoBackend::current()const{
-    en::VideoSettings s;s.widescreen=g_widescreen;
-    s.resolution=en::resolution_at(en::nearest_height(heights(),FrameHeight*std::clamp(g_render_scale_percent,50u,100u)/100u),g_widescreen);
+    en::VideoSettings s;s.widescreen=g_widescreen;s.wide=g_wide_aspect;
+    // Keep current() allocation-free, with the same nearest 10% step as heights().
+    const unsigned percent=((std::clamp(g_render_scale_percent,50u,100u)+4u)/10u)*10u;
+    s.resolution=en::resolution_at(frame_height()*percent/100u,g_widescreen);
     s.antialiasing=g_aa_mode<AaModeCount?en::Antialiasing(g_aa_mode):en::Antialiasing::Off;   // 0 off, 1/2 MSAA 2x/4x, 3 FXAA
+    s.gpu_handheld_mhz=hooks_.gpu_handheld?configured_handheld_gpu(*hooks_.gpu_handheld):DefaultHandheldGpuMhz;
+    return s;
+}
+std::optional<en::VideoSettings> SwitchVideoBackend::default_settings()const{
+    // 4:3, 100% of the current output, no AA, 384 MHz handheld profile.
+    en::VideoSettings s;s.resolution=en::resolution_at(frame_height(),false);
+    s.gpu_handheld_mhz=DefaultHandheldGpuMhz;
     return s;
 }
 void SwitchVideoBackend::apply(const en::VideoSettings& s){
-    g_widescreen=s.widescreen;
-    const unsigned percent=std::clamp((s.resolution.height*100u+FrameHeight/2u)/FrameHeight,50u,100u);
+    g_widescreen=s.widescreen;g_wide_aspect=s.wide;
+    const unsigned percent=std::clamp((s.resolution.height*100u+frame_height()/2u)/frame_height(),50u,100u);
     const bool docked=hooks_.docked&&hooks_.docked();
     if(unsigned* scale=docked?hooks_.docked_scale:hooks_.handheld_scale)*scale=percent;
     if(hooks_.scale_override)*hooks_.scale_override=0u;
     g_render_scale_percent=percent;
     g_aa_mode=unsigned(s.antialiasing);
-    if(!hooks_.options_path.empty())
-        en::write_options(hooks_.options_path,{{"widescreen",s.widescreen?"1":"0"},
+    if(!hooks_.options_path.empty()){
+        std::vector<std::pair<std::string,std::string>> keys{{"widescreen",s.widescreen?"1":"0"},{"aspect",en::aspect_label(s)},
             {"antialiasing",en::antialiasing_key(s.antialiasing)},
-            {docked?"docked_scale":"handheld_scale",std::to_string(percent)}});
+            {docked?"docked_scale":"handheld_scale",std::to_string(percent)}};
+        en::write_options(hooks_.options_path,keys);
+    }
 }
 }

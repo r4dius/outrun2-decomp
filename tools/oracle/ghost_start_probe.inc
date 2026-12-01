@@ -24,7 +24,7 @@ if(only=="ghost_start_probe"){
     using namespace outrun::platform;
     constexpr unsigned base=0x3b400000u,stubs=base,trace=base+0x4000u,values=base+0x8000u,fix=base+0x10000u,fix_size=0x1f0000u;
     constexpr unsigned Obj=fix,SaveBuf=fix+0x1000u,FileData=fix+0x20000u,Heap=fix+0x30000u,NewBuf=fix+0x100000u,SaveSrc=fix+0x120000u;
-    map_at(base,0x200000,PROT_READ|PROT_WRITE|PROT_EXEC);map_original_arithmetic_bridge(file);
+    map_at(base,0x200000,PROT_READ|PROT_WRITE|PROT_EXEC);
     {   unsigned restored=0;const std::size_t text_file=pe_file_offset(file,0x401000u);
         for(std::uint32_t a=0x401000u;a<0x401000u+0x194881u;a+=0x100u){
             const std::size_t n=std::min<std::size_t>(0x100u,0x401000u+0x194881u-a);
@@ -39,7 +39,7 @@ if(only=="ghost_start_probe"){
     struct Svc{std::uint32_t pc;unsigned argc,kind,obj,str;};
     const std::vector<Svc> services{{0x580253,1,1,0,0},{0x580bc2,1,5,0,0},{0x580c33,1,0,0,0},{0x580c38,1,5,0,0},
         {0x4239c0,2,0,0,1},{0x423f10,1,2,0,0},{0x423cb0,4,3,0,0},{0x423bd0,1,5,0,0},
-        {0x406db0,0,0,2,2},{0x406e50,1,4,1,2},{0x406c50,1,0,1,2},{0x466340,2,0,0,0}};
+        {0x406db0,0,0,2,2},{0x406e50,1,4,1,2},{0x406c50,1,0,1,2}};   // 466340 runs as the original (ghost_download_466340 natively)
     std::map<std::uint32_t,unsigned> index_of;
     unsigned stub_off=0;
     for(std::size_t k=0;k<services.size();++k){
@@ -158,7 +158,6 @@ if(only=="ghost_start_probe"){
         std::array<std::uint32_t,2*12> value{};for(auto& v:value)v=rng();
         auto set=[&](std::uint32_t pc,std::uint32_t v,std::uint32_t s){value[2*index_of[pc]]=v;value[2*index_of[pc]+1]=s;};
         set(0x580253,Heap,0x20000u);set(0x580c33,NewBuf,0);set(0x406db0,rnd(2),0);set(0x406c50,rnd(3)?0u:1u+rnd(12),0);set(0x406e50,rnd(4)?0u:0xbu,SaveSrc);
-        set(0x466340,0,0);
         std::memcpy(reinterpret_cast<void*>(0x7457c8u),table_image.data(),table_image.size());
         for(std::uint32_t a=0x7f8d80u;a<0x7f9420u;a+=4)p32(a,rnd(3)?0u:rng());
         const unsigned code=rnd(0x54);
@@ -230,6 +229,8 @@ if(only=="ghost_start_probe"){
         std::memcpy(st.bytes_64bfec.data(),reinterpret_cast<void*>(0x64bfecu),2);
         std::vector<std::uint8_t> nfix(reinterpret_cast<std::uint8_t*>(fix),reinterpret_cast<std::uint8_t*>(fix+fix_size));
         std::array<std::uint32_t,3> ngl{g32(0x780258u),g32(0x672df0u),g32(0x656234u)};
+        // 672DF0 download id and 672E08 the downloaded ghost (the 65F0C0 record table, read by 466340).
+        std::vector<std::uint8_t> nrec(reinterpret_cast<std::uint8_t*>(0x672df0u),reinterpret_cast<std::uint8_t*>(0x672df0u)+0xa000u);
         // ---- original -----------------------------------------------------
         std::uint32_t guest_eax=0;
         const std::uint32_t pcs[]{0x416610u,0x467ac0u,0x4686c0u,0x467340u,0x465f40u,0x449a80u,0x416870u,0x416700u};
@@ -238,7 +239,7 @@ if(only=="ghost_start_probe"){
         run();guest_eax=guest_call.out_eax;
         // ---- native -------------------------------------------------------
         PcRaceMemory m;st.map(m);ghost_map_tables(m);m.map(fix,nfix.data(),nfix.size());
-        m.map(0x780258u,reinterpret_cast<std::uint8_t*>(&ngl[0]),4);m.map(0x672df0u,reinterpret_cast<std::uint8_t*>(&ngl[1]),4);
+        m.map(0x780258u,reinterpret_cast<std::uint8_t*>(&ngl[0]),4);m.map(0x672df0u,nrec.data(),nrec.size());
         std::vector<Log> nlog;std::array<std::uint32_t,2*12> nvalue=value;
         std::array<std::uint8_t,0x40> mstore{};outrun::driving::PcMatrixStack matrices{outrun::driving::Bytes(mstore.data(),mstore.size())};
         PcRaceContext ctx{m,matrices,[&](const PcRaceCall& k)->std::uint32_t{

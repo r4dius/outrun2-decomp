@@ -1,3 +1,4 @@
 # PC ranges of OR2006C2C.EXE read by hand-ported code through exe_image_bytes
 # (in addition to the ranges named by the table generators).
 # One range per line: <hex address> <size>  # comment
+0x624D18 0x8C0  # 40E750 D3D failure box: captions 624D18 / 624D34, the fr/de/it/es/en texts of 8876086A, 8876086C, 8876017C, 88760827

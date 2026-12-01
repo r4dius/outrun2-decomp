@@ -230,7 +230,7 @@ void sp_stats_average_452d20(PcRaceMemory& m,std::uint32_t i,std::uint32_t d){
 // presets 0/1), 84FFC0 + ((b + (a + 2*preset - 4)*2)*10 + i)*16 (variant 0, presets 2/3).
 std::uint32_t sp_record_4f3810(std::uint32_t preset,std::uint32_t count,std::uint32_t i){
     if(preset==2u||preset==3u)return 0x84fe80u+((preset*5u-10u)*2u+i)*16u;
-    return 0x84df40u+((count+preset*5u)*10u+i)*16u;   // VM 4F3835: add eax,[1039EC8] (= 84DF40)
+    return 0x84df40u+((count+preset*5u)*10u+i)*16u;   // 4F3835: add eax,0x84DF40
 }
 std::uint32_t sp_record_4f3870(std::uint32_t preset,std::uint32_t a,std::uint32_t b,std::uint32_t count,std::uint32_t i){
     if(preset==2u||preset==3u)return 0x84ffc0u+((b+(a+preset*2u-4u)*2u)*10u+i)*16u;

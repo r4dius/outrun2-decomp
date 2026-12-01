@@ -113,7 +113,13 @@
     }
     // 52FD20 / 531C10(ecx = map, n, load): a bdHashMap: +4 buckets (power of two), +8 the
     // load factor, +C the resize threshold (buckets * load, _ftol2), +10 the zeroed buckets.
-    void hashmap(std::uint32_t o,std::uint32_t n,float load){
+    // A load factor outside (0, 1] is asserted (line 0x1DC, function name 5EC4F8 / 5ECA88).
+    void hashmap(std::uint32_t o,std::uint32_t n,float load,std::uint32_t function=0x5ec4f8u){
+        if(load<=f32(0x619a34u)||load>f32(0x62806cu)){
+            Frame L(*this,0x10);
+            call(0x523fb0u,{call(0x523e40u,{0x5eae9cu,function,0x1dcu,0x5ea6b8u},L(0)),0x5eaf48u,0x5eaf50u});
+            pf(o+8u,0.75f);
+        }
         p32(o,0);
         const std::uint32_t size=pow2_5253d0(n);
         p32(o+4u,size);pf(o+8u,load);

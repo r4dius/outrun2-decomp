@@ -1,0 +1,19 @@
+--- a/src/platform/pc_scene_renderer.hpp
++++ b/src/platform/pc_scene_renderer.hpp
+@@ -47,6 +47,7 @@
+     // 449220: the C2C photo request's scene pass into the current render target (pc_frame_render.hpp).
+     void render_photo_pass(driving::PcEventControlState& events,std::uint32_t mode_78026c);
+     PcD3D9Device& device(){return device_;}
++    std::shared_ptr<psp::Model> psp_bank(std::uint32_t id)const{auto i=owned_banks_.find(id);return i==owned_banks_.end()?nullptr:i->second->psp;}
+     PcRenderGlobals& globals(){return globals_;}
+     PcSceneEnvironment& environment(){return environment_;}
+     PcFrameState& frame(){return frame_;}
+@@ -291,7 +292,7 @@
+     // post_load: the object calls the game made on the bank after its load (4103F0 shader kind,
+     // 4066D0 group type, 406730 mesh flags: {pc, object, arg, arg}), made again on the bank a MODELS
+     // switch puts in its place (the sky and backgrounds lost them: drawn with no shader).
+-    struct Bank { std::vector<std::uint8_t> pmt; PcPmtResources resources; PcModelBank model;
++    struct Bank { std::shared_ptr<psp::Model> psp; std::vector<std::uint8_t> pmt; PcPmtResources resources; PcModelBank model;
+         std::vector<std::array<std::uint32_t,4>> post_load; };
+     void note_post_load(std::uint32_t resource,const std::array<std::uint32_t,4>& call);
+     std::map<std::uint32_t,std::unique_ptr<Bank>> owned_banks_;

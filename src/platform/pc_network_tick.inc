@@ -5,6 +5,11 @@
     std::uint32_t vcall(std::uint32_t obj,std::uint32_t slot,std::initializer_list<std::uint32_t> args={}){
         return method(u32(u32(obj)+slot),obj,args);
     }
+    // A virtual call through EAX (`mov eax,[ecx]; jmp / call [eax+slot]`): a callee that leaves
+    // EAX returns the vtable.
+    std::uint32_t vcall_eax(std::uint32_t obj,std::uint32_t slot,std::initializer_list<std::uint32_t> args={}){
+        return call_list(u32(u32(obj)+slot),std::vector<std::uint32_t>(args),obj,u32(obj));
+    }
     std::uint32_t owner(){return call(0x4035f0u);}                       // the frontend owner 7B17E8
     std::uint32_t net_flags(){return u32(0x659930u+0x14u);}             // 56EE70 on 659930
     // 48F8E0(ecx = event): +0 = 0, +4 = 0, +8 = -1 (the event slot is free).
@@ -158,68 +163,87 @@
     // 494790(ecx = service): the service's state (+14): 1 the start (sockets 491990(0) /
     // (1), the interface list 516D10 / 516DC0 into 7D6894 and the 836100 service list,
     // 830C30 ready); 2..6 / 7 / 8 the online client's sign-in; others: stopped.
-    void service_494790(std::uint32_t svc){
+    // EAX (returned): the state it tested (0 / 9); state 1 the address list entry it wrote; 2..6
+    // 531300's; 7 5308F0's or the client state; 8 55E5D0's (up) or the state with AL = 0; a stop
+    // 48FC70's (48F8E0 leaves EAX).
+    std::uint32_t service_494790(std::uint32_t svc){
         const std::uint32_t list=service_list_494730();
         const std::uint32_t st=u32(svc+0x14u);
-        if(st==0u||st==9u)return;
+        if(st==0u||st==9u)return st;
         auto stopped=[&](bool all){
             if(all){p8(0x830c30u,0);p8(0x7d68c7u,0);p8(0x7d68c8u,0);}
             p8(0x7d68c9u,0);p8(0x7d68cau,0);
             clear_event_48f8e0(svc+4u);p32(svc+0x14u,0);
-            method(0x48fc70u,0x659930u,{1u});
+            return method(0x48fc70u,0x659930u,{1u});
         };
         switch(st){
         case 1:{
+            {Frame W(*this,0x190);(void)ws(WsaStartup,{0x202u,W(0)});}   // WSAStartup(2.2, the frame's WSADATA)
             open_socket_491990(0);open_socket_491990(1);
             (void)interfaces_516d10(0x85b2b0u,u32(0x65b51cu));
             const std::uint32_t r=local_address_516dc0(0x85b2b0u);
             p32(0x7d6894u,r);
-            p32(array_at_494370(list+0x18u,0),r);   // bdInAddr(r) (524E00 / 524CF0) into the address list
+            const std::uint32_t at=array_at_494370(list+0x18u,0);
+            p32(at,r);   // bdInAddr(r) (524E00 / 524CF0) into the address list
             p8(0x7d68c7u,0);p8(0x7d68c8u,1);p8(0x830c30u,1);
             clear_event_48f8e0(svc+4u);p32(svc+0x14u,0);
-            return;}
+            return at;}
         case 2:case 3:case 4:case 5:case 6:{
             method(0x435b90u,0x98a650u);
             p32(u32(0x98a6fcu)+8u,call(0x45ac10u));
             p8(list,1);
-            if(method(0x531300u,u32(u32(0x98a6fcu)+8u),{list})&0xffu){p32(svc+0x14u,7);return;}
-            stopped(false);return;}
-        case 7:
-            if(client_state(u32(u32(0x98a6fcu)+8u))==1u){method(0x5308f0u,u32(u32(0x98a6fcu)+8u));return;}
-            p32(svc+0x14u,8);return;
+            {const std::uint32_t r=method(0x531300u,u32(u32(0x98a6fcu)+8u),{list});
+             if(r&0xffu){p32(svc+0x14u,7);return r;}}
+            return stopped(false);}
+        case 7:{
+            const std::uint32_t cs=client_state(u32(u32(0x98a6fcu)+8u));
+            if(cs==1u)return method(0x5308f0u,u32(u32(0x98a6fcu)+8u));
+            p32(svc+0x14u,8);return cs;}
         case 8:{
-            const bool up=client_state(u32(u32(0x98a6fcu)+8u))==2u;
+            const std::uint32_t cs=client_state(u32(u32(0x98a6fcu)+8u));
+            const bool up=cs==2u;
             p8(svc+0x19u,up?1u:0u);
             if(up){
                 Frame L(*this,0x20);
                 const std::uint32_t r=method(0x5300e0u,u32(u32(0x98a6fcu)+8u),{L(4)});
                 p32(0x659a54u,method(0x564d90u,u32(r)));
-                method(0x55e5d0u,L(4));
+                const std::uint32_t e=method(0x55e5d0u,L(4));
                 p8(0x7d68c8u,1);p8(0x7d68cau,1);
                 clear_event_48f8e0(svc+4u);p32(svc+0x14u,0);
-                return;
+                return e;
             }
             p8(0x7d68c7u,0);p8(0x7d68c9u,0);p8(0x7d68cau,0);p32(svc+0x14u,0);
             p32(0x7d68ccu,0x23b);
             clear_event_48f8e0(svc+4u);p32(svc+4u,4);
-            return;}
-        default:stopped(true);return;
+            return cs&0xffffff00u;}   // sete al over the state
+        default:return stopped(true);
         }
     }
     // 494370(ecx = array, i): &array[i] (+0 the data, +8 the size; bdArray's bound check).
     std::uint32_t array_at_494370(std::uint32_t arr,std::uint32_t i){
-        if(i>=u32(arr+8u))throw std::runtime_error("network: bdArray index out of range (494370)");
+        // out of range: the assert line (5C1C88 line 0x68) logged, repeated while [85DEA4] asks, then the
+        // address anyway, as the original
+        do{if(i>=u32(arr+8u)){Frame L(*this,0x10);call(0x523fb0u,{call(0x523e40u,{0x627d88u,0x5c1c88u,0x68u,0x627e10u},L(0)),0x6255d5u,0x627d5cu});}}while(u8(0x85dea4u));
         return u32(arr)+i*4u;
     }
     // 516D10(ecx = list, socket): the interface list (SIO_GET_INTERFACE_LIST into 85AFB8,
-    // 0x2F8 bytes, 0x4C per entry): the count to +0; 0 when there is none.
+    // 0x2F8 bytes, 0x4C per entry): the count to +0; each entry's three addresses go through
+    // inet_ntoa (results unused, as the original). AL: 1 with interfaces, else 0.
+    // EAX (returned): the socket (-1), WSAGetLastError's, the /0x4C multiply's low word (none),
+    // or the count.
     std::uint32_t interfaces_516d10(std::uint32_t list,std::uint32_t sock){
-        if(sock==0xffffffffu){p32(list,0);return 0;}
+        if(sock==0xffffffffu){p32(list,0);return 0xffffff00u;}
         Frame L(*this,0x10);
-        if(std::int32_t(ws(WsaIoctl,{sock,0x4004747fu,0,0,0x85afb8u,0x2f8u,L(0),0,0}))<0){(void)ws(WsaGetLastError,{});return 0;}
-        const std::uint32_t n=u32(L(0))/0x4cu;
+        p32(L(0),0);
+        if(std::int32_t(ws(WsaIoctl,{sock,0x4004747fu,0,0,0x85afb8u,0x2f8u,L(0),0,0}))<0)return ws(WsaGetLastError,{})&0xffffff00u;
+        const std::uint32_t len=u32(L(0)),n=len/0x4cu;
         p32(list,n);
-        return n?1u:0u;
+        if(!n)return std::uint32_t(0xaf286bcbull*len)&0xffffff00u;
+        if(std::int32_t(n)<=0)return (std::uint32_t(0xaf286bcbull*len)&0xffffff00u)|1u;
+        for(std::uint32_t i=0;std::int32_t(i)<i32(list);++i){
+            const std::uint32_t e=0x85afc0u+i*0x4cu;
+            (void)ws(InetNtoa,{u32(e)});(void)ws(InetNtoa,{u32(e+0x18u)});(void)ws(InetNtoa,{u32(e+0x30u)});}
+        return (u32(list)&0xffffff00u)|1u;
     }
     // 516DC0(ecx = list): the first interface address outside 10.x / 192.168.x / 127.x,
     // else the first that is not loopback; 0 when none.

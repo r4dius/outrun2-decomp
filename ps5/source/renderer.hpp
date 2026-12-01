@@ -1,3 +1,4 @@
+#include "enhancements/fsr_types.hpp"
 #pragma once
 #include "platform/vehicle_visual.hpp"
 #include "platform/mesh_preview_pack.hpp"
@@ -10,14 +11,23 @@
 #include <functional>
 #include <string>
 namespace outrun::platform { class PcD3D9Device; }
+namespace outrun::render { class VulkanD3D9Device; }
 
 namespace outrun::ps5_runtime {
 // The PC's 640x480 raster, presented centred 4:3 unless 16:9 is chosen.
-// 16:9 (Options > Settings, OpenGL backend): the 3D scene full width, the 2D layer 4:3.
+// 16:9 (Options > Settings, GPU backend): the 3D scene full width, the 2D layer 4:3.
 inline bool g_widescreen=false;
+// The render thread (D3D9 relay): -1 default (on), 0 off, 1 on; read at ps5_renderer_initialize.
+inline int g_render_thread=-1;
+struct Ps5Renderer;
+bool ps5_renderer_frame_generation_available(const Ps5Renderer&);
+bool ps5_renderer_fsr_available(const Ps5Renderer&);
+std::vector<enhancements::FsrVersion> ps5_renderer_fsr_versions(const Ps5Renderer&);
+bool ps5_renderer_set_fsr(Ps5Renderer&,const enhancements::FsrSettings&);
 
 
 struct Ps5RendererStats {
+    std::uint64_t presentations{},generated_frames{};
     std::uint64_t last_gpu_ns{};           // PC scene GPU time of the last measured frame (timestamps)
     std::uint64_t last_record_ns{},last_present_ns{}; // CPU wall times; may include waits inside the driver
     std::uint32_t frames{};
@@ -53,12 +63,22 @@ struct Ps5RendererStats {
 };
 
 struct Ps5Renderer { void* impl{}; };
-// Options > Settings enhancement rows (OpenGL backend): the 3D resolution (back
+// Options > Settings enhancement rows (GPU backend): the 3D resolution (back
 // buffer pixels), 16:9 and the antialiasing (MSAA 1 / 2 / 4 samples, or FXAA),
 // applied before the next frame.
 void ps5_renderer_set_video(Ps5Renderer&,unsigned width,unsigned height,bool widescreen,unsigned msaa,bool fxaa);
 // The 2D layer starts (PC 42D710): the 3D scene's MSAA resolve or FXAA.
 void ps5_renderer_scene_to_frame(Ps5Renderer&);
+// The upscaler's camera for this frame, in packet order with the scene's draws.
+void ps5_renderer_set_fsr_camera(Ps5Renderer&,float near_z,float far_z,float fov,bool cut);
+// The Vulkan device itself (not the render-thread relay the game draws with), for its own
+// settings and queries outside a frame: waits for a pipelined present first.
+render::VulkanD3D9Device* ps5_renderer_api_device(Ps5Renderer&);
+// A call on the Vulkan device in the order of the game's draws (on the render thread
+// while a scene is recorded or a frame is still presenting, else at once).
+void ps5_renderer_device_call(Ps5Renderer&,std::function<void(render::VulkanD3D9Device&)> fn);
+// Waits until a pipelined frame has presented (before the display or pacing is changed).
+void ps5_renderer_settle(Ps5Renderer&);
 // Borrowed pool must outlive the renderer. Binding copies authored timing into
 // the native controller pool; rendering consumes its instances, not a menu index.
 bool ps5_renderer_attach_frontend_sprites(Ps5Renderer& renderer,platform::FrontendSprites& sprites);
@@ -92,7 +112,7 @@ bool ps5_renderer_set_frontend_overlay(Ps5Renderer& renderer,std::uint32_t token
 // after the frame clear and before the frontend/UI command lists. The device
 // is nullptr when it could not be created (ps5_renderer_pc_error says why).
 platform::PcD3D9Device* ps5_renderer_pc_device(Ps5Renderer& renderer);
-bool ps5_renderer_set_pc_scene(Ps5Renderer& renderer,std::function<void(platform::PcD3D9Device&)> scene);
+bool ps5_renderer_set_pc_scene(Ps5Renderer& renderer,std::function<void()> scene);
 std::string ps5_renderer_pc_error(const Ps5Renderer& renderer);
 bool ps5_renderer_draw(Ps5Renderer& renderer);
 Ps5RendererStats ps5_renderer_stats(const Ps5Renderer& renderer);

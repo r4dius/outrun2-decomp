@@ -4,7 +4,7 @@ if(only=="ending_model_draw_probe"){
     // the current matrix; the native draw list must match it exactly.
     if(argc<=7||std::string(argv[7])=="-")throw std::runtime_error("model draw oracle requires pinned d3dx9_29.dll");
     constexpr unsigned base=0x3a800000,car=base,trace=base+0x10000,stubs=base+0x1f000;
-    map_at(base,0x20000,PROT_READ|PROT_WRITE|PROT_EXEC);map_original_arithmetic_bridge(file);
+    map_at(base,0x20000,PROT_READ|PROT_WRITE|PROT_EXEC);
     init_matrix_oracle_globals();wire_d3dx_imports(map_d3dx29(argv[7]));
     for(unsigned page:{0x82e000u,0x82f000u,0x780000u,0x64d000u,0x897000u,0x864000u,0x899000u,0x79f000u})
         if(mprotect(reinterpret_cast<void*>(page),4096,PROT_READ|PROT_WRITE))throw std::runtime_error("model draw globals");

@@ -13,7 +13,7 @@ namespace outrun::driving {
 struct PcRaceCameraInputs {
     Bytes car{nullptr,0};                 // 799D18
     Bytes live_818fe8{nullptr,0},live_818bb0{nullptr,0},live_813750{nullptr,0};
-    std::uint16_t timer_8367bc{};         // 49B2D0 (protected getter, measured)
+    std::uint16_t timer_8367bc{};         // 49B2D0 (word [8367BC])
     std::uint8_t byte_7c24b8{};
     std::uint32_t network_7f9460_60{};    // 55A930(7F9460)
     std::int32_t game_variant_780258{};
@@ -31,9 +31,8 @@ struct PcRaceCameraInputs {
 };
 // 483110 (EBX camera, ESI car): yaw of the view.
 float race_camera_yaw_483110(Bytes camera,Bytes car);
-// 484810 (EAX camera, ECX car): car matrices +280/+200/+240; the protected
-// entry bridge selects the 818FE8 entry of view +34A (measured: ESI = ECX,
-// EDI = (i8)+34A * 0x34).
+// 484810 (EAX camera, ECX car): car matrices +280/+200/+240; 484818 selects
+// the 818FE8 entry of view +34A (ESI = ECX, EDI = (i8)+34A * 0x34).
 void race_camera_car_matrices_484810(Bytes camera,Bytes car,PcMatrixStack&,Bytes live_818fe8);
 // 484DF0: pitch/yaw angles +128/+12C from eye/target.
 void race_camera_angles_484df0(Bytes camera);

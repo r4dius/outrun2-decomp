@@ -7,7 +7,6 @@ if(only=="rob_disp_probe"){
     // 8577D8..857900, the service log.
     using namespace outrun::platform;
     const bool inject=argc>6&&std::string(argv[6])=="inject-mismatch";
-    map_original_arithmetic_bridge(file);   // 5148D0 enters 513A30 through the bridge 1039BE8
     for(std::uint32_t page=0x62f000u;page<0x98d000u;page+=0x1000u)mprotect(reinterpret_cast<void*>(page),4096,PROT_READ|PROT_WRITE);
     constexpr std::uint32_t Area=0x3a840000u,Stubs=0x3a850000u,LogPtr=0x3a851000u,Log=0x3a852000u,Table=0x3a860000u;
     map_at(Area,0x10000,PROT_READ|PROT_WRITE);map_at(Stubs,0x2000,PROT_READ|PROT_WRITE|PROT_EXEC);

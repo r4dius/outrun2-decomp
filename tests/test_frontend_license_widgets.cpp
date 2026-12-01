@@ -112,7 +112,7 @@ int main(int argc,char** argv){
         for(unsigned race=0;race<15;++race)progress.championship_types[g][race]=g*15+race;}
     CHECK(panels.populate_panels_4e2150());CHECK(value(1)=="100.00%");
     CHECK(panels.release_panels_4e0d80());progress.category_counts[0]=6;double fraction{};
-    CHECK(!frontend_license_completion_447400(profiles.licenses[2],progress,fraction));
+    CHECK(frontend_license_completion_447400(profiles.licenses[2],progress,fraction));   // 4E81D0 reads a sixth grade byte as the EXE does (no refusal)
     cb.put32(0x44,5);CHECK(!panels.populate_panels_4e2150());CHECK(!panels.display_panel_4e2640());
     // The actual chooser context controller calls the owned original list,
     // not an external selection stub. Dialog window ticking is an explicit

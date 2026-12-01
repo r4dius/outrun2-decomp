@@ -2,7 +2,7 @@
 // PC race SKY event (391): init 451A30, control 451B40, display 4521C0
 // (452080 = DrawSkyObject), and the two sky transition helpers the AREA
 // control calls: 451DD0 (reset for a new area) and 451E90 (cross-fade step,
-// its protected entry bridge measured as EAX = [7D33B4]).
+// 0 while [7D33B4] is set).
 // Same conventions as race_area.hpp: globals by PC address in a
 // PcRaceMemory, other modules through the service, render leaves (4044F0,
 // 4056D0, 404540, device SetRenderState) in the draw list.

@@ -376,9 +376,9 @@ struct Modes {
     void logo_c_control_4af160(){
         const std::int32_t left=0x384-std::int32_t(call(0x43f910u));
         const std::int32_t at=m.i32(0x6847b0u);
-        const std::uint32_t sprite=m.u32(0x6847a8u+m.u32(0x842100u)*4u);
-        if(at>left)call(0x4289b0u,{sprite,1,0,0});
-        else if(at==left)call(0x428320u,{sprite,1,1});
+        auto sprite=[&]{return m.u32(0x6847a8u+m.u32(0x842100u)*4u);};   // read in the two branches only
+        if(at>left)call(0x4289b0u,{sprite(),1,0,0});
+        else if(at==left)call(0x428320u,{sprite(),1,1});
         else if(left==0xf0)call(0x428320u,{0x220002u,1,1});
     }
     void logo_c_destroy_4af1d0(){

@@ -1,3 +1,5 @@
+#include "system/exe_image.hpp"
+#include "enhancements/tweaks.hpp"
 #include "frontend_fixed_choice.hpp"
 #include "frontend_carousel.hpp"
 #include "frontend_text.hpp"
@@ -72,8 +74,16 @@ bool fixed_choice_tick(std::uint8_t* data,std::size_t size,unsigned key,FixedCho
         else flags&=~0xe0u; // key 2 retains +4, not a fabricated 0x53 assignment
         b.put32(0x150,key==1?3:2);
     }else{
-        const auto cursor=b.u32(0xe8);if(cursor>4){s.missing=key==1?0x4c5620:0x4c5a50;return false;}
-        if(key==1){
+        const auto cursor=b.u32(0xe8);
+        if(cursor>4){   // past the 5 choices: the EXE's default branch, its rows read on in 68B3C4 / 68BA94
+            if(!exe_image_loaded()){s.missing=key==1?0x4c5620:0x4c5a50;return false;}
+            const std::uint32_t row=(key==1?0x68b3c4u:0x68ba94u)+cursor*8u;
+            if(key==1){s.root.put32(4,5);flags=(flags&~0x10u)|0xcu;}                       // 440DF0(5)
+            else if(std::int32_t(cursor)<3)flags^=((cursor<<5)^flags)&0xe0u;
+            else flags=(flags&~0x20u)|0xc0u;
+            b.put32(4,exe_image_u32(row));
+            b.put32(0x150,(exe_image_u32(row+4u)&0xffu)?4u:1u);
+        }else if(key==1){
             if(cursor<3)s.root.put32(4,cursor);
             flags=(flags&~0x1cu)|(cursor<<2);s.root.put32(0x20c,flags);
             if((cursor==2||cursor==3)&&(!external(s,0x4165c0)||!external(s,0x4f3cc0)))return false;
@@ -146,7 +156,7 @@ bool ranking_selector_control_4d90a0(Bytes b,FixedChoiceServices& s,RankingSelec
     case 1:
         b.put32(0x150,2);g.cursor_84b20c=0;g.ghost_84b0f6=0;return selector_leave(b,s,true);
     case 3:case 5:
-        if(action==3?index==0:index==2)return true;
+        if((action==3?index==0:index==2)&&!enhancements::tweak_on(enhancements::Tweak::MenuSelectionWrap))return true;   // 4D91E8 / 4D91FE (Port: menu_selection_wrap)
         if(!frontend_carousel_move(c,selector_table(),action==5,carousel)){s.missing=carousel.missing;return false;}
         return true;
     default:return true;

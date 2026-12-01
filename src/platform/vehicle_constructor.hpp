@@ -14,6 +14,9 @@ struct VehicleParameterSelection {
 struct VehicleParameterChoice {
     unsigned model{},base_model{},map{},column{},pc_address{};
 };
+// Per-car overlay derived from the Normal -> Tuned ratios shared by the
+// other cars using the same Normal parameter family. The pack stays const.
+bool vehicle_scud_tuned_parameters(const DrivingDataPack&,driving::Bytes parameters);
 // Resolves original 5051D0. The PC address is an ID only; never dereference it.
 bool vehicle_parameter_choice_5051d0(const DrivingDataPack&,unsigned model,
     const VehicleParameterSelection&,VehicleParameterChoice&);

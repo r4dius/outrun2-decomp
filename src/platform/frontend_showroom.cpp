@@ -1,7 +1,10 @@
 #include "platform/frontend_showroom.hpp"
+#include "system/port_fault.hpp"
 #include "platform/frontend_showroom_tables.hpp"
 #include "platform/frontend_vehicle_data.hpp"
 #include "platform/title_owner.hpp"
+#include "system/exe_image.hpp"
+#include "enhancements/menu_font.hpp"
 #include <climits>
 #include <cmath>
 #include <cstdio>
@@ -36,8 +39,12 @@ struct Run {
     void play(unsigned off,unsigned token,unsigned first,unsigned last,unsigned layer,unsigned mode,float speed=1){
         const unsigned a[]{token,first,last,layer,mode,0,0,bits(1),bits(1),bits(speed),0};res(off,0x465860,a,11);}
     void row(unsigned off,unsigned index,unsigned layer,unsigned mode,float speed=1){
-        if(index>=ShowroomSprites5cae00.size())fault(0x465860);
-        const auto& t=ShowroomSprites5cae00[index];play(off,t[0],t[1],t[2],layer,mode,speed);}
+        if(index<ShowroomSprites5cae00.size()){const auto& t=ShowroomSprites5cae00[index];play(off,t[0],t[1],t[2],layer,mode,speed);return;}
+        // outside the table (4D4520 with +B38 above 2 reads row -1): the EXE words at 5CAE00 + index * 12
+        const std::uint32_t at=0x5cae00u+index*12u;
+        play(off,exe_word(at),exe_word(at+4u),exe_word(at+8u),layer,mode,speed);}
+    static std::uint32_t exe_word(std::uint32_t a){   // EXE words past the tables: 5CAE00 rows (4D4520), 68F38C tracks (4D5210)
+        if(!exe_image_loaded())fault(a);return exe_image_u32(a);}
     // ---- PC leaves -------------------------------------------------------
     void sound(unsigned id){auto& u=ui();if(!u.effect_4249f0||!u.effect_4249f0(u.effect_user,id))fault(0x4249f0);}
     void external(unsigned pc,std::initializer_list<unsigned> a={}){
@@ -67,7 +74,7 @@ struct Run {
         const float left=float(double(p)-double(cost));std::memcpy(s.profile.data()+0x24,&left,4);
         return true;}
     // ---- records ----------------------------------------------------------
-    Bytes rec(unsigned i){if(i>=30)fault(0x4d4d00);return o.sub(0x34+i*0x1c,0x1c);}
+    Bytes rec(unsigned i){return o.sub(0x34+i*0x1c,0x1c);}   // 4D4D00 records (+34, 0x1C each; an index past 30 reads on, as the EXE)
     int selected(){return o.i32(0x380);}
     // 4D4200 / inline: the item of the selected row.
     int item(){
@@ -132,14 +139,14 @@ struct Run {
         if(unlocked(item())){play(0xb3c,0x440033,0x14,0x23,0,0);o.put32(0xb38,1);}
         else{play(0xb3c,0x440033,0,0xf,0,0);o.put32(0xb38,0);}
         if(o.i32(0xbe0)!=0xcf)commit(0xb3c);
-        text_init(0x1fe0);text_set(0x1fe0,"0",0,~0u);o.putf(0x1fe0+0x34,480.f);o.putf(0x1fe0+0x38,368.f);
+        text_init(0x1fe0);text_set(0x1fe0,"0",enhancements::menu_font_enabled()?9:0,~0u);o.putf(0x1fe0+0x34,480.f);o.putf(0x1fe0+0x38,368.f);
     }
-    void owned_tick(){                                                             // 4D4520
+    void owned_tick_4d4520(){                                                             // 4D4520
         tick(0xb3c);
         if(!finished(0xb3c)&&!o.u8(0xbdc))return;
         release(0xb3c);unsigned r;
         if(o.u8(0xbdc)){if(unlocked(item())){o.put32(0xb38,1);r=0xb;}else{o.put32(0xb38,0);r=8;}}
-        else switch(o.u32(0xb38)){case 0:r=8;break;case 1:r=0xb;break;case 2:r=0xe;break;default:fault(0x4d4520);}
+        else switch(o.u32(0xb38)){case 0:r=8;break;case 1:r=0xb;break;case 2:r=0xe;break;default:r=0xffffffffu;}   // or eax,-1
         row(0xb3c,r,0,0);
         if(o.i32(0xbe0)!=0xcf)commit(0xb3c);
         o.put8(0xbdc,0);
@@ -203,7 +210,7 @@ struct Run {
         }else{const unsigned a=input(1);if(a<=1)next_state();}
         return 2;
     }
-    void dialog_close(){                                                           // 4D49C0
+    void dialog_close_4d49c0(){                                                           // 4D49C0
         frontend_window_suspend_48ca30(window());release(0x1e9c);
         if(o.u32(0x1f3c)==3&&(s.profile[0x3f4]&2))external(0x416420);
         const unsigned back=o.u32(0xbe8);
@@ -224,7 +231,7 @@ struct Run {
         default:return 0;
         }
     }
-    void leave_main(){external(0x401030,{0});release(0xb3c);list_clear();strip_release();}   // 4D4090
+    void leave_main_4d4090(){external(0x401030,{0});release(0xb3c);list_clear();strip_release();}   // 4D4090
     void records(bool colours){
         for(unsigned i=0;i<30;++i){
             auto r=rec(i);const unsigned model=colours?ShowroomColourModels5cbe70[i]:ShowroomCars5cbd80[i][0];
@@ -238,7 +245,7 @@ struct Run {
                 r.put8(0x11,std::uint8_t(ShowroomModelColours5b39f4[model]));r.put32(4,model);r.put32(8,ShowroomCars5cbd80[i][1]);}
         }
     }
-    void cars_init(){                                                              // 4D4D00
+    void cars_init_4d4d00(){                                                              // 4D4D00
         camera(1);o.puti(0xbe0,-1);records(false);affordable();
         auto r0=rec(0);
         preview(frontend_vehicle_preview_init_48c170(preview_bytes(),r0.u32(0xc),r0.u8(0)!=0,pv()),0x48c170);
@@ -271,11 +278,11 @@ struct Run {
         default:break;
         }
     }
-    void track(unsigned i){if(i>=ShowroomTracks68f38c.size())fault(0x4d5210);external(0x401000,{0,ShowroomTracks68f38c[i]+0x21,1});}
+    void track(unsigned i){external(0x401000,{0,(i<ShowroomTracks68f38c.size()?ShowroomTracks68f38c[i]:exe_word(0x68f38cu+i*4u))+0x21,1});}
     void music_init(){                                                             // 4D5130
         o.put8(0xaa1,0);o.put8(0xaa0,0);track(0);external(0x42e020,{0,bits(1),1});
         simple_init(0xac,0xd9,0xed,0x44008a,0x14,0x1c);}
-    void music_control(){                                                          // 4D5210
+    void music_control_4d5210(){                                                          // 4D5210
         list_display();strip_tick();if(finished(0x938))title_hold(0x1d);
         switch(input(0)){
         case 0:purchase(item(),10);break;
@@ -287,7 +294,7 @@ struct Run {
         default:break;
         }
     }
-    void colours_init(){                                                           // 4D5350
+    void colours_init_4d5350(){                                                           // 4D5350
         o.puti(0xbe0,0x1c);camera(1);records(true);
         auto r0=rec(0),r1=rec(1);
         preview(frontend_vehicle_preview_init_48c170(preview_bytes(),r0.u32(0xc),r0.u8(0)!=0,pv()),0x48c170);
@@ -307,8 +314,10 @@ struct Run {
         preview(frontend_vehicle_preview_select_48c290(preview_bytes(),rec(e[0]).u32(0xc),e[1],true,pv()),0x48c290);
         o.put8(0xbdc,1);
     }
-    void back(unsigned title,bool cars,bool music){                                // 4D40C0 / 4D4110 / 4D4140 / 4D4180 / 4D41D0
-        if(cars){camera(0);preview(frontend_vehicle_preview_suspend_48c450(preview_bytes(),pv()),0x48c450);}
+    // 4D40C0 / 4D4110 / 4D4140 / 4D4180 / 4D41D0; 4D4180 suspends the preview before the camera 482E70(0)
+    void back(unsigned title,bool cars,bool music,bool preview_first=false){
+        if(cars&&preview_first){preview(frontend_vehicle_preview_suspend_48c450(preview_bytes(),pv()),0x48c450);camera(0);}
+        else if(cars){camera(0);preview(frontend_vehicle_preview_suspend_48c450(preview_bytes(),pv()),0x48c450);}
         if(music)external(0x401030,{0});
         list_clear();strip_release();title_out(title);state(0);
     }
@@ -316,8 +325,8 @@ struct Run {
 template<class F> bool guarded(FrontendShowroom& c,FrontendShowroomServices& s,F&& body){
     if(c.fault&&!s.missing)s.missing=c.fault;
     try{Run r(c,s);body(r);return true;}
-    catch(const Fault& f){if(!c.fault)c.fault=f.pc;s.missing=f.pc;}
-    catch(const std::exception&){if(!c.fault)c.fault=0x4d5880;s.missing=c.fault;}
+    catch(const Fault& f){OR2_PORT_FAULT();if(!c.fault)c.fault=f.pc;s.missing=f.pc;}
+    catch(const std::exception&){OR2_PORT_FAULT();if(!c.fault)c.fault=0x4d5880;s.missing=c.fault;}
     return false;
 }
 }
@@ -344,7 +353,7 @@ bool frontend_showroom_init_4d4a30(FrontendShowroom& c,FrontendShowroomServices&
         r.release(0x898);r.play(0x898,0x44009a,0,0x1e,0,1);r.commit(0x898);
         r.text_init(0x246c);
         char miles[64];std::snprintf(miles,sizeof miles,"%f",double(r.points()));
-        r.text_set(0x246c,miles,0,0xff3f474a);o.putf(0x246c+0x34,480.f);o.putf(0x246c+0x38,87.f);
+        r.text_set(0x246c,miles,enhancements::menu_font_enabled()?9:0,0xff3f474a);o.putf(0x246c+0x34,480.f);o.putf(0x246c+0x38,87.f);
         r.owned_show();
         const unsigned labels[]{4,0x295,~0u,~0u,0x4000,0x29a,8,0x296};unsigned result{};
         if(!r.ui().commands(0x440ea0,s.root.sub(0x51c,s.root.size()-0x51c),labels,8,s.globals,result))fault(r.ui().missing_pc?r.ui().missing_pc:0x440ea0);
@@ -356,32 +365,32 @@ bool frontend_showroom_control_4d5880(FrontendShowroom& c,FrontendShowroomServic
     return guarded(c,s,[&](Run& r){
         auto& o=r.o;
         driving::object_store_depth_pair_442f20(s.root,0,1);
-        r.owned_tick();
+        r.owned_tick_4d4520();
         r.tick(0x1f40);
         r.external(0x4c50d0);r.external(0x4c50f0,{0});r.external(0x4c5100,{bits(1)});
         if(r.finished(0x1f40)){r.release(0x1f40);r.play(0x1f40,0x440035,0x14,0x14,0,0);r.commit(0x1f40);}
         if(r.finished(0x898)&&o.u32(0x37c)==1){r.release(0x898);r.play(0x898,0x44009a,0x1e,0x1e,0,0);r.commit(0x898);}
         switch(o.u32(0x37c)){
         case 0:r.main_init();break;
-        case 1:if(r.main_control()==1)r.leave_main();break;
-        case 2:r.leave_main();result=2;break;
-        case 3:r.cars_init();break;
+        case 1:if(r.main_control()==1)r.leave_main_4d4090();break;
+        case 2:r.leave_main_4d4090();result=2;break;
+        case 3:r.cars_init_4d4d00();break;
         case 4:r.cars_control();break;
         case 5:r.back(0x15,true,false);break;
         case 6:r.simple_init(0x8a,0xb7,0xd8,0x440060,0x21,0x16);break;
         case 7:r.simple_control(0x17,7);break;
         case 8:r.back(0x18,false,false);break;
         case 9:r.music_init();break;
-        case 10:r.music_control();break;
+        case 10:r.music_control_4d5210();break;
         case 11:r.back(0x1e,false,true);break;
-        case 12:r.colours_init();break;
+        case 12:r.colours_init_4d5350();break;
         case 13:r.colours_control();break;
-        case 14:r.back(0x21,true,false);break;
+        case 14:r.back(0x21,true,false,true);break;
         case 15:r.simple_init(0xc1,0xee,0xfb,0x4400a4,0xd,0x19);break;
         case 16:r.simple_control(0x1a,0x10);break;
         case 17:r.back(0x1b,false,false);break;
         case 21:case 22:if(r.dialog_control()==0)r.state(0x16);break;
-        case 23:r.dialog_close();break;
+        case 23:r.dialog_close_4d49c0();break;
         default:break;
         }
     });
@@ -390,14 +399,22 @@ bool frontend_showroom_display_4d4350(FrontendShowroom& c,FrontendShowroomServic
     return guarded(c,s,[&](Run& r){
         auto& o=r.o;
         // 48EE80("%d") then 48EF30(-1): +458 is the format length, as on the PC.
+        auto& hooks=dev_hooks();
+        if(hooks.menu_capture_context)hooks.menu_capture_widgets="[";
         const auto show=[&](unsigned off,int value,bool draw){
             auto w=o.sub(off,PcTextWidgetBytes);const auto v=std::to_string(value);
             for(std::size_t i=0;i<v.size();++i)w.put8(0x4e + i,std::uint8_t(v[i]));
-            w.put8(0x4e + v.size(),0);w.put32(0x458,2);w.put32(0x474,~0u);
-            if(draw&&!frontend_text_display_48f3c0(w,s.fonts,c.lines,c.glyphs))fault(0x48f3c0);
+            w.put8(0x4e + v.size(),0);w.put32(0x458,2);w.put32(0x474,enhancements::menu_font_enabled()&&off==0x1fe0?0xff223c8au:~0u);
+            if(draw&&hooks.menu_capture_context){
+                if(hooks.menu_capture_widgets.size()>1)hooks.menu_capture_widgets+=',';
+                hooks.menu_capture_widgets+="{\"key\":\"widget:showroom."+std::string(off==0x1fe0?"price":"money")+"\",\"text\":\""+v+"\"}";
+            }
+            const bool omit=hooks.menu_capture_context&&hooks.menu_background_scene!=0;
+            if(draw&&!omit&&!frontend_text_display_48f3c0(w,s.fonts,c.lines,c.glyphs))fault(0x48f3c0);
         };
         show(0x246c,Run::ftol(r.points()),true);
         show(0x1fe0,int(r.price(r.item())),o.u32(0xb38)!=1&&o.i32(0xbe0)!=0xcf);
+        if(hooks.menu_capture_context)hooks.menu_capture_widgets+=']';
     });
 }
 bool frontend_showroom_suspend_4d4b70(FrontendShowroom& c,FrontendShowroomServices& s){

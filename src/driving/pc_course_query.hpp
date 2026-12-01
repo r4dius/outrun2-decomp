@@ -14,7 +14,7 @@ struct CourseCollisionTables {
     std::uint32_t load_type=0;
     bool polygons_present=true;
 };
-// PC 0x43D6E0, including its original protected header-load preamble in the oracle.
+// PC 0x43D6E0.
 // mode 101/103 follows spline flag runs. Other modes deliberately retain the
 // PC's unaligned u16 lookahead at lengths + 2*index + 1 (not +2).
 std::int32_t find_secondary_course_run(const CourseCollisionTables&,std::int16_t length,

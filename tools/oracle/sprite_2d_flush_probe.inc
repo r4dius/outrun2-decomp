@@ -15,7 +15,6 @@ if(only=="sprite_2d_flush_probe"){
     using namespace outrun::platform;
     if(argc<=7||std::string(argv[7])=="-")throw std::runtime_error("sprite 2d oracle requires pinned d3dx9_29.dll");
     const bool inject=argc>6&&std::string(argv[6])=="inject-mismatch";
-    map_original_arithmetic_bridge(file);
     init_matrix_oracle_globals();wire_d3dx_imports(map_d3dx29(argv[7]));
     {   // D3DXVec4Transform (IAT 596284) -> generic 44067A, D3DXMatrixInverse (IAT 5962DC) -> generic 440E9C.
         auto* page=reinterpret_cast<void*>(0x596000u);
@@ -97,7 +96,7 @@ if(only=="sprite_2d_flush_probe"){
             std::vector<std::uint32_t> c{109,start,n};for(std::uint32_t k=0;k<n*4;++k){std::uint32_t u;std::memcpy(&u,d+k,4);c.push_back(u);}log(c);}
         std::uint32_t get_declaration(std::uint32_t,PcVertexElement*)override{unused();}
         void draw_primitive_up(std::uint32_t type,std::uint32_t count,const void* data,std::uint32_t stride)override{
-            std::vector<std::uint32_t> c{83,type,count,stride};const std::size_t n=std::size_t(count+2u)*stride/4u;
+            std::vector<std::uint32_t> c{83,type,count,stride};const std::size_t n=oracle_draw::primitive_up_words(type,count,stride);
             for(std::size_t k=0;k<n;++k){std::uint32_t u;std::memcpy(&u,static_cast<const std::uint8_t*>(data)+k*4,4);c.push_back(u);}log(c);}
         void set_fvf(std::uint32_t f)override{log({89,f});}
         struct Sprite final:PcD3DXSprite{
@@ -134,7 +133,7 @@ if(only=="sprite_2d_flush_probe"){
             case 107:out.push_back({107,a[0]!=0u});break;
             case 89:out.push_back({89,a[0]});break;
             case 94:case 109:{std::vector<std::uint32_t> c{id,a[0],a[2]};words(c,a[2]*4u);out.push_back(c);break;}
-            case 83:{std::vector<std::uint32_t> c{83,a[0],a[1],a[3]};words(c,(a[1]+2u)*a[3]/4u);out.push_back(c);break;}
+            case 83:{std::vector<std::uint32_t> c{83,a[0],a[1],a[3]};words(c,oracle_draw::primitive_up_words(a[0],a[1],a[3]));out.push_back(c);break;}
             case 0x4011:out.push_back({0x4011,a[0]});break;
             case 0x8005:{std::vector<std::uint32_t> c{0x8005};words(c,16);out.push_back(c);break;}
             case 0x8008:out.push_back({0x8008,a[0]});break;
@@ -152,6 +151,7 @@ if(only=="sprite_2d_flush_probe"){
     std::mt19937 rng(0x42d710u);
     auto uni=[&](float lo,float hi){return lo+(hi-lo)*float(rng()%100000u)/100000.0f;};
     const unsigned cases=std::max(count,1u)*40u;
+    unsigned raw_differences=0;
     unsigned mismatches=0,calls_total=0,draws_total=0,masked_total=0,masked_strips[2]{},sprite_draws=0;
     auto report=[&](const std::string& what){++mismatches;if(mismatches<=12)std::cerr<<"MISMATCH "<<what<<char(10);};
     static constexpr std::uint32_t Words8606f0[]{0x1c,0x38,0x3c,0x5c,0x60,0x64,0x594,0x598,0x5a0,0x35c,0x360,0x358,0x3d4,0x3e0,0x3e4,0x3d0,0x3dc,0x3f8,0x47c};
@@ -165,7 +165,12 @@ if(only=="sprite_2d_flush_probe"){
         const std::uint32_t layer=rng()%4u;p32(0x7d25f0,layer);
         p32(0x7b11bc,0);p32(0x7b11c0,0);
         for(std::uint32_t st=0;st<0x400;++st){const std::uint32_t v=rng()%9u;p32(fake_d3d9::RenderStates+st*4,v);native.render[st]=v;}
-        for(std::uint32_t st=0;st<16;++st)for(std::uint32_t t=0;t<32;++t){const std::uint32_t v=rng()%7u;
+        // A valid incoming FVF route: one UV set; additional stages disabled.
+        // Random enabled stages without matching input UVs are not a D3D9
+        // draw fixture. Other state cells stay randomized and compared exactly.
+        for(std::uint32_t st=0;st<16;++st)for(std::uint32_t t=0;t<32;++t){
+            const auto random=rng()%7u;
+            const std::uint32_t v=t==1?(st?1u:4u):t==4?(st?1u:2u):t==11?st:random;
             p32(fake_d3d9::StageStates+(st*32+t)*4,v);native.stage[st][t]=v;
             const std::uint32_t w=rng()%5u;p32(fake_d3d9::SamplerStates+(st*32+t)*4,w);native.sampler[st][t]=w;}
         for(std::uint32_t st=0;st<16;++st)p32(fake_d3d9::Textures+st*4,0);
@@ -257,7 +262,8 @@ if(only=="sprite_2d_flush_probe"){
         pc_2d_flush_42d710(s,fc,with_sprite?&native.sprite_obj:nullptr,first,last,layer);
         if(s.missing)report("native latched missing "+std::to_string(s.missing)+tag);
         if(inject&&cs==7u)s.count_95b220^=1u;
-        auto gl=guest_calls();const auto& nl=native.calls;calls_total+=unsigned(gl.size());
+        auto raw_gl=guest_calls();raw_differences+=raw_gl!=native.calls;
+        auto gl=sprite_trace::effective(raw_gl);auto nl=sprite_trace::effective(native.calls);calls_total+=unsigned(raw_gl.size());
         for(const auto& c:gl){if(c[0]==0x8009u)++sprite_draws;}for(const auto& c:gl)if(c[0]==83u){++draws_total;if(c[3]==0x24u)++masked_strips[0];else if(c[3]==0x2cu)++masked_strips[1];}
         if(gl.size()!=nl.size())report("device call count guest "+std::to_string(gl.size())+" native "+std::to_string(nl.size())+tag);
         for(std::size_t k=0;k<std::min(gl.size(),nl.size());++k)if(gl[k]!=nl[k]){
@@ -280,5 +286,5 @@ if(only=="sprite_2d_flush_probe"){
         p32(fake_d3d9::Heap,heap0);
     }
     std::cerr<<"sprite 2d flush: device calls="<<calls_total<<" strips="<<draws_total<<" masked records="<<masked_total<<" 2-stage strips="<<masked_strips[0]<<" 3-stage strips="<<masked_strips[1]<<" ID3DXSprite draws="<<sprite_draws<<char(10);
-    std::cout<<"{\"routine\":\"sprite_2d_flush_probe\",\"total_cases\":"<<cases<<",\"total_mismatching_cases\":"<<mismatches<<"}"<<'\n';return 0;
+    std::cout<<"{\"routine\":\"sprite_2d_flush_probe\",\"total_cases\":"<<cases<<",\"total_mismatching_cases\":"<<mismatches<<",\"raw_command_differing_fixtures\":"<<raw_differences<<",\"comparison\":\"effective sprite commands and vertices; unused trailing UV declarations normalized\"}"<<'\n';return 0;
 }

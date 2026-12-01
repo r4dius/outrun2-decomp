@@ -1,6 +1,6 @@
     // ==== Heart Attack request set-up (the 464350 request manager's start actions) ============
-    // 43F370(point): section word of the course polygon under the point (43EB60 mode 0x100 through
-    // the protected snippet 103BE05, polygon written over the argument slot); 0 off the course.
+    // 43F370(point): section word of the course polygon under the point (43EB60 mode 0x100,
+    // polygon written over the argument slot); 0 off the course.
     std::uint32_t section_43f370(std::uint32_t p){
         Frame f(*this,0x10);
         p32(f(0),u32(p));p32(f(4),u32(p+4));p32(f(8),u32(p+8));p32(f(0xc),p);
@@ -173,7 +173,7 @@
         }
         p32(0x7f24b8u,0);p32(0x7f24bcu,0);
     }
-    // 45DCE0(edi base; delay) result hearts of a request (protected entry: ESI = [799D18]).
+    // 45DCE0(edi base; delay) result hearts of a request (ESI = [799D18], the player car).
     std::uint32_t result_hearts_45dce0(std::uint32_t edi,std::int16_t delay){
         const std::uint32_t pl=player();
         const std::uint32_t r=0x7f2548u+call(0x44c940u,{u32(pl+0x68)})*0x44u;
@@ -223,7 +223,7 @@
         }
     }
     // 460970(eax mode, edi text, ebx frame; open delay, close delay): open the request banner
-    // (protected entry: sub esp, 0x84).
+    // (sub esp, 0x84).
     void banner_open_460970(std::uint32_t mode,std::uint32_t text,std::uint32_t frame,std::uint32_t open,std::uint32_t close){
         if(!text)return;
         Frame f(*this,0x90);
@@ -240,7 +240,7 @@
         translation_4393a6(M0,from_bits(0x43300000u),from_bits(0x429c0000u),0.0f);
         scaling_4393ca(T1,0.0f,0.0f,1.0f);
         mul_439394(M0,T1,M0);
-        spr_matrix(u32(0x7f8b54u),M0);spr_matrix(u32(0x7f8b58u),M0);
+        banner_matrix(M0);
     }
     // 462E20(eax, ecx, edx kind): set-up of the gate requests 17 (callback 45CA70) / 19 (461940).
     void setup_462e20(std::uint16_t ax,std::uint16_t cx,std::uint32_t kind){

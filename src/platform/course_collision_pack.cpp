@@ -1,4 +1,5 @@
 #include "platform/course_collision_pack.hpp"
+#include "system/port_fault.hpp"
 #include "driving/pc_course_world.hpp"
 #include <algorithm>
 #include <cmath>
@@ -43,7 +44,7 @@ bool original_ground_at(const CourseCollisionPack& pack,float x,float z,
            !std::isfinite(normal.z))return false;
         sample={probe.y,{normal.x,normal.y,normal.z},index,flags};
         return true;
-    }catch(const std::exception&){return false;}
+    }catch(const std::exception&){OR2_PORT_FAULT();return false;}
 }
 
 bool triangle_height(const std::array<float,3>& a,const std::array<float,3>& b,

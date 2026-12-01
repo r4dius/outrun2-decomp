@@ -3,7 +3,6 @@ if(only=="shadow_alloc_observe"){
     // changed words of the car work per model byte +11, EAX, the resource
     // 0xBA entry and the logged callees (CRT stubs: malloc bump heap,
     // _onexit returns its argument).
-    map_original_arithmetic_bridge(file);
     for(std::uint32_t page=0x62f000u;page<0x98d000u;page+=0x1000u)mprotect(reinterpret_cast<void*>(page),4096,PROT_READ|PROT_WRITE);
     constexpr std::uint32_t M=0x3a840000u,Stubs=0x3a850000u,T=0x3a860000u,H=0x3a900000u;
     map_at(M,0x2000,PROT_READ|PROT_WRITE);map_at(Stubs,0x4000,PROT_READ|PROT_WRITE|PROT_EXEC);

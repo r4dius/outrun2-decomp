@@ -1,3 +1,4 @@
+#include "draw_primitive_payload.hpp"
 // Guest-side fake IDirect3DDevice9 for original-code oracles. Every method is
 // an x86 stub that appends [id, argc, args...] to a log in guest memory and
 // returns D3D_OK. A few methods keep state (render/sampler/stage states) or
@@ -10,11 +11,13 @@ constexpr std::uint32_t Base=0x5e000000u,Size=0x02000000u;
 constexpr std::uint32_t Device=Base+0x0,DeviceVt=Base+0x100,BufferVt=Base+0x400,DeclVt=Base+0x500,
     ShaderVt=Base+0x600,TextureVt=Base+0x700,CubeVt=Base+0x800,SurfaceVt=Base+0x880,Heap=Base+0x40,Stubs=Base+0x10000,
     RenderStates=Base+0x4000,SamplerStates=Base+0x6000,StageStates=Base+0x8000,
-    Log=Base+0x100000,LogCapacity=0x40000u,HeapStart=Base+0x1000000,
-    Textures=Base+0xa000,DataPtr=Base+0xb000,Data=Base+0xd00000,DataEnd=Base+0x1000000,
+    Log=Base+0x100000,HeapStart=Base+0x1000000,
+    Textures=Base+0xa000,DataPtr=Base+0xb000,TraceError=Base+0xb004,Data=Base+0xd00000,DataEnd=Base+0x1000000,
     // Frame targets: fixed surfaces returned by GetRenderTarget(0) and
     // GetDepthStencilSurface, two more for layer targets, the viewport state.
     BackBuffer=Base+0x9000,DepthSurface=Base+0x9010,SurfaceA=Base+0x9020,SurfaceB=Base+0x9030,ViewportState=Base+0x9100;
+constexpr std::uint32_t LogCapacity=(Data-Log-0x10u)/0x30u;
+static_assert(DataEnd-Data==oracle_draw::PrimitiveTraceCapacity);
 constexpr unsigned DeviceArgc[119]={3,1,1,1,1,1,2,2,3,2,4,4,2,3,3,1,2,5,5,3,2,4,3,9,10,8,7,7,9,9,5,3,3,3,6,4,7,3,3,2,2,1,1,7,3,3,3,2,2,2,2,3,3,3,3,3,3,3,3,3,1,2,2,2,3,3,4,4,4,4,2,3,3,2,2,2,2,2,1,2,1,4,7,5,9,7,3,2,2,2,2,3,2,2,4,4,4,4,4,4,5,5,3,3,2,2,3,2,2,4,4,4,4,4,4,4,4,2,3};
 struct Emit {
     std::vector<std::uint8_t> b;
@@ -24,7 +27,7 @@ struct Emit {
 // Prologue: push esi/edi/ecx/edx; log id/argc/args; eax=0. Args: arg k (this=0) at [esp+0x14+4k].
 inline void prologue(Emit& e,std::uint32_t id,unsigned argc){
     e.u8({0x56,0x57,0x51,0x52,0xa1});e.u32(Log);
-    e.u8({0x3d});e.u32(LogCapacity);e.u8({0x73,0x00});           // cmp eax,cap; jae skip_log
+    e.u8({0x3d});e.u32(LogCapacity);e.u8({0x72,0x09,0x83,0x0d});e.u32(TraceError);e.u8({0x01,0xeb,0x00}); // overflow cannot pass silently
     const auto patch=e.b.size();
     e.u8({0x69,0xc8});e.u32(0x30);e.u8({0x81,0xc1});e.u32(Log+0x10);
     e.u8({0xc7,0x01});e.u32(id);e.u8({0xc7,0x41,0x04});e.u32(argc-1);
@@ -35,7 +38,7 @@ inline void prologue(Emit& e,std::uint32_t id,unsigned argc){
 }
 inline void epilogue(Emit& e,unsigned argc){e.u8({0x5a,0x59,0x5f,0x5e,0xc2});e.b.push_back(std::uint8_t(argc*4));e.b.push_back(0);}
 inline void write_stub(std::uint32_t at,const Emit& e){
-    if(e.b.size()>0x100u)throw std::runtime_error("fake d3d9 stub too large");
+    if(e.b.size()>0x400u)throw std::runtime_error("fake d3d9 stub too large");
     std::memcpy(reinterpret_cast<void*>(at),e.b.data(),e.b.size());
 }
 // eax = new object of `bytes` (16-aligned) with vtable vt.
@@ -43,6 +46,95 @@ inline void alloc_fixed(Emit& e,std::uint32_t bytes,std::uint32_t vt){
     e.u8({0xa1});e.u32(Heap);e.u8({0x81,0x05});e.u32(Heap);e.u32((bytes+15u)&~15u);
     e.u8({0xc7,0x00});e.u32(vt);
 }
+// Independent x86 topology dispatch; no call to the native decoder helper.
+inline void append_primitive_up(Emit& e){
+    std::vector<std::size_t> bad,bytes,done;
+    auto branch=[&](unsigned code){e.u8({0x0f,code});const auto at=e.b.size();e.u32(0);return at;};
+    auto jump=[&](){e.u8({0xe9});const auto at=e.b.size();e.u32(0);return at;};
+    auto bind=[&](std::size_t at,std::size_t target){const auto delta=std::int32_t(target)-std::int32_t(at+4);for(unsigned k=0;k<4;++k)e.b[at+k]=std::uint8_t(std::uint32_t(delta)>>(8*k));};
+    e.u8({0x8b,0x4c,0x24,0x18,0x8b,0x44,0x24,0x1c}); // ecx=type,eax=count
+    e.u8({0x83,0xf9,0x01});bad.push_back(branch(0x82));
+    e.u8({0x83,0xf9,0x06});bad.push_back(branch(0x87));
+    e.u8({0x83,0x7c,0x24,0x24,0x00});bad.push_back(branch(0x84)); // stride != 0
+    e.u8({0x85,0xc0});bytes.push_back(branch(0x84));
+    e.u8({0x83,0xf9,0x01});bytes.push_back(branch(0x84));
+    e.u8({0x83,0xf9,0x02});const auto twice=branch(0x84);
+    e.u8({0x83,0xf9,0x03});const auto plus_one=branch(0x84);
+    e.u8({0x83,0xf9,0x04});const auto triple=branch(0x84);
+    e.u8({0x83,0xc0,0x02});bad.push_back(branch(0x82));bytes.push_back(jump()); // strip/fan
+    bind(twice,e.b.size());e.u8({0x01,0xc0});bad.push_back(branch(0x82));bytes.push_back(jump());
+    bind(plus_one,e.b.size());e.u8({0x83,0xc0,0x01});bad.push_back(branch(0x82));bytes.push_back(jump());
+    bind(triple,e.b.size());e.u8({0x89,0xc2,0x01,0xc0});bad.push_back(branch(0x82));e.u8({0x01,0xd0});bad.push_back(branch(0x82));
+    for(auto at:bytes)bind(at,e.b.size());
+    e.u8({0xf7,0x64,0x24,0x24,0x85,0xd2});bad.push_back(branch(0x85)); // unsigned stride product
+    e.u8({0x89,0xc1,0x8b,0x74,0x24,0x20,0x8b,0x3d});e.u32(DataPtr);
+    e.u8({0x81,0xff});e.u32(Data);bad.push_back(branch(0x82));
+    e.u8({0x81,0xff});e.u32(DataEnd);bad.push_back(branch(0x87));
+    e.u8({0xba});e.u32(DataEnd);e.u8({0x29,0xfa,0x39,0xd0});bad.push_back(branch(0x87));
+    e.u8({0x85,0xc9});const auto empty=branch(0x84);
+    e.u8({0x85,0xf6});bad.push_back(branch(0x84));e.u8({0xf3,0xa4});
+    bind(empty,e.b.size());e.u8({0x89,0x3d});e.u32(DataPtr);e.u8({0x31,0xc0});done.push_back(jump());
+    for(auto at:bad)bind(at,e.b.size());
+    e.u8({0x83,0x0d});e.u32(TraceError);e.u8({0x02,0xb8});e.u32(0x8876086cu);
+    for(auto at:done)bind(at,e.b.size());
+}
+
+
+// Indexed-UP trace: byte lengths, index bytes, declared vertex range, zero pad.
+// Independent x86 producer; the C++ helper is not called from this stub.
+inline void append_indexed_up(Emit& e){
+    std::vector<std::size_t> bad,counts,done;
+    auto branch=[&](unsigned code){e.u8({0x0f,code});const auto at=e.b.size();e.u32(0);return at;};
+    auto jump=[&](){e.u8({0xe9});const auto at=e.b.size();e.u32(0);return at;};
+    auto bind=[&](std::size_t at,std::size_t target){const auto d=std::int32_t(target)-std::int32_t(at+4);for(unsigned k=0;k<4;++k)e.b[at+k]=std::uint8_t(std::uint32_t(d)>>(k*8));};
+    e.u8({0x83,0xec,0x10}); // locals: index bytes,vertex bytes,vertex ptr,total
+    e.u8({0x8b,0x4c,0x24,0x28,0x8b,0x44,0x24,0x34}); // type,count
+    e.u8({0x83,0xf9,0x01});bad.push_back(branch(0x82));
+    e.u8({0x83,0xf9,0x06});bad.push_back(branch(0x87));
+    e.u8({0x83,0x7c,0x24,0x44,0x00});bad.push_back(branch(0x84));
+    e.u8({0x85,0xc0});counts.push_back(branch(0x84));
+    e.u8({0x83,0xf9,0x01});counts.push_back(branch(0x84));
+    e.u8({0x83,0xf9,0x02});const auto twice=branch(0x84);
+    e.u8({0x83,0xf9,0x03});const auto plus_one=branch(0x84);
+    e.u8({0x83,0xf9,0x04});const auto triple=branch(0x84);
+    e.u8({0x83,0xc0,0x02});bad.push_back(branch(0x82));counts.push_back(jump());
+    bind(twice,e.b.size());e.u8({0x01,0xc0});bad.push_back(branch(0x82));counts.push_back(jump());
+    bind(plus_one,e.b.size());e.u8({0x83,0xc0,0x01});bad.push_back(branch(0x82));counts.push_back(jump());
+    bind(triple,e.b.size());e.u8({0x89,0xc2,0x01,0xc0});bad.push_back(branch(0x82));e.u8({0x01,0xd0});bad.push_back(branch(0x82));
+    for(auto at:counts)bind(at,e.b.size());
+    e.u8({0x83,0x7c,0x24,0x3c,0x65});const auto fmt16=branch(0x84);
+    e.u8({0x83,0x7c,0x24,0x3c,0x66});bad.push_back(branch(0x85));
+    e.u8({0x01,0xc0});bad.push_back(branch(0x82));
+    bind(fmt16,e.b.size());e.u8({0x01,0xc0});bad.push_back(branch(0x82));e.u8({0x89,0x04,0x24});
+    e.u8({0x31,0xc0,0x89,0x44,0x24,0x04,0x89,0x44,0x24,0x08});
+    e.u8({0x83,0x7c,0x24,0x34,0x00});const auto empty=branch(0x84);
+    e.u8({0x8b,0x44,0x24,0x30,0x85,0xc0});bad.push_back(branch(0x84));
+    e.u8({0xf7,0x64,0x24,0x44,0x85,0xd2});bad.push_back(branch(0x85));
+    e.u8({0x89,0x44,0x24,0x04,0x8b,0x44,0x24,0x2c,0xf7,0x64,0x24,0x44,0x85,0xd2});bad.push_back(branch(0x85));
+    e.u8({0x03,0x44,0x24,0x40});bad.push_back(branch(0x82));e.u8({0x89,0x44,0x24,0x08});
+    e.u8({0x03,0x44,0x24,0x04});bad.push_back(branch(0x82)); // source end must not wrap
+    bind(empty,e.b.size());e.u8({0x8b,0x04,0x24,0x03,0x44,0x24,0x04});bad.push_back(branch(0x82));
+    e.u8({0x83,0xc0,0x0b});bad.push_back(branch(0x82));e.u8({0x83,0xe0,0xfc,0x89,0x44,0x24,0x0c});
+    e.u8({0x8b,0x3d});e.u32(DataPtr);
+    e.u8({0x81,0xff});e.u32(Data);bad.push_back(branch(0x82));
+    e.u8({0x81,0xff});e.u32(DataEnd);bad.push_back(branch(0x87));
+    e.u8({0xba});e.u32(DataEnd);e.u8({0x29,0xfa,0x39,0xd0});bad.push_back(branch(0x87));
+    // Validate nonempty source pointers before any copy/header write.
+    e.u8({0x83,0x3c,0x24,0x00});const auto no_index=branch(0x84);
+    e.u8({0x8b,0x44,0x24,0x38,0x85,0xc0});bad.push_back(branch(0x84));
+    e.u8({0x03,0x04,0x24});bad.push_back(branch(0x82));bind(no_index,e.b.size());
+    e.u8({0x83,0x7c,0x24,0x04,0x00});const auto no_vertex=branch(0x84);
+    e.u8({0x83,0x7c,0x24,0x40,0x00});bad.push_back(branch(0x84));bind(no_vertex,e.b.size());
+    e.u8({0x8b,0x04,0x24,0xab,0x8b,0x44,0x24,0x04,0xab});
+    e.u8({0x8b,0x0c,0x24,0x8b,0x74,0x24,0x38,0xf3,0xa4});
+    e.u8({0x8b,0x4c,0x24,0x04,0x8b,0x74,0x24,0x08,0xf3,0xa4});
+    e.u8({0x89,0xf9,0xf7,0xd9,0x83,0xe1,0x03,0x31,0xc0,0xf3,0xaa});
+    e.u8({0x89,0x3d});e.u32(DataPtr);done.push_back(jump());
+    for(auto at:bad)bind(at,e.b.size());
+    e.u8({0x83,0x0d});e.u32(TraceError);e.u8({0x04,0xb8});e.u32(0x8876086cu);
+    for(auto at:done)bind(at,e.b.size());e.u8({0x83,0xc4,0x10});
+}
+
 inline std::uint32_t install(){
     map_at(Base,Size,PROT_READ|PROT_WRITE|PROT_EXEC);
     std::memset(reinterpret_cast<void*>(Base),0,0x200000);
@@ -50,13 +142,12 @@ inline std::uint32_t install(){
     *reinterpret_cast<std::uint32_t*>(DataPtr)=Data;
     *reinterpret_cast<std::uint32_t*>(Device)=DeviceVt;
     std::uint32_t next=Stubs;
-    auto place=[&](const Emit& e){write_stub(next,e);const auto at=next;next+=0x100u;return at;};
+    auto place=[&](const Emit& e){const auto at=next;next+=(std::uint32_t(e.b.size())+0xffu)&~0xffu;if(next>Stubs+0x10000u)throw std::runtime_error("fake device stub area full");write_stub(at,e);return at;};
     for(unsigned slot=0;slot<119;++slot){
         const unsigned n=DeviceArgc[slot];Emit e;prologue(e,slot,n);
         switch(slot){
-        case 83:{ // DrawPrimitiveUP(type, count, pData, stride): (count+2)*stride bytes appended to the data log
-            e.u8({0x8b,0x44,0x24,0x1c,0x83,0xc0,0x02,0x0f,0xaf,0x44,0x24,0x24,0x89,0xc1,0x8b,0x74,0x24,0x20,0x8b,0x3d});e.u32(DataPtr);
-            e.u8({0xf3,0xa4,0x89,0x3d});e.u32(DataPtr);e.u8({0x31,0xc0});break;}
+        case 83:append_primitive_up(e);break; // full topology-specific payload
+        case 84:append_indexed_up(e);break; // full indices and declared vertex range
         case 57: // SetRenderState(state,value)
             e.u8({0x8b,0x44,0x24,0x18,0x8b,0x54,0x24,0x1c,0x25});e.u32(0x3ff);
             e.u8({0x89,0x14,0x85});e.u32(RenderStates);e.u8({0x31,0xc0});break;
@@ -169,11 +260,17 @@ inline std::uint32_t install(){
     *reinterpret_cast<std::uint32_t*>(0x89bd60u)=Device;
     return Device;
 }
-inline std::uint32_t log_count(){return *reinterpret_cast<std::uint32_t*>(Log);}
+inline void check_log(){
+    const auto bytes=*reinterpret_cast<const std::uint32_t*>(DataPtr);
+    if(*reinterpret_cast<const std::uint32_t*>(TraceError)||bytes<Data||bytes>DataEnd)
+        throw std::runtime_error("fake D3D trace incomplete: invalid payload or recording capacity exceeded");
+}
+inline std::uint32_t log_count(){check_log();return *reinterpret_cast<std::uint32_t*>(Log);}
 inline const std::uint32_t* log_record(std::uint32_t k){return reinterpret_cast<const std::uint32_t*>(Log+0x10+k*0x30);}
-inline void reset_log(){*reinterpret_cast<std::uint32_t*>(Log)=0;*reinterpret_cast<std::uint32_t*>(DataPtr)=Data;}
-inline const float* data_log(){return reinterpret_cast<const float*>(Data);}
-inline std::uint32_t data_log_words(){return (*reinterpret_cast<std::uint32_t*>(DataPtr)-Data)/4u;}
+inline void reset_log(){*reinterpret_cast<std::uint32_t*>(Log)=0;*reinterpret_cast<std::uint32_t*>(DataPtr)=Data;*reinterpret_cast<std::uint32_t*>(TraceError)=0;}
+inline const float* data_log(){check_log();return reinterpret_cast<const float*>(Data);}
+inline std::uint32_t data_log_bytes(){check_log();return *reinterpret_cast<std::uint32_t*>(DataPtr)-Data;}
+inline std::uint32_t data_log_words(){const auto n=data_log_bytes();if(n%4u)throw std::runtime_error("byte trace cannot be truncated to words");return n/4u;}
 inline std::uint32_t heap_top(){return *reinterpret_cast<std::uint32_t*>(Heap);}
 // Walks the fake objects allocated in [from, heap_top) in creation order.
 template<class F> void for_each_object(std::uint32_t from,F&& f){

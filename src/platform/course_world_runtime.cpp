@@ -1,4 +1,6 @@
 #include "platform/course_world_runtime.hpp"
+#include "system/port_fault.hpp"
+#include "driving/pc_crash.hpp"
 #include <cmath>
 #include <cstring>
 #include <stdexcept>
@@ -14,13 +16,18 @@ bool reject(std::string* error,const char* text){
 CourseWorldRuntime::CourseWorldRuntime(CourseWorldRuntime&& other) noexcept {
     *this=std::move(other);
 }
+CourseWorldRuntime& CourseWorldRuntime::operator=(const CourseWorldRuntime& other) {
+    if(this==&other)return *this;
+    CourseWorldRuntime next(other);  // Complete allocation before replacing live views.
+    return *this=std::move(next);
+}
 CourseWorldRuntime& CourseWorldRuntime::operator=(CourseWorldRuntime&& other) noexcept {
     if(this==&other)return *this;
     lanes_=std::move(other.lanes_);identities_=other.identities_;loaded_=other.loaded_;
     transforms_=other.transforms_;transform_known_=other.transform_known_;
-    prediction_=other.prediction_;generation_=other.generation_;
+    prediction_=other.prediction_;length_offsets_=other.length_offsets_;++generation_;
     other.loaded_={};other.transform_known_={};other.prediction_={};
-    other.identities_={};++other.generation_;
+    other.identities_={};other.length_offsets_={};++other.generation_;
     return *this;
 }
 bool CourseWorldRuntime::admit_lane(std::uint32_t index,const std::uint8_t* data,
@@ -37,12 +44,18 @@ bool CourseWorldRuntime::admit_lane(std::uint32_t index,const std::uint8_t* data
     // roots share group 1, just as the recovered world-query code does.
     transform_known_[index==0u?0u:1u]=false;
     prediction_={};++generation_;
-    // 43D470(lane): the header's record count - 1 (16-bit), 0 without a root
-    auto last=[&](std::uint32_t k)->std::int32_t{
-        if(!loaded_[k])return 0;const auto t=course_collision_tables(lanes_[k],k);const auto& h=t.runs.header;
-        if(h.size()<0x10u)return 0;return std::int32_t(std::uint16_t(h.u32(0xcu)-1u));};
-    if(index==0u){const auto n=last(1);if(n)length_offsets_[0]=length_offsets_[1]+n+1;}
-    else if(index==1u){const auto n=last(0);if(n){length_offsets_[1]=length_offsets_[0]+n+1;length_offsets_[2]=length_offsets_[1];}}
+    // 43DBA0 (matching m4/course_load.cpp) at the slot's request: 43D470(other lane), the CS
+    // position of that lane's last polygon ([780228][count - 1], 16-bit; 0 without a root),
+    // not its polygon count. Slot 0: [780208] = [78020C] + n + 1; slot 1: [78020C] = [780210] =
+    // [780214] = [780208] + n + 1 (lanes 1, 2 and 3). Slots 2 / 3 leave the offsets.
+    auto last=[&](std::uint32_t k)->std::uint16_t{
+        if(!loaded_[k])return 0;const auto t=course_collision_tables(lanes_[k],k);
+        driving::PcCourseEndView v{std::nullopt,t.runs.lengths};
+        if(t.runs.present&&t.runs.header.size()>=0x10u)v.header=t.runs.header;
+        return driving::pc_course_end_position(v);};
+    if(index==0u){const std::int32_t n=last(1);if(n)length_offsets_[0]=length_offsets_[1]+n+1;}
+    else if(index==1u){const std::int32_t n=last(0);
+        if(n){length_offsets_[1]=length_offsets_[0]+n+1;length_offsets_[2]=length_offsets_[1];length_offsets_[3]=length_offsets_[1];}}
     return true;
 }
 bool CourseWorldRuntime::set_transform(std::uint32_t group,
@@ -120,7 +133,7 @@ bool CourseWorldRuntime::ground_at(float x,float z,float height,CourseWorldGroun
         sample={{point.y,{normal.x,normal.y,normal.z},polygon,kind},index,
                 lanes_[index].quads[polygon].material};
         return true;
-    }catch(const std::exception&){
+    }catch(const std::exception&){OR2_PORT_FAULT();
         prediction_=previous_prediction;
         return false;
     }

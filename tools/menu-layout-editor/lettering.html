@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OutRun · Menu lettering editor</title><link rel="stylesheet" href="lettering.css">
+<body><header><strong>OutRun · Menu lettering</strong><a href="/">Pause / options layout</a>
+<select id="resolution" aria-label="Resolution"><option value="1920,1080">1080p</option><option value="1280,720">720p</option><option value="3840,2160">4K</option><option value="640,480">640 × 480</option></select>
+<select id="zoom" aria-label="Zoom"><option value="fit">Fit</option><option value="1">Actual pixels</option><option value=".5">50%</option></select>
+<button id="undo">Undo</button><button id="redo">Redo</button><button id="save">Save draft</button><button id="export">Export values</button><button id="import">Import</button><input id="file" type="file" accept=".json" hidden></header>
+<div class="layout"><aside><label>Menu layer<select id="scene"></select></label><label>Animation frame<input id="frame" type="number" min="0" value="0"></label>
+<label>Preview mode<select id="mode"><option value="context">Complete game menu</option><option value="isolated">Isolated authored layer</option></select></label>
+<label>Game context<select id="context"></select></label>
+<label>Find text<input id="search" type="search" placeholder="Transmission, Goal, License…"></label>
+<label class="check"><input id="all" type="checkbox"> Include texts from other layers</label><div id="labels"></div>
+<p>Click visible text to edit it. X/Y position belongs to that occurrence; reused source text shares its font styling.</p><button id="reset-all">Reset all edits</button></aside>
+<main><div class="bar"><button id="edited" aria-pressed="true">New lettering · your values</button><button id="retail" aria-pressed="false">Original artwork</button><label class="check"><input id="guides" type="checkbox" checked> Text bounds</label><button id="capture">Save PNG</button></div>
+<div id="viewport"><canvas id="preview" width="1920" height="1080"></canvas></div><div id="status" role="status">Starting native renderer…</div>
+<p class="help" id="context-help">Complete native game captures with editable lettering replayed at its exact captured pose. Drag text to move it. Values use original authored coordinates.</p></main>
+<aside><h2 id="name">Select text</h2><p id="usage"></p><div id="fields"></div><button id="reset">Reset selected text</button>
+<p>Letter spacing changes gaps between characters. Extra word spacing changes only the space between words. Both are independent of text width scale.</p>
+<p>Save stores a draft for this tool. Export produces values to integrate into the game; it does not change the running game.</p>
+<p class="note">Planned: a second font for the other original lettering styles. This editor currently uses the one integrated font.</p></aside></div>
+<script type="module" src="lettering.js"></script></body></html>

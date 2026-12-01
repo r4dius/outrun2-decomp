@@ -1,0 +1,13 @@
+# Reviewed PC-named fields that look unwritten to tools/decomp_unwritten_mirrors.py.
+# Format: <field> # <why its value is right>
+debug_alt_64d198 # .data -1 in the shipped EXE (debug alternative model off); no writer in .text either
+display_captions_446a50 # written through ++static_cast<NativeEventFunction36State*>(p)->... (the tool misses the cast form)
+download_672df7 # written through download_flag() (a reference to it)
+fallback_state_78025c # PcObjectEventModeInputs, filled positionally by native_event_mode_inputs (mode_state.requested)
+frame_blend_634b34 # PcCameraBlend, filled positionally ({override, autoscene, 0, display_blend()})
+owner_flags_79fb4e # PcCameraBlend, filled positionally (event 6 flags)
+pixel_fog_740c88 # PcEnvironmentRenderTables, filled positionally (pc_pixel_fog_740c88())
+manager_7d68ac # CommTransWorld offline branch: [7D68AC] is 0 there (a session goes to the network module first)
+result_7d3698 # PcAllocateResultState: no caller builds it (451180 answered by the race manager runtime)
+result_7d3738 # PcAllocateResultState: no caller builds it (451180 answered by the race manager runtime)
+network_shake_800ad0 # gap (2026-10-17): 46C480 reads [800AD0] with [7F9460+60] set (variant 5); no direct writer in .text, the block is written through a pointer not yet traced

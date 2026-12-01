@@ -31,7 +31,7 @@ class CourseWorldRuntime {
 public:
     CourseWorldRuntime()=default;
     CourseWorldRuntime(const CourseWorldRuntime&)=default;
-    CourseWorldRuntime& operator=(const CourseWorldRuntime&)=default;
+    CourseWorldRuntime& operator=(const CourseWorldRuntime&);
     CourseWorldRuntime(CourseWorldRuntime&& other) noexcept;
     CourseWorldRuntime& operator=(CourseWorldRuntime&& other) noexcept;
 
@@ -47,6 +47,8 @@ public:
     bool query_ready() const;
     const CourseCollisionPack& lane(std::uint32_t lane) const;
     const CourseWorldSourceIdentity& source_identity(std::uint32_t lane) const;
+    // Owner-local invalidation, including copy/move replacement. A source's
+    // generation must never replace the destination's revision history.
     std::uint64_t generation() const { return generation_; }
     const driving::EasyLctPredictionState& prediction() const { return prediction_; }
     // Views expire on admission, transform replacement, reset or destruction.

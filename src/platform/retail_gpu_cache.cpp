@@ -3,6 +3,7 @@
 #include "platform/mesh_preview_pack.hpp"
 #include "platform/vehicle_visual.hpp"
 #include "platform/frontend_text.hpp"
+#include "enhancements/menu_font.hpp"
 #include "platform/frontend_images.hpp"
 #include "platform/embedded_exe_data.hpp"
 #include <algorithm>
@@ -105,6 +106,8 @@ bool load_retail_sprani(RetailAssetStore& store,const std::string& bank,std::uin
 }
 bool build_retail_font_pack(RetailAssetStore& store,FrontendFontPack& pack,std::string* error){
     std::vector<std::uint8_t> bytes;
-    return build_fonts(store,bytes,error)&&parse_frontend_font_pack(bytes.data(),bytes.size(),pack,error);
+    if(!build_fonts(store,bytes,error)||!parse_frontend_font_pack(bytes.data(),bytes.size(),pack,error))return false;
+    enhancements::apply_menu_font(pack.fonts[9]);
+    return true;
 }
 }

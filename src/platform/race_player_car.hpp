@@ -40,7 +40,6 @@ struct RaceCarWorld {
     std::uint8_t slot_7dd138{};
     std::uint32_t clock_7f1938{};
     std::uint8_t gate_8361b4{};
-    float slip_assist_800aac{};              // 46C470
     std::array<std::uint8_t,8*0x78> vibrate_841bd0{};
     std::array<std::uint8_t,0x3c> ghost_83db30{};
     std::uint32_t stage_base_841fa4{};
@@ -62,6 +61,8 @@ struct RaceCarWorld {
     std::uint32_t last_error_pc{};
     std::string last_error;
 };
+// Inputs of 46C470 / 55A930 consumed by SlipAngleCtrl.
+driving::SlipAngleInputs race_player_car_slip_inputs(const NativeRuntimeContext&);
 // One GamePlCar_Ctrl frame on c's car/work. Returns false (and records the
 // failing PC entry) when a child rejected its inputs.
 bool race_player_car_control_4a8330(NativeRuntimeContext& c,driving::PcMatrixStack& matrices);

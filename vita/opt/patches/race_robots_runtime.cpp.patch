@@ -1,0 +1,333 @@
+--- a/src/platform/race_robots_runtime.cpp
++++ b/src/platform/race_robots_runtime.cpp
+@@ -1,3 +1,6 @@
++#include "system/perf.hpp"   // Vita R18k: profiling zones
++#include "platform/vita_call_zones.hpp"   // Vita R18e: profiling zones (no behaviour change)
++#include "platform/render_worker_queue.hpp"
+ #include "platform/bulk_fallback.hpp"
+ #include "platform/render_worker_queue.hpp"
+ #include "system/port_fault.hpp"
+@@ -120,45 +123,46 @@
+     std::uint32_t& fault=scene?r.autoscene_fault:r.fault[index];
+     std::string& first_error=scene?r.autoscene_error:r.errors[index];
+     if(fault){++(scene?r.autoscene_skipped:r.skipped);return false;}
+-    map_memory(c,r,scene);
++    {OR2_PERF_ZONE("robots run: map_memory");map_memory(c,r,scene);}   // Vita R18m
+     // ---- race manager binding: services with a native owner: begin ----
+     // 440D50/440D70: the 7B11A8 allocator selector stacks owned by the AREA
+     // runtime (440D10/440D30 there); 43F860 (byte 780260), 49B2D0 (8367BC),
+     // 45A2B0, 44DC50 and the 44FExx/450xxx/451350 accessors: event-359 owner.
+     PcRaceService service=[&r,&c,&matrices,&service](const PcRaceCall& k)->std::uint32_t{
++        OR2_VITA_CALL_ZONE("robots run svc",k.pc);   // Vita R18m
+         switch(k.pc){
+-        case 0x440d50u:++r.routed[k.pc];driving::push_alloc_state_b_440d50(native_race_area(c).alloc_stacks,k.args[0]);return 0u;
+-        case 0x440d70u:++r.routed[k.pc];return driving::pop_alloc_state_b_440d70(native_race_area(c).alloc_stacks);
+-        case 0x4f1cf0u:++r.routed[k.pc];rob_set_bone_4f1cf0(r.memory,r.heap,native_race_area(c).alloc_stacks,k.ecx,k.args[0],k.args[1]);return 0u;   // SetBone
+-        case 0x514bf0u:{++r.routed[k.pc];PcRaceContext inner{r.memory,matrices,service,nullptr};rob_disp_init_514bf0(inner,k.args[0]);return 0u;}   // rob_disp_init
+-        case 0x514f60u:{++r.routed[k.pc];PcRaceContext inner{r.memory,matrices,service,nullptr};rob_osage_init_514f60(inner,r.heap,k.args[0],k.args[1]);return 0u;}   // rob_osage_init
+-        case 0x514e80u:++r.routed[k.pc];rob_osage_reset_514e80(r.memory,r.heap,k.args[0]);return 0u;   // osage reset (destroy)
+-        case 0x46bc30u:{++r.routed[k.pc];PcRaceContext inner{r.memory,matrices,service,nullptr};float ang;std::memcpy(&ang,&k.args[1],4);race_char_grip_46bc30(inner,k.args[0],ang,k.args[2],k.args[3]);return 0u;}
+-        case 0x515040u:{++r.routed[k.pc];PcRaceContext inner{r.memory,matrices,service,nullptr};rob_osage_ctrl_515040(inner,k.args[0],k.args[1]);return 0u;}   // rob_osage_ctrl
++        case 0x440d50u:driving::push_alloc_state_b_440d50(native_race_area(c).alloc_stacks,k.args[0]);return 0u;
++        case 0x440d70u:return driving::pop_alloc_state_b_440d70(native_race_area(c).alloc_stacks);
++        case 0x4f1cf0u:rob_set_bone_4f1cf0(r.memory,r.heap,native_race_area(c).alloc_stacks,k.ecx,k.args[0],k.args[1]);return 0u;   // SetBone
++        case 0x514bf0u:{PcRaceContext inner{r.memory,matrices,service,nullptr};rob_disp_init_514bf0(inner,k.args[0]);return 0u;}   // rob_disp_init
++        case 0x514f60u:{PcRaceContext inner{r.memory,matrices,service,nullptr};rob_osage_init_514f60(inner,r.heap,k.args[0],k.args[1]);return 0u;}   // rob_osage_init
++        case 0x514e80u:rob_osage_reset_514e80(r.memory,r.heap,k.args[0]);return 0u;   // osage reset (destroy)
++        case 0x46bc30u:{PcRaceContext inner{r.memory,matrices,service,nullptr};float ang;std::memcpy(&ang,&k.args[1],4);race_char_grip_46bc30(inner,k.args[0],ang,k.args[2],k.args[3]);return 0u;}
++        case 0x515040u:{PcRaceContext inner{r.memory,matrices,service,nullptr};rob_osage_ctrl_515040(inner,k.args[0],k.args[1]);return 0u;}   // rob_osage_ctrl
+         case 0x44bce0u:case 0x44bd20u:{   // area switch state: car +184/+5C, AREA 7D2D80 == 0x14, 7D3068 (AREA owner block)
+-            ++r.routed[k.pc];
++            
+             const auto& area=native_race_area(c).area.block;
+             auto word=[&](std::uint32_t a){std::uint32_t v;std::memcpy(&v,area.data()+(a-PcRaceAreaState::BlockBase),4);return v;};
+             const std::uint32_t car=r.memory.u32(0x799d18u);
+             const bool on=r.memory.u32(car+0x184)!=0u&&r.memory.u32(car+0x5c)!=0u&&word(0x7d2d80u)==0x14u&&std::int32_t(word(0x7d3068u))>=0;
+             if(k.pc==0x44bce0u)return on?1u:0u;
+             return on?word(0x7d3068u):0xffffffffu;}
+-        case 0x5147d0u:++r.routed[k.pc];rob_disp_ctrl_5147d0(r.memory,k.args[0]);return 0u;   // rob_disp_ctrl
+-        case 0x417f70u:++r.routed[k.pc];return bulk_call(r.memory,service,k,&matrices,&c.event_function36.pc_crt_random_state);   // the port: [8A8CE0] (only 417740 writes it: 0)
+-        case 0x580f33u:++r.routed[k.pc];c.event_function36.pc_crt_random_state=k.args[0];return 0u;   // srand
+-        case 0x580f40u:++r.routed[k.pc];return frontend_crt_random_580f40(c.event_function36.pc_crt_random_state);   // rand
++        case 0x5147d0u:rob_disp_ctrl_5147d0(r.memory,k.args[0]);return 0u;   // rob_disp_ctrl
++        case 0x417f70u:return bulk_call(r.memory,service,k,&matrices,&c.event_function36.pc_crt_random_state);   // the port: [8A8CE0] (only 417740 writes it: 0)
++        case 0x580f33u:c.event_function36.pc_crt_random_state=k.args[0];return 0u;   // srand
++        case 0x580f40u:return frontend_crt_random_580f40(c.event_function36.pc_crt_random_state);   // rand
+         // ---- robot display (487880 / 514E60) on the renderer ----
+         case 0x4082b0u:{   // GetLightWorkAddress(a, b, c): 899B98 for b == 0
+-            ++r.routed[k.pc];
++            
+             const std::uint32_t a=k.args[0],b=k.args[1],cc=k.args[2];
+             if(b==0u)return 0x899b98u+(a+cc)*0xa0u;
+             if(b==1u)return 0x89a138u+(cc+a*2u)*0xa0u;
+             return 0x899d78u+(cc+a*2u)*0xa0u;}
+-        case 0x514e60u:{++r.routed[k.pc];PcRaceContext inner{r.memory,matrices,service,nullptr};rob_disp_disp_514e60(inner,k.args[0]);return 0u;}
++        case 0x514e60u:{PcRaceContext inner{r.memory,matrices,service,nullptr};rob_disp_disp_514e60(inner,k.args[0]);return 0u;}
+         case 0x40d840u:case 0x405360u:case 0x405450u:case 0x405580u:case 0x406800u:case 0x4044f0u:case 0x404540u:
+         case 0x405350u:case 0x4052b0u:case 0x4052c0u:case 0x410670u:{
+             if(!r.renderer){++r.missing[k.pc];throw RobotMissing(k.pc);}
+-            ++r.routed[k.pc];
++            
+             auto& rr=*r.renderer;auto& q=rr.queue_context();auto& fl=rr.flush_context();
+             const auto* a=k.args.data();
+             switch(k.pc){
+@@ -188,9 +192,9 @@
+             default:render_worker_shader_reset(fl.g);return 0u;   // 410670
+             }}
+         // ---- flagman flag cloth (rob_flag.hpp) ----
+-        case 0x402100u:{++r.routed[k.pc];PcRaceContext inner{r.memory,matrices,service,nullptr};rob_flag_init_402100(inner);return 0u;}
+-        case 0x402140u:{++r.routed[k.pc];PcRaceContext inner{r.memory,matrices,service,nullptr};rob_flag_ctrl_402140(inner);return 0u;}
+-        case 0x4021a0u:++r.routed[k.pc];rob_flag_dest_4021a0(r.memory);return 0u;
++        case 0x402100u:{PcRaceContext inner{r.memory,matrices,service,nullptr};rob_flag_init_402100(inner);return 0u;}
++        case 0x402140u:{PcRaceContext inner{r.memory,matrices,service,nullptr};rob_flag_ctrl_402140(inner);return 0u;}
++        case 0x4021a0u:rob_flag_dest_4021a0(r.memory);return 0u;
+         case 0x409e00u:case 0x402170u:{
+             if(!r.renderer){++r.missing[k.pc];throw RobotMissing(k.pc);}
+             auto& rr=*r.renderer;auto& fl=rr.flush_context();
+@@ -198,13 +202,13 @@
+                 static constexpr std::uint32_t States[10]={2,3,0x10,0x11,0x12,0x13,0x100,0x101,0x102,0x103};
+                 const std::uint32_t slot=k.args[0];
+                 float mtx[16];const auto cur=matrices.current();for(unsigned q=0;q<16;++q)mtx[q]=cur.f32(q*4);
+-                ++r.routed[k.pc];rr.device().set_transform(slot<10u?States[slot]:2u,mtx);return 0u;}
++                rr.device().set_transform(slot<10u?States[slot]:2u,mtx);return 0u;}
+             // 402170 flagman_cloth_disp: 408880, 401B80(860040, 85FF20, 5, 7), 89EDE0/89EDE8 = 0, 408880.
+             const std::uint32_t resource=rob_flag_texture_resource(c.start_mode.course_preset);
+             if(!native_race_bank_ensure(c,rr,resource)){++r.missing[0x448810u];throw RobotMissing(0x448810u);}
+             PcPmtResources* bank=rr.bank_resources(resource);
+             if(!bank){++r.missing[0x448810u];throw RobotMissing(0x448810u);}
+-            ++r.routed[k.pc];
++            
+             render_reset_states_408880(fl,rr.frame().layer_7d25f0);
+             PcRaceMemory save;auto& particles=c.race_effects.particles;
+             save.map(PcParticleState::BssBase,particles.bss.data(),particles.bss.size());
+@@ -217,62 +221,62 @@
+             render_reset_states_408880(fl,rr.frame().layer_7d25f0);
+             return 0u;}
+         // ---- the passenger's callees (race_robot_passenger_tr.cpp) ----
+-        case 0x424940u:{++r.routed[k.pc];   // race SE queue 9563E8 gated by event 383 (the voices)
++        case 0x424940u:{   // race SE queue 9563E8 gated by event 383 (the voices)
+             auto& w=c.race.car_world;
+             driving::PcSoundQueue q{driving::Bytes(w.sound_entries_9563e8.data(),w.sound_entries_9563e8.size()),
+                 driving::Bytes(w.sound_state.data(),w.sound_state.size()),std::uint8_t(c.event_state.slots[383].flags)};
+             driving::pc_enqueue_sound(q,k.args[0]);return 0u;}
+-        case 0x44c940u:{++r.routed[k.pc];   // 44C940: cache 635F2C/635F30, else the stage record +8
++        case 0x44c940u:{   // 44C940: cache 635F2C/635F30, else the stage record +8
+             auto& area=native_race_area_memory(c,nullptr,true);auto& rt=c.game_mode.course_runtime;const std::uint32_t key=k.args[0];
+             if(key==std::uint32_t(rt.stage_key_635f2c))return std::uint32_t(rt.stage_value_635f30);
+             std::uint32_t v=0;const std::int32_t n=area.i32(0x7d33c4u);const std::uint32_t base=area.u32(0x7d33bcu);
+             for(std::int32_t i=0;i<n;++i)if(area.u32(base+std::uint32_t(i)*0x78u+4u)==key){v=area.u32(base+std::uint32_t(i)*0x78u+8u);break;}
+             rt.stage_key_635f2c=std::int32_t(key);rt.stage_value_635f30=std::int32_t(v);return v;}
+-        case 0x44b7b0u:{++r.routed[k.pc];   // 44B7B0 (al = byte [7D33D0]), as the race manager's
++        case 0x44b7b0u:{   // 44B7B0 (al = byte [7D33D0]), as the race manager's
+             auto& area=native_race_area_memory(c,nullptr,true);
+             if(area.u8(0x7d33d0u)&&k.args[0]==0u)return 1u;
+             const std::uint32_t sel=area.u32(0x7d3188u);
+             if(area.i32(sel+0x2cu)==-1&&area.i32(sel+0x30u)==-1&&k.args[0]==0u){area.put8(0x7d33d0u,1u);return 1u;}
+             return 0u;}
+-        case 0x455ad0u:++r.routed[k.pc];return c.race.car_world.slot_7dd138;                   // movzx [7DD138] (CommRace slot)
+-        case 0x455c10u:++r.routed[k.pc];return std::uint32_t(std::int32_t(std::int8_t(c.race.car_world.commrace_7de418[0x7df10bu-0x7de418u]))+1);
+-        case 0x45b380u:++r.routed[k.pc];return race_robot_model_flag_45b380(k.args[0]);
+-        case 0x45bf30u:{++r.routed[k.pc];   // the NAVI stage score mean (7F2560 block)
++        case 0x455ad0u:return c.race.car_world.slot_7dd138;                   // movzx [7DD138] (CommRace slot)
++        case 0x455c10u:return std::uint32_t(std::int32_t(std::int8_t(c.race.car_world.commrace_7de418[0x7df10bu-0x7de418u]))+1);
++        case 0x45b380u:return race_robot_model_flag_45b380(k.args[0]);
++        case 0x45bf30u:{   // the NAVI stage score mean (7F2560 block)
+             PcRaceMemory nm;auto& hud=native_race_hud(c);nm.map(0x7f2560u,hud.navi.g7f1900.data()+(0x7f2560u-0x7f1900u),0x180u);
+             return navi_score_mean_45bf30(nm,k.args[0]);}
+-        case 0x45c440u:++r.routed[k.pc];return c.race.car_world.heart_mode_7f2428;              // mov eax,[7F2428]
++        case 0x45c440u:return c.race.car_world.heart_mode_7f2428;              // mov eax,[7F2428]
+         // 46C520: [7F94D4], the C2C championship's 5th config word (46C280); 46C530: 55A930 ? [7F95C4] : 0
+         // (the request manager's robot hold, +164).
+-        case 0x46c520u:++r.routed[k.pc];return c.start_mode.frontend_prepare.event_config_7f94c4[4];
+-        case 0x46c530u:++r.routed[k.pc];return c.start_mode.manager_state_7f94c0?native_race_requests_word(c,0x164u):0u;
+-        case 0x487810u:{++r.routed[k.pc];PcRaceContext inner{r.memory,matrices,service,nullptr};race_robot_common_init_487810(inner,k.args[0]);return 0u;}
+-        case 0x487b70u:{++r.routed[k.pc];PcRaceContext inner{r.memory,matrices,service,nullptr};race_robot_motion_connect_487b70(inner,k.args[0],k.args[1],k.args[2]);return 0u;}
+-        case 0x488450u:{++r.routed[k.pc];PcRaceContext inner{r.memory,matrices,service,nullptr};race_robot_control_488450(inner,k.args[0]);return 0u;}
+-        case 0x4f1e70u:++r.routed[k.pc];return (r.memory.u32(k.ecx+8u)>>2)&1u;                  // motion end bit
++        case 0x46c520u:return c.start_mode.frontend_prepare.event_config_7f94c4[4];
++        case 0x46c530u:return c.start_mode.manager_state_7f94c0?native_race_requests_word(c,0x164u):0u;
++        case 0x487810u:{PcRaceContext inner{r.memory,matrices,service,nullptr};race_robot_common_init_487810(inner,k.args[0]);return 0u;}
++        case 0x487b70u:{PcRaceContext inner{r.memory,matrices,service,nullptr};race_robot_motion_connect_487b70(inner,k.args[0],k.args[1],k.args[2]);return 0u;}
++        case 0x488450u:{PcRaceContext inner{r.memory,matrices,service,nullptr};race_robot_control_488450(inner,k.args[0]);return 0u;}
++        case 0x4f1e70u:return (r.memory.u32(k.ecx+8u)>>2)&1u;                  // motion end bit
+         case 0x505340u:{   // [6AF268 + (3a + b)*4] (EXE .data table)
+             static const PcAddressView exe=[]{PcAddressView v;v.add_exe();return v;}();
+             std::uint32_t v{};if(!exe.u32(0x6af268u+(k.args[0]*3u+k.args[1])*4u,v)){++r.missing[k.pc];throw RobotMissing(k.pc);}
+-            ++r.routed[k.pc];return v;}
+-        case 0x5148d0u:{++r.routed[k.pc];PcRaceContext inner{r.memory,matrices,service,nullptr};rob_disp_hand_gu_5148d0(inner,k.args[0]);return 0u;}
+-        case 0x5148f0u:{++r.routed[k.pc];PcRaceContext inner{r.memory,matrices,service,nullptr};rob_disp_hand_pa_5148f0(inner,k.args[0]);return 0u;}
++            return v;}
++        case 0x5148d0u:{PcRaceContext inner{r.memory,matrices,service,nullptr};rob_disp_hand_gu_5148d0(inner,k.args[0]);return 0u;}
++        case 0x5148f0u:{PcRaceContext inner{r.memory,matrices,service,nullptr};rob_disp_hand_pa_5148f0(inner,k.args[0]);return 0u;}
+         // ---- RobMotion engine (rob_motion_engine.hpp): ECX = motion object ----
+-        case 0x4f2280u:{++r.routed[k.pc];PcRaceContext inner{r.memory,matrices,service,nullptr};return rob_motion_set_motion_4f2280(inner,k.ecx,k.args[0]);}
+-        case 0x4f1d30u:{++r.routed[k.pc];PcRaceContext inner{r.memory,matrices,service,nullptr};float f;std::memcpy(&f,&k.args[0],4);rob_motion_set_frame_4f1d30(inner,k.ecx,f);return 0u;}
+-        case 0x4f1e60u:++r.routed[k.pc];return rob_motion_set_loop_4f1e60(r.memory,k.ecx,k.args[0]);
+-        case 0x4f2320u:{++r.routed[k.pc];PcRaceContext inner{r.memory,matrices,service,nullptr};float fr,len;std::memcpy(&fr,&k.args[1],4);std::memcpy(&len,&k.args[2],4);
++        case 0x4f2280u:{PcRaceContext inner{r.memory,matrices,service,nullptr};return rob_motion_set_motion_4f2280(inner,k.ecx,k.args[0]);}
++        case 0x4f1d30u:{PcRaceContext inner{r.memory,matrices,service,nullptr};float f;std::memcpy(&f,&k.args[0],4);rob_motion_set_frame_4f1d30(inner,k.ecx,f);return 0u;}
++        case 0x4f1e60u:return rob_motion_set_loop_4f1e60(r.memory,k.ecx,k.args[0]);
++        case 0x4f2320u:{PcRaceContext inner{r.memory,matrices,service,nullptr};float fr,len;std::memcpy(&fr,&k.args[1],4);std::memcpy(&len,&k.args[2],4);
+             return rob_motion_connect_4f2320(inner,k.ecx,k.args[0],fr,len);}
+-        case 0x4f2520u:{++r.routed[k.pc];PcRaceContext inner{r.memory,matrices,service,nullptr};rob_motion_calc_4f2520(inner,k.ecx);return 0u;}
+-        case 0x4f2260u:++r.routed[k.pc];rob_unset_bone_4f2260(r.memory,r.heap,native_race_area(c).alloc_stacks,k.ecx);return 0u;
++        case 0x4f2520u:{PcRaceContext inner{r.memory,matrices,service,nullptr};rob_motion_calc_4f2520(inner,k.ecx);return 0u;}
++        case 0x4f2260u:rob_unset_bone_4f2260(r.memory,r.heap,native_race_area(c).alloc_stacks,k.ecx);return 0u;
+         case 0x448cd0u:{   // object handle by name (object db 7CC1E0)
+             if(!c.object_db.built){++r.missing[0x448b90u];throw RobotMissing(0x448b90u);}
+             std::string name;for(std::uint32_t p=k.args[0];;++p){const auto ch=r.memory.u8(p);if(!ch)break;name.push_back(char(ch));if(name.size()>256u)throw std::runtime_error("race robots: 448CD0 name not terminated");}
+-            ++r.routed[k.pc];++c.object_db.lookups;
++            ++c.object_db.lookups;
+             const auto h=object_db_find_448b10(c.object_db,name);if(h==0xffffffffu)++c.object_db.misses;return h;}
+         case 0x4066d0u:case 0x406730u:case 0x4103f0u:{   // bank objects on the renderer
+             if(!r.renderer){++r.missing[k.pc];throw RobotMissing(k.pc);}
+             const auto h=k.args[0];
+             if(h!=0xffffffffu&&(h>>16)<0x223u)(void)native_race_bank_ensure(c,*r.renderer,h>>16);
+-            ++r.routed[k.pc];
++            
+             if(k.pc==0x4066d0u)return r.renderer->object_group_type_4066d0(h,k.args[1]);
+             if(k.pc==0x406730u)return r.renderer->object_mesh_flags_406730(h,k.args[1],k.args[2]);
+             return r.renderer->object_shaders_4103f0(h,k.args[1]);}
+@@ -280,7 +284,7 @@
+         case 0x440a60u:{   // MallocNowEventWork(size, heap) of event 6: its work + the {work, heap} trailer ([7A01D0]+24)
+             const std::uint32_t ev=c.event_state.current_slot;
+             if(ev!=6u||k.args[0]!=NativeRaceRobots::AutosceneWorkSize){++r.missing[k.pc];throw RobotMissing(k.pc);}
+-            ++r.routed[k.pc];
++            
+             const std::uint32_t base=NativeRaceRobots::AutosceneWorkBase,trailer=base+k.args[0];
+             r.memory.put32(trailer,base);r.memory.put32(trailer+4u,k.args[1]);
+             auto& sl=c.event_state.slots[6];sl.work_token=base;sl.aux24=trailer;
+@@ -288,9 +292,9 @@
+         case 0x440b20u:{   // 440CD0([7A01D0]+24): the current event's work handle
+             const std::uint32_t ev=c.event_state.current_slot;
+             if(ev!=6u){++r.missing[k.pc];throw RobotMissing(k.pc);}
+-            ++r.routed[k.pc];c.event_state.slots[6].aux24=0;return 0u;}
++            c.event_state.slots[6].aux24=0;return 0u;}
+         case 0x440890u:{   // a free robot event (flags & 3 == 0) among 0x16A..0x17E: function 0x66 without init, 487810(work)
+-            ++r.routed[k.pc];
++            
+             auto& sl=c.event_state.slots;
+             std::uint32_t id=0x16au,last=id;
+             for(;id<0x17fu;++id){last=id;if(!(sl[id].flags&3u))break;}
+@@ -303,7 +307,7 @@
+             PcRaceContext inner{r.memory,matrices,service,nullptr};race_robot_common_init_487810(inner,e.work_token);
+             return id;}
+         case 0x440cd0u:{   // free *p (the {payload, mode} handle), *p = 0
+-            ++r.routed[k.pc];
++            
+             const std::uint32_t h=r.memory.u32(k.args[0]);
+             if(h){
+                 const std::uint32_t payload=r.memory.u32(h);
+@@ -317,15 +321,15 @@
+                 r.memory.put32(k.args[0],0);
+             }
+             return 0u;}
+-        case 0x440d10u:++r.routed[k.pc];driving::push_alloc_state_a_440d10(native_race_area(c).alloc_stacks,k.args[0]);return 0u;
+-        case 0x440d30u:++r.routed[k.pc];return driving::pop_alloc_state_a_440d30(native_race_area(c).alloc_stacks);
++        case 0x440d10u:driving::push_alloc_state_a_440d10(native_race_area(c).alloc_stacks,k.args[0]);return 0u;
++        case 0x440d30u:return driving::pop_alloc_state_a_440d30(native_race_area(c).alloc_stacks);
+         case 0x580253u:{   // malloc on the robot heap (mapped at once)
+-            ++r.routed[k.pc];
++            
+             const std::uint32_t at=r.heap.malloc(k.args[0]);
+             if(at&&r.heap.fresh)r.memory.map(at,r.heap.blocks.back().bytes.data(),r.heap.blocks.back().bytes.size());   // a reused block is already mapped
+             return at;}
+         case 0x44fd80u:{   // the script file request (path, mode), read at once (44F980: payload + {payload, mode})
+-            ++r.routed[k.pc];
++            
+             std::string name;for(std::uint32_t q=k.args[0];name.size()<260u;++q){const auto ch=r.memory.u8(q);if(!ch)break;name.push_back(char(ch));}
+             const bool sz=name.size()>3&&name.compare(name.size()-3,3,".sz")==0;
+             std::string err;const std::vector<std::uint8_t>* bytes=nullptr;
+@@ -362,7 +366,7 @@
+         case 0x44f880u:case 0x44fc60u:{
+             const std::uint32_t i=k.args[0]-NativeRaceRobots::AutosceneFileHandle;
+             if(k.args[0]<NativeRaceRobots::AutosceneFileHandle||i>=r.autoscene_handles.size()||!r.autoscene_handles[i]){++r.missing[k.pc];throw RobotMissing(k.pc);}
+-            ++r.routed[k.pc];
++            
+             if(k.pc==0x44f880u)return 1u;                                  // read synchronously: finished
+             const std::uint32_t base=r.autoscene_handles[i];
+             const auto file=std::find_if(r.autoscene_files.begin(),r.autoscene_files.end(),[base](const NativeRobMotionTables::Heap& f){return f.base==base;});
+@@ -374,37 +378,37 @@
+             r.autoscene_handles[i]=0;return 0u;}
+         // 44FD00 / 42EBF0 / 4489F0 (scene end): the async slots, sprite and resource loaders hold nothing of
+         // the scene's (its reads are synchronous and taken by 44FC60)
+-        case 0x44fd00u:case 0x42ebf0u:++r.routed[k.pc];return 0u;
+-        case 0x4489f0u:++r.routed[k.pc];if(r.renderer)r.renderer->restore_texture_swaps_4489f0();return 0u;   // banks released: 406630 slots back
+-        case 0x51b740u:++r.routed[k.pc];return bulk_call(r.memory,service,k,&matrices,&c.event_function36.pc_crt_random_state);   // the port: the per-scene callbacks 85B2F8 (empty here: 0)
+-        case 0x483e10u:++r.routed[k.pc];camera_set_483e10(r.memory,k.args[0],k.args[1],k.args[2],k.args[3]);return 0u;   // the camera work [79F574]
++        case 0x44fd00u:case 0x42ebf0u:return 0u;
++        case 0x4489f0u:if(r.renderer)r.renderer->restore_texture_swaps_4489f0();return 0u;   // banks released: 406630 slots back
++        case 0x51b740u:return bulk_call(r.memory,service,k,&matrices,&c.event_function36.pc_crt_random_state);   // the port: the per-scene callbacks 85B2F8 (empty here: 0)
++        case 0x483e10u:camera_set_483e10(r.memory,k.args[0],k.args[1],k.args[2],k.args[3]);return 0u;   // the camera work [79F574]
+         case 0x4af520u:{   // [842118] = the next frame step; returns [842114] (x87)
+-            ++r.routed[k.pc];std::memcpy(&c.race.clock.next_step_842118,&k.args[0],4);
++            std::memcpy(&c.race.clock.next_step_842118,&k.args[0],4);
+             std::uint32_t v;std::memcpy(&v,&c.race.clock.step_842114,4);return v;}
+-        case 0x42e020u:++r.routed[k.pc];return bulk_call(r.memory,service,k,&matrices,&c.event_function36.pc_crt_random_state);   // the port (mov eax,1)
+-        case 0x49a650u:++r.routed[k.pc];return 0u;                                 // RET                                 // mov eax,1
+-        case 0x4249f0u:{++r.routed[k.pc];auto& f=c.event_function36;               // a sound effect
++        case 0x42e020u:return bulk_call(r.memory,service,k,&matrices,&c.event_function36.pc_crt_random_state);   // the port (mov eax,1)
++        case 0x49a650u:return 0u;                                 // RET                                 // mov eax,1
++        case 0x4249f0u:{auto& f=c.event_function36;               // a sound effect
+             if(!f.frontend_effect||!f.frontend_effect(f.frontend_effect_user,k.args[0]))++r.autoscene_unplayed[0x4249f0u];return 0u;}
+         case 0x4208a0u:{   // the smoke (PART_EFC 4208A0 on the effects runtime); a latched PART_EFC is counted
+-            ++r.routed[k.pc];
++            
+             if(!native_race_effects_smoke_4208a0(c,matrices,k.args[0],r.memory.u32(k.args[1]),r.memory.u32(k.args[1]+4u),r.memory.u32(k.args[1]+8u),k.args[2]))
+                 ++r.autoscene_unplayed[k.pc];
+             return 0u;}
+-        case 0x420560u:++r.routed[k.pc];if(!native_race_effects_flare_420560(c,matrices))++r.autoscene_unplayed[k.pc];return 0u;   // the falling pieces (PART_EFC)
+-        case 0x487c30u:{++r.routed[k.pc];PcRaceContext inner{r.memory,matrices,service,nullptr};return race_robot_set_chara_487c30(inner,k.args[0],k.args[1]);}
+-        case 0x487d10u:++r.routed[k.pc];robot_matrix_487d10(r.memory,matrices,k.args[0],k.args[1]);return 0u;
+-        case 0x487d40u:++r.routed[k.pc];robot_flag_487d40(r.memory,k.args[0],k.args[1]);return 0u;
+-        case 0x514800u:++r.routed[k.pc];rob_disp_word_514800(r.memory,k.args[0],k.args[1],k.args[2]);return 0u;
+-        case 0x514880u:++r.routed[k.pc];rob_disp_vector_514880(r.memory,k.args[0],k.args[1],k.args[2]);return 0u;
++        case 0x420560u:if(!native_race_effects_flare_420560(c,matrices))++r.autoscene_unplayed[k.pc];return 0u;   // the falling pieces (PART_EFC)
++        case 0x487c30u:{PcRaceContext inner{r.memory,matrices,service,nullptr};return race_robot_set_chara_487c30(inner,k.args[0],k.args[1]);}
++        case 0x487d10u:robot_matrix_487d10(r.memory,matrices,k.args[0],k.args[1]);return 0u;
++        case 0x487d40u:robot_flag_487d40(r.memory,k.args[0],k.args[1]);return 0u;
++        case 0x514800u:rob_disp_word_514800(r.memory,k.args[0],k.args[1],k.args[2]);return 0u;
++        case 0x514880u:rob_disp_vector_514880(r.memory,k.args[0],k.args[1],k.args[2]);return 0u;
+         case 0x514830u:{   // its 4066D0 / 4103F0 through this service (the bank objects on the renderer)
+-            ++r.routed[k.pc];PcRaceContext inner{r.memory,matrices,service,nullptr};rob_disp_model_514830(inner,k.args[0],k.args[1],k.args[2]);return 0u;}
+-        case 0x48f4e0u:++r.routed[k.pc];return rob_motion_word_48f4e0(r.memory,k.ecx);
++            PcRaceContext inner{r.memory,matrices,service,nullptr};rob_disp_model_514830(inner,k.args[0],k.args[1],k.args[2]);return 0u;}
++        case 0x48f4e0u:return rob_motion_word_48f4e0(r.memory,k.ecx);
+         case 0x47fbd0u:{   // 47FBD0 record sector time (race_hud_navi)
+             std::uint32_t eax{};std::string why;
+             if(!native_race_hud_service(c,k.pc,k.args.data(),k.argc,eax,why))throw RobotMissing(k.pc);
+-            ++r.routed[k.pc];return eax;}
+-        case 0x4ed890u:++r.routed[k.pc];rob_motion_speed_4ed890(r.memory,k.ecx,k.args[0]);return 0u;
+-        case 0x4f1e30u:{++r.routed[k.pc];float f;std::memcpy(&f,&k.args[0],4);rob_motion_frame_end_4f1e30(r.memory,k.ecx,f);return 0u;}
++            return eax;}
++        case 0x4ed890u:rob_motion_speed_4ed890(r.memory,k.ecx,k.args[0]);return 0u;
++        case 0x4f1e30u:{float f;std::memcpy(&f,&k.args[0],4);rob_motion_frame_end_4f1e30(r.memory,k.ecx,f);return 0u;}
+         default:break;
+         }
+         std::uint32_t eax{};
+@@ -455,7 +459,7 @@
+     const std::uint32_t v=c.game_mode.game_variant;
+     if(v!=3u&&v!=4u)return;
+     auto& r=c.race.robots;
+-    map_memory(c,r,false);
++    {OR2_PERF_ZONE("robots map_memory");map_memory(c,r,false);}   // Vita R18k
+     auto& m=r.memory;
+     const std::uint32_t session=std::uint32_t(std::int32_t(std::int8_t(c.race.car_world.commrace_7de418[0x7df10bu-0x7de418u])))+1u;   // 455C10
+     m.put32(0x82f248u,(session==1u||session==4u)?0u:1u);
+@@ -529,6 +533,7 @@
+         return *files[h-0x74000001u];}
+     std::uint32_t operator()(const PcRaceCall& k){
+         const auto* a=k.args.data();
++        OR2_VITA_CALL_ZONE("robots svc",k.pc);
+         switch(k.pc){
+         case 0x4239c0u:{   // open(name,"rb"): the retail tree (else the loader pack), 0 when absent
+             std::string name;for(std::uint32_t p=a[0];;++p){const auto ch=m.u8(p);if(!ch)break;name.push_back(char(ch));}
+@@ -696,7 +701,7 @@
+ bool native_robot_bone_position_487be0(NativeRuntimeContext& c,std::uint32_t work,std::uint32_t bone,
+                                        driving::PcMatrixStack& s,driving::CourseProbe& out){
+     auto& r=c.race.robots;
+-    map_memory(c,r,false);
++    {OR2_PERF_ZONE("robots map_memory");map_memory(c,r,false);}   // Vita R18k
+     auto& m=r.memory;
+     const std::uint32_t motion=PcRaceRobotState::MotionBase+m.u32(work)*PcRaceRobotState::MotionSize;
+     const std::uint32_t index=bone&0x7fffu;

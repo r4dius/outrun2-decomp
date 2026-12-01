@@ -60,7 +60,7 @@ void car_angles(PcRaceMemory& m,std::uint32_t car,std::uint32_t a){
 // in range, the run around it. Other parts (43D6E0): from the first segment of the id;
 // sides 65 / 67 skip the 0x400 .. 0x800 flagged stretches of [780110] (64-byte records,
 // flags +3C). The side 64 / 66 run reads its next ids one byte off (word at +2k+1).
-std::uint32_t goal_segments_43d920(PcRaceContext& c,std::uint32_t first,std::uint32_t last,std::uint32_t path,std::uint32_t hint){
+std::uint32_t segments_43d920(PcRaceContext& c,std::uint32_t first,std::uint32_t last,std::uint32_t path,std::uint32_t hint){
     auto& m=c.m;
     const std::uint32_t part=m.u32(path);
     const std::uint32_t tbl=m.u32(0x780140u+part*4u);
@@ -166,7 +166,7 @@ void goal_place(PcRaceContext& c,std::uint32_t rec,std::uint32_t car){
     put3(m,L(0x40),driving::pc_matrix_point(s,get3(m,car+0xd28)));
     driving::pc_matrix_pop(s);
     m.put32(L(0x28),0.0f>m.f32(L(0x40))?0x64u:0x65u);                          // comiss/ja
-    goal_segments_43d920(c,L(0x3c),L(0x34),L(0x24),0xffffffffu);
+    segments_43d920(c,L(0x3c),L(0x34),L(0x24),0xffffffffu);
     const std::uint32_t table=m.u32(0x780110u+m.u32(L(0x24))*4u);
     const std::uint32_t a=table+(m.u32(L(0x3c))<<6),b=table+(m.u32(L(0x34))<<6);
     for(std::uint32_t k=0;k<3;++k){m.put32(L(0x4c)+k*4,m.u32(a+0x24+k*4));m.put32(L(0x58)+k*4,m.u32(b+0x18+k*4));}
@@ -318,7 +318,7 @@ void camera_override_control_4874a0(PcRaceContext& c){
     m.putf(0x82e7e8u,t*K6280e8);
 }
 void pas_save_4755c0(PcRaceMemory& m,std::uint32_t car){
-    for(std::uint32_t k=0;k<3;++k)m.put32(car+0x16c+k*4,m.u32(car+0x14+k*4));    // VM 4755C6: lea edx,[eax+0x16C]
+    for(std::uint32_t k=0;k<3;++k)m.put32(car+0x16c+k*4,m.u32(car+0x14+k*4));    // 4755C6: lea edx,[eax+0x16C]
     m.put32(car+0x178,m.u32(car+0x1c4));
     m.put16(car+0x17c,m.u16(car+0x2c));m.put16(car+0x17e,m.u16(car+0x2e));m.put16(car+0x180,m.u16(car+0x30));
     for(std::uint32_t k=0;k<4;++k)m.put32(car+0x184+k*4,m.u32(car+0x5c+k*4));
@@ -365,4 +365,7 @@ void pas_pl_car_475720(PcRaceContext& c,std::uint32_t car){
     }
     driving::pc_matrix_pop(s);
 }
+// 43D920 for the other runtimes (the C2C requests' lateral_place through the traffic service).
+std::uint32_t goal_segments_43d920(PcRaceContext& c,std::uint32_t first,std::uint32_t last,std::uint32_t path,std::uint32_t hint){
+    return segments_43d920(c,first,last,path,hint);}
 }

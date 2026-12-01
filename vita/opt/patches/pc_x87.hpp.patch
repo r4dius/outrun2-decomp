@@ -1,0 +1,66 @@
+--- a/src/driving/pc_x87.hpp
++++ b/src/driving/pc_x87.hpp
+@@ -109,6 +109,7 @@
+ // each test moves the VFP result to a core register, a pipeline stall per operation). With float
+ // operands that is the x87 Single24 result; it differs for wider operands (m64 constants, large
+ // integers), out-of-float-range intermediates and NaN payloads.
++// Vita R18p: the value is a float and so is the operation (the same result for float operands).
+ OR2_X87_INLINE double x87_add(double a,double b){return float(a+b);}
+ OR2_X87_INLINE double x87_sub(double a,double b){return float(a-b);}
+ OR2_X87_INLINE double x87_mul(double a,double b){return float(a*b);}
+@@ -243,28 +244,28 @@
+ // for wider operands (m64 constants, large integers), out-of-float-range intermediates and NaN
+ // payloads. The game logic keeps X87. Elsewhere X87Render is X87.
+ #if defined(OR2_X87_CHEAP_RENDER)
+-struct X87Render {
+-    double v{};
++struct X87Render {   // Vita R18p: a float value, float operations (see x87_add)
++    float v{};
+     constexpr X87Render()=default;
+-    constexpr X87Render(double x):v(x){}
++    constexpr X87Render(double x):v(float(x)){}
+     constexpr X87Render(float x):v(x){}
+-    constexpr X87Render(int x):v(x){}
+-    constexpr X87Render(unsigned x):v(x){}
+-    constexpr X87Render(long x):v(double(x)){}
+-    constexpr X87Render(long long x):v(double(x)){}
+-    constexpr X87Render(long double x):v(double(x)){}
+-    X87Render(X87 x):v(double(x.v)){}
+-    explicit operator float()const{return float(v);}
++    constexpr X87Render(int x):v(float(x)){}
++    constexpr X87Render(unsigned x):v(float(x)){}
++    constexpr X87Render(long x):v(float(x)){}
++    constexpr X87Render(long long x):v(float(x)){}
++    constexpr X87Render(long double x):v(float(x)){}
++    X87Render(X87 x):v(float(x.v)){}
++    explicit operator float()const{return v;}
+     explicit operator double()const{return v;}
+-    X87Render& operator+=(X87Render b){v=float(v+b.v);return *this;}
+-    X87Render& operator-=(X87Render b){v=float(v-b.v);return *this;}
+-    X87Render& operator*=(X87Render b){v=float(v*b.v);return *this;}
+-    X87Render& operator/=(X87Render b){v=float(v/b.v);return *this;}
++    X87Render& operator+=(X87Render b){v=v+b.v;return *this;}
++    X87Render& operator-=(X87Render b){v=v-b.v;return *this;}
++    X87Render& operator*=(X87Render b){v=v*b.v;return *this;}
++    X87Render& operator/=(X87Render b){v=v/b.v;return *this;}
+ };
+-OR2_X87_INLINE X87Render operator+(X87Render a,X87Render b){return X87Render(float(a.v+b.v));}
+-OR2_X87_INLINE X87Render operator-(X87Render a,X87Render b){return X87Render(float(a.v-b.v));}
+-OR2_X87_INLINE X87Render operator*(X87Render a,X87Render b){return X87Render(float(a.v*b.v));}
+-OR2_X87_INLINE X87Render operator/(X87Render a,X87Render b){return X87Render(float(a.v/b.v));}
++OR2_X87_INLINE X87Render operator+(X87Render a,X87Render b){return X87Render(a.v+b.v);}
++OR2_X87_INLINE X87Render operator-(X87Render a,X87Render b){return X87Render(a.v-b.v);}
++OR2_X87_INLINE X87Render operator*(X87Render a,X87Render b){return X87Render(a.v*b.v);}
++OR2_X87_INLINE X87Render operator/(X87Render a,X87Render b){return X87Render(a.v/b.v);}
+ OR2_X87_INLINE X87Render operator-(X87Render a){return X87Render(-a.v);}
+ OR2_X87_INLINE bool operator<(X87Render a,X87Render b){return a.v<b.v;}
+ OR2_X87_INLINE bool operator>(X87Render a,X87Render b){return a.v>b.v;}
+@@ -273,7 +274,7 @@
+ OR2_X87_INLINE bool operator==(X87Render a,X87Render b){return a.v==b.v;}
+ OR2_X87_INLINE bool operator!=(X87Render a,X87Render b){return a.v!=b.v;}
+ OR2_X87_INLINE X87Render x87_abs(X87Render a){return X87Render(std::fabs(a.v));}
+-OR2_X87_INLINE X87Render x87_sqrt(X87Render a){return X87Render(float(std::sqrt(a.v)));}
++OR2_X87_INLINE X87Render x87_sqrt(X87Render a){return X87Render(std::sqrt(a.v));}
+ OR2_X87_INLINE float x87_float(X87Render a){return float(a.v);}
+ OR2_X87_INLINE double x87_double(X87Render a){return a.v;}
+ OR2_X87_INLINE std::int32_t x87_ftol32(X87Render a){

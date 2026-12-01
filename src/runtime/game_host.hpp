@@ -6,6 +6,7 @@
 // callbacks of the runtime and keeps the development traces and autoplay.
 // A platform supplies the pad, the audio output and the presenter
 // (runtime/host_platform.hpp), its own startup, options and result log.
+#include "platform/pc_scene_services.hpp"
 #include "runtime/host_platform.hpp"
 #include "runtime/frame_profile.hpp"
 #include "platform/native_runtime.hpp"
@@ -24,6 +25,7 @@
 #include "platform/frontend_text.hpp"
 #include "platform/frontend_title_widgets.hpp"
 #include "platform/frontend_license_owners.hpp"
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cstdio>
@@ -38,7 +40,7 @@ namespace outrun::runtime {
 // The launch folder: every file the game reads or writes (original data,
 // GPU cache, SaveGame, logs, autoplay) lives there, nothing else is searched
 // (like the PC executable in its installation folder).
-std::string& home();
+inline std::string& home(){static std::string h=".";return h;}
 void set_home(int argc,char** argv);          // argv[0]'s folder, or "home=..." in the arguments
 // The product names in the result log and its file name.
 struct ProductNames { std::string title{"OutRunSwitch r155"},log_file{"OutRunSwitch.log"}; };
@@ -60,21 +62,10 @@ struct Autoplay {
     void load();
 };
 Autoplay& autoplay();
-// Input recording / replay: replay.txt in the launch folder, "record" or
-// "play" on its first line (an optional second line names the file,
-// default replay.bin). Record writes the pad of every frame; play feeds the
-// recorded pads instead of the real one until the file ends, then the real
-// pad takes over. Absent file: no effect.
-struct InputReplay {
-    enum class Mode { Off, Record, Play } mode{Mode::Off};
-    bool loaded{};
-    std::FILE* file{};
-    std::uint64_t frames{};
-    void load();
-    PadSnapshot filter(const PadSnapshot& live);   // the pad the game sees this frame
-    void close();
-};
-InputReplay& input_replay();
+}
+// Input recording / replay (development builds): runtime/race_replay.hpp.
+#include "runtime/race_replay.hpp"
+namespace outrun::runtime {
 void trace_mark(const char* tag);
 // The car reflection cube (414340) off: OR2_NOCUBE, autoplay nocube=1, a platform option.
 bool& cube_disabled();
@@ -97,6 +88,15 @@ struct GameHost {
     std::chrono::steady_clock::time_point audio_clock{};
     bool audio_open{},audio_clock_started{};
     std::uint64_t audio_dropped{},audio_drops{};   // wall-clock frames not mixed after a stall (latency cap)
+    // Output queue low-water mark (stereo frames) and pumps that found it empty, per report window: a mixer
+    // delayed on its core (Switch core 2 with the render worker) shows here before it is heard.
+    mutable std::atomic<std::uint32_t> audio_queue_low{~0u};mutable std::atomic<std::uint64_t> audio_queue_empty{};   // read and reset by the overlay (const host)
+    // The mixer's clock follows the game frames (800 samples each), not the wall clock: lockstep
+    // runs (OR2_HOST_FIXEDCLOCK, race_replay.inc), whose title movie also runs one frame per tick.
+    // On the wall clock a run faster than real time queued the movie's audio past the mixer's
+    // 2 s and the title route stopped (Linux lavapipe C2C run, 2026-11-07).
+    bool audio_frame_clock{};
+    unsigned quit_after_count{};   // input samples counted for g_quit_after_samples (race_replay.hpp)
     std::vector<std::int16_t> movie_pcm;
     std::uint32_t movie_generation{};
     std::chrono::steady_clock::time_point movie_clock{};
@@ -110,6 +110,9 @@ struct GameHost {
     std::uint64_t movie_uploaded_frame{~0ull};
     platform::NativeRuntimeContext* runtime{};
     Presenter* presenter{};
+    // Successful real images, including 120 Hz images without an input tick.
+    // Frame-generation presentations are counted by the renderer's statistics.
+    std::function<void()> frame_presented;
     // Ported PC renderer (SCN_ENV + frame renderer 449050) on the platform's
     // D3D9 device; absent when the device could not be created.
     std::unique_ptr<platform::PcSceneRenderer> pc_scene;
@@ -118,6 +121,8 @@ struct GameHost {
     std::map<std::uint32_t,std::uint32_t> race_effects_unplayed;   // 4249F0 ids outside MENU.pak (race SE banks not ported)
     // 401000/401030/401050 streamed BGM (Sound/<771AD8 track>.ogg).
     platform::RetailAssetStore* retail{};
+    platform::FrontendTextTable* frontend_text{};   // the frontend session's table (reloaded on a language change)
+    std::uint32_t pending_language{~0u};             // set_game_language: applied at the next frame start
     std::string music_error;
     std::uint32_t music_starts{},music_failures{},music_stops{};
     unsigned music_track{~0u};
@@ -130,6 +135,10 @@ struct GameHost {
     // ---- platform hooks of the input sample, in call order ----
     // The pad for this frame (per-frame platform settings applied first).
     std::function<PadSnapshot()> read_pad;
+    // The PC keyboard: 256 DIK key states (bit 7 down), read through the keyboard device's
+    // key tables (native_pc_keyboard_buttons). Unset on the consoles.
+    std::function<void(std::array<std::uint8_t,256>&)> read_keys;
+    std::uint64_t keyboard_pad_held{};   // the pad buttons the keyboard held last frame
     // Platform keys, with the autoplay buttons merged (overlay, video settings).
     std::function<void(std::uint64_t held,std::uint64_t down)> platform_keys;
     // The game inputs from the merged buttons, instead of the shared pad
@@ -139,6 +148,12 @@ struct GameHost {
     std::function<void(const platform::NativeInputState&,std::uint64_t held,std::uint64_t down,std::uint64_t up)> sample_status;
     // Run on the mixer thread when it starts (core affinity).
     std::function<void()> audio_thread_setup;
+    // The mixer thread's pump period: a voice started on the game thread first mixes the time since
+    // the last pump there (menu_effect), so a shorter period leaves less of it on the game thread.
+    unsigned audio_pump_ms{4};
+    // Measurement (LOG FILE on the Switch): the render worker switched on and off every 600 race
+    // frames, "[render worker] on|off" before each window, so one race compares both.
+    bool render_worker_ab{};
     // Starts the mixer thread on a platform thread; returns the join (std::thread when unset).
     std::function<std::function<void()>(std::function<void()>)> spawn_audio_thread;
 };
@@ -198,7 +213,12 @@ struct RuntimeBinding {
 // the system one unless the platform set its own (ticks) before. False: the request failed.
 bool bind_runtime(GameHost&,platform::NativeRuntimeContext&,RuntimeBinding&);
 // The PC scene renderer on the platform's D3D9 device, bound to the game state.
-void attach_pc_scene(GameHost&,platform::NativeRuntimeContext&,platform::RetailAssetStore&,platform::PcD3D9Device&);
+void attach_pc_scene(GameHost&,platform::NativeRuntimeContext&,platform::RetailAssetStore&,platform::PcSceneServices&);
+// Settings: the game language (outrun2006.ini LANGUAGE: 0 English, 1 French, 2 German,
+// 3 Italian, 4 Spanish) changed while the game runs. Applied at the next frame start:
+// [740CA0] / [7D2698], the frontend text file (465DF0) and every 2D bank's XST column;
+// the voices take it at the next race start (427DB0).
+void set_game_language(GameHost&,std::uint32_t language);
 // Frontend text, title widgets, licence owners, saves, menu audio and the
 // audio output (started). False: the failing phase ("frontend-text",
 // "menu-audio") and the error.

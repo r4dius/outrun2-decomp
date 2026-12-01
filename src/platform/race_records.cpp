@@ -1,5 +1,6 @@
 // PC record module 47EC00..481180 (arcade variant 0), see race_records.hpp.
 #include "platform/race_records.hpp"
+#include "system/exe_image.hpp"
 #include "platform/race_ghosts.hpp"
 #include "driving/pc_car_services_ghost.hpp"
 #include "driving/pc_matrix_stack.hpp"
@@ -10,6 +11,7 @@
 #include <limits>
 #include <cstdio>
 #include <stdexcept>
+#include <string>
 #include <string>
 namespace outrun::platform {
 namespace {
@@ -26,15 +28,26 @@ struct Local {
     Local(PcRaceMemory& mem,std::uint32_t at):m(mem),mark(mem.mark()){m.map(at,bytes.data(),bytes.size());}
     ~Local(){m.release(mark);}
 };
-// .data string tables (no writer): 64E87C level, 64E888 kind.
-const char* level_name(std::int32_t i){
+// .data string tables (no writer): 64E87C level, 64E888 kind. 480130 does not check the index:
+// outside the table it takes the word there as the string pointer, as the EXE does (the mapped
+// game memory, else the image: no code writes these tables).
+std::string table_string(const PcRaceMemory& m,std::uint32_t at){
+    auto word=[&](std::uint32_t a){return m.mapped(a,4)?m.u32(a):exe_image_u32(a);};
+    auto byte=[&](std::uint32_t a)->std::uint8_t{return m.mapped(a,1)?m.u8(a):*exe_image_bytes(a,1);};
+    std::string out;
+    for(std::uint32_t p=word(at);;++p){const std::uint8_t b=byte(p);if(!b)break;out+=char(b);if(out.size()>0x100u)break;}
+    return out;
+}
+// 480130 / 480D00: the level string [64E87C + i * 4].
+std::string level_name(const PcRaceMemory& m,std::int32_t i){
     static const char* const t[3]{"nml","tn1","tn2"};
-    if(i<0||i>2)throw std::out_of_range("record level outside 64E87C (0..2)");
+    if(i<0||i>2)return table_string(m,0x64e87cu+std::uint32_t(i)*4u);
     return t[i];
 }
-const char* kind_name(std::int32_t i){
+// 480130 / 480D00: the kind string [64E888 + i * 4].
+std::string kind_name(const PcRaceMemory& m,std::int32_t i){
     static const char* const t[2]{"_a","_m"};
-    if(i<0||i>1)throw std::out_of_range("record kind outside 64E888 (0..1)");
+    if(i<0||i>1)return table_string(m,0x64e888u+std::uint32_t(i)*4u);
     return t[i];
 }
 // 43F960: [78024C] (course preset) is 2 or 3.
@@ -47,6 +60,12 @@ void records_tables_47eca0(PcRaceContext& c){
     if(!edx){edx=call(c,0x580253u,{PcRecordTable2Bytes});m.put32(0x813740u,edx);}
     zero(m,m.u32(0x81373cu),PcRecordTable1Bytes);
     zero(m,edx,PcRecordTable2Bytes);
+}
+void records_release_47ed40(PcRaceContext& c){
+    auto& m=c.m;
+    m.put32(0x81043cu,0u);m.put32(0x813744u,0u);
+    for(const std::uint32_t cell:{0x81373cu,0x813740u})
+        if(const std::uint32_t p=m.u32(cell)){call(c,0x580bc2u,{p});m.put32(cell,0u);}
 }
 void records_request_480ad0(PcRaceContext& c,std::uint8_t level,std::uint32_t kind){
     auto& m=c.m;
@@ -101,10 +120,10 @@ void records_path_480130(PcRaceContext& c,std::uint32_t buf,std::uint32_t level,
     m.put8(0x813730u,cvt?1u:0u);
     m.put32(0x813734u,r);
     const char* suffix=r?"r":"";
-    const char* k=std::uint8_t(media)==0u?kind_name(std::int8_t(kind)):"";
+    const std::string k=std::uint8_t(media)==0u?kind_name(m,std::int8_t(kind)):std::string();
     char text[0x100];
     const int n=std::snprintf(text,sizeof text,"%s\\gc_default_%s_%s%s_%02d_%d%s.rec",std::uint8_t(media)?"\\Media":"\\RecordData",
-        cvt?"cvt":"old",level_name(std::int32_t(level)),k,int(index),int(std::int8_t(half)),suffix);
+        cvt?"cvt":"old",level_name(m,std::int32_t(level)).c_str(),k.c_str(),int(index),int(std::int8_t(half)),suffix);
     if(n<0||n>=int(sizeof text))throw std::length_error("480130 record path longer than the PC buffer");
     for(int i=0;i<=n;++i)m.put8(buf+std::uint32_t(i),std::uint8_t(text[i]));
 }
@@ -119,7 +138,7 @@ bool crc_ok(PcRaceContext& c,std::uint32_t rec,std::int32_t n){
     return crc==saved;
 }
 }
-// 480BC0(rec, index, level, kind, half) (protected head: sub esp,0x100): the record cleared, then
+// 480BC0(rec, index, level, kind, half) (sub esp,0x100): the record cleared, then
 // copied from the save slot (416930) and kept when it is a QHOT record (+24 = 0x132) whose CRC
 // over +C + 0x40 bytes holds; otherwise read from the retail "\Media\gc_default_..." file
 // (4239C0 / 423F10 / 423CB0 / 423BD0) with its CRC over 0xFD4 bytes; else +0 = 0.
@@ -319,7 +338,7 @@ std::uint32_t records_frame_47f1a0(const PcRaceMemory& m,std::uint32_t slot){
     if(r&&m.u32(r)==0x544f4851u&&m.u16(r+0x24u)==0x132u&&m.u8(r+0x32u)==1u)return m.u32(s+0x98u);
     return m.u32(0x81043cu);
 }
-// 480220(work, slot, frame) (protected head: EBP = slot*0xA4 + 80FB48): one record car frame;
+// 480220(work, slot, frame) (EBP = slot*0xA4 + 80FB48): one record car frame;
 // EAX = 1 on every path.
 std::uint32_t records_play_480220(PcRaceContext& c,std::uint32_t work,std::uint32_t slot,std::uint32_t frame){
     auto& m=c.m;
@@ -644,7 +663,7 @@ void records_player_47f780(PcRaceContext& c,std::uint32_t work){
     m.put8(0x813748u,1);
     records_encode_47f330(c,stage*PcRecordBytes+m.u32(0x81373cu),0x81010cu,work,0x10u);
 }
-// 47EE70(out) (its protected step at 47EE89 only enters the loop): out[k] for the stages
+// 47EE70(out): out[k] for the stages
 // 0..450780() of [81373C]: 2 without a QHOT record (or no length), else 1 when the player's time
 // +4 is not below the loaded record's of the same level (route +30; 0x0FFFFFFF without one),
 // 0 for a new record. No table: nothing written.
@@ -711,7 +730,9 @@ void records_prepare_480d00(PcRaceContext& c){
     (void)call(c,0x43f960u,{});
     const std::uint8_t mode=m.u8(0x810444u);const std::uint8_t cvt=(mode==0u||mode==2u)?1u:0u;
     m.put8(0x813738u,b447);m.put8(0x813730u,cvt);m.put8(0x810450u,0);m.put8(0x80fb45u,b446);m.put8(0x80fb44u,0);m.put32(0x813734u,0);
-    // the "\RecordData\..." name is formatted into a stack buffer nobody reads
+    // the "\RecordData\..." name is formatted into a stack buffer nobody reads; its sprintf still
+    // reads the level and kind strings (64E87C / 64E888 by the signed bytes)
+    (void)level_name(m,std::int8_t(b446));(void)kind_name(m,std::int8_t(b447));
     m.put32(0x80fb40u,ghost_save_open_416700(c,{1u,m.u8(0x813730u)?1u:0u,m.u8(0x80fb45u),m.u8(0x813738u),
         m.u32(0x813734u)?1u:0u,m.u8(0x80fb44u),m.u8(0x810450u)}));
 }

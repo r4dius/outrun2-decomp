@@ -1,4 +1,6 @@
 #include "platform/race_sky.hpp"
+#include "system/dev_hooks.hpp"
+#include <cstdlib>
 #include <cstring>
 namespace outrun::platform {
 extern std::uint8_t RaceSkyDataImage[0x10];
@@ -17,7 +19,7 @@ struct Sky {
     void draw(std::uint32_t pc,std::initializer_list<std::uint32_t> args){
         if(!c.draws)throw std::logic_error("race sky: display without draw list");
         PcVehicleDrawCall d{};d.pc=pc;d.argc=std::uint32_t(args.size());unsigned i=0;for(auto a:args)d.args[i++]=a;
-        const auto cur=c.matrices.current();for(unsigned k=0;k<64;++k)d.matrix[k]=cur.u8(k);
+        vehicle_draw_matrix_capture(d,c.matrices);
         c.draws->push_back(d);
     }
     void copy16(std::uint32_t to,std::uint32_t from){for(unsigned k=0;k<16;++k)m.put32(to+k*4,m.u32(from+k*4));}
@@ -48,10 +50,12 @@ void race_sky_init_451a30(PcRaceContext& c,std::uint32_t w){
 void race_sky_control_451b40(PcRaceContext& c,std::uint32_t w){
     auto& m=c.m;
     constexpr std::uint32_t Out=0x7fff0040u; // 451B40 [esp+8] buffer
+    // One frame buffer for both passes, as the PC's [esp+8]: with a null course record 44C420
+    // writes +4/+8/+14/+18 only, so +C/+10 ([esp+14]/[esp+18]) keep what the stack held: the
+    // first pass's values, or the frame's earlier contents (zero here: the PC's stack residue
+    // at 451B40's depth is not modelled).
+    std::array<std::uint8_t,0x1c> buffer{};
     for(std::uint32_t i=0;i<2;++i){
-        const std::uint32_t rec=i?m.u32(0x7d31dcu):m.u32(0x7d3188u);
-        if(!rec){(void)m.u32(0x7d31dcu);throw std::logic_error("451B40: 44C420 null course record leaves [esp+14]/[esp+18] unwritten");}
-        std::array<std::uint8_t,0x1c> buffer{};
         const auto mark=m.mark();m.map(Out,buffer.data(),buffer.size());
         try{race_area_sky_ids_44c420(c,Out,i);}catch(...){m.release(mark);throw;}
         const std::uint32_t b1=m.u32(Out+4),b2=m.u32(Out+8),b3=m.u32(Out+0xc),b4=m.u32(Out+0x10);
@@ -66,13 +70,25 @@ void race_sky_control_451b40(PcRaceContext& c,std::uint32_t w){
     }
     for(std::uint32_t k=0;k<0x10;k+=4)if(m.u32(w+k)==m.u32(w+0x90+k))m.put32(w+0x90+k,None);
 }
+namespace {
+bool cloud_exposure_pass(){
+    if constexpr(!platform::DevSwitches)return false;
+    static const bool on=std::getenv("OR2_SKY_CLOUD_EXPOSURE")!=nullptr;
+    return on;
+}
+}
 void race_sky_object_452080(PcRaceContext& c,std::uint32_t o,float alpha){
     Sky s(c);auto& m=c.m;
     const std::int32_t n=std::int32_t(s.call(0x406780u,{o,1}));
     const float full=m.f32(0x8a8c18u)*0.25f;   // 4162B0(0)
     if(n>1){
         if(alpha>=0.899999976f){
-            s.draw(0x4044f0u,{0,0,0,0,0xf});s.draw(0x4044f0u,{1,1,0,0,8});
+            // Port: the blended cloud layer's first draw writes only the alpha channel (the exposure),
+            // then the same layer is drawn again for its colour: two large blended passes (0.8 M pixels
+            // each on the C2C first hill at 1080p). Without the alpha-only one the images stay
+            // byte-identical (Windows D3D11, C2C, PC and arcade models, glow medium / high, 154
+            // frames, 2026-11-20). Development A/B: OR2_SKY_CLOUD_EXPOSURE=1 draws it.
+            s.draw(0x4044f0u,{0,0,0,0,0xf});s.draw(0x4044f0u,{1,1,0,0,cloud_exposure_pass()?8u:0u});
             s.draw(0x4056d0u,{o,fbits(full),0,None});
             s.draw(0x4044f0u,{0,0,0,0,0});s.draw(0x4044f0u,{1,1,0,8,7});
             s.draw(0x4056d0u,{o,fbits(alpha),0,None});
@@ -132,7 +148,7 @@ void race_sky_reset_451dd0(PcRaceContext& c){
 }
 std::uint32_t race_sky_step_451e90(PcRaceContext& c){
     auto& m=c.m;
-    if(m.u32(0x7d33b4u)!=0)return 0;   // protected entry bridge: EAX = [7D33B4]
+    if(m.u32(0x7d33b4u)!=0)return 0;   // 451E90: [7D33B4] set -> 0
     const std::uint32_t s=m.u32(0x7d3a64u);
     const std::uint32_t w=m.u32(0x79f6dcu);
     std::uint32_t result=1;

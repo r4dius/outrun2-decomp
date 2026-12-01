@@ -56,7 +56,7 @@ bool native_race_effects_display(NativeRuntimeContext&,std::uint32_t callback,Pc
 bool native_race_effects_setter(NativeRuntimeContext&,const PcRaceCall&,std::uint32_t& eax);
 // 4208A0(count, &pos, colour) (the AUTOSCENE smoke): false when PART_EFC is latched or the emitter faults.
 // 41FB10 + 41C420 (the goal camera script op 21) on the particles memory; false when faulted.
-bool native_race_effects_tire_reset(NativeRuntimeContext&,driving::PcMatrixStack&);
+bool native_race_effects_tire_reset(NativeRuntimeContext&,driving::PcMatrixStack&,std::uint32_t pc_entry);   // 41FB10 or 41C420
 bool native_race_effects_smoke_4208a0(NativeRuntimeContext&,driving::PcMatrixStack&,std::uint32_t count,
                                       std::uint32_t x,std::uint32_t y,std::uint32_t z,std::uint32_t colour);
 // 420560 (the arcade ending's falling pieces): false when PART_EFC is latched or it faults.

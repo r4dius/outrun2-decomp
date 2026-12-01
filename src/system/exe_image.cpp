@@ -22,6 +22,26 @@ constexpr char CacheMagic[8]={'O','R','2','I','M','G','1','\0'};
 constexpr std::uint32_t CacheVersion=1u;
 constexpr std::size_t CacheHeader=64u;
 constexpr std::uint32_t ImportTableVa=0x00596000u,ImportTableSize=0x300u;   // ADVAPI32 596000 .. ole32 5962F0 + terminator
+// The OutRun2006Tweaks OR2006C2C.EXE is the same build as an unpacked Steam file, with the
+// linker's layout kept: SizeOfImage 58E000, the resources at 98D000, a debug directory (596300)
+// and a load-configuration directory (628380) the PECompact-packed Steam build blanks. These
+// are cleared in every image (the port never reads them), so both files give the same cache.
+constexpr std::uint32_t TweaksImageSize=0x0058E000u;
+constexpr std::uint32_t DebugDirectoryVa=0x00596300u,DebugDirectorySize=0x1Cu;
+constexpr std::uint32_t LoadConfigVa=0x00628380u,LoadConfigSize=0x48u;
+constexpr std::uint32_t ResourcesVa=0x0098D000u;   // .rsrc (Steam 98E000, Tweaks 98D000) to the image end
+// Returns true when it changed the image.
+bool normalize(std::vector<std::uint8_t>& image){
+    bool changed=false;
+    auto clear=[&](std::uint32_t va,std::uint32_t size){
+        auto* p=image.data()+(va-ExeImageBase);
+        if(std::any_of(p,p+size,[](std::uint8_t b){return b!=0;})){std::memset(p,0,size);changed=true;}};
+    clear(ImportTableVa,ImportTableSize);   // whatever the decompressing tool left (thunks, resolved addresses or zeros)
+    clear(DebugDirectoryVa,DebugDirectorySize);
+    clear(LoadConfigVa,LoadConfigSize);
+    clear(ResourcesVa,ExeImageBase+ExeImageSize-ResourcesVa);
+    return changed;
+}
 std::vector<std::uint8_t>& image_storage(){static std::vector<std::uint8_t> image;return image;}
 struct CopyEntry{std::uint8_t* destination;std::uint32_t va,size;};
 std::vector<CopyEntry>& copies(){static std::vector<CopyEntry> list;return list;}
@@ -87,6 +107,9 @@ const std::uint8_t* exe_image_bytes(std::uint32_t va,std::uint32_t size){
     return image_storage().data()+(va-ExeImageBase);
 }
 std::uint32_t exe_image_u32(std::uint32_t va){return rd32(exe_image_bytes(va,4));}
+void exe_image_patch(std::uint32_t va,const void* data,std::uint32_t size){
+    if(size)std::memcpy(const_cast<std::uint8_t*>(exe_image_bytes(va,size)),data,size);   // the image storage itself
+}
 
 bool exe_image_map_pe(const std::vector<std::uint8_t>& file,std::vector<std::uint8_t>& image,std::string* error){
     // PEC2 is stored in the first section's relocation-pointer field.
@@ -98,7 +121,7 @@ bool exe_image_map_pe(const std::vector<std::uint8_t>& file,std::vector<std::uin
             if(rd16(file.data()+pe+6)>0&&table<=file.size()&&file.size()-table>=40u&&
                std::memcmp(file.data()+table+24,"PEC2",4)==0)
             {   // an unpacked copy can keep the PEC2 field: then it maps as a plain PE below
-                std::string why;if(outrun_pecompact::decompress(file.data(),file.size(),image,&why))return true;
+                std::string why;if(outrun_pecompact::decompress(file.data(),file.size(),image,&why)){if(image.size()==ExeImageSize)normalize(image);return true;}
                 image.clear();}
         }
     }
@@ -108,7 +131,8 @@ bool exe_image_map_pe(const std::vector<std::uint8_t>& file,std::vector<std::uin
     if(pe>file.size()||file.size()-pe<24u+0xE0u||std::memcmp(file.data()+pe,"PE\0\0",4)!=0)return fail(error,"not a Windows executable");
     const auto count=rd16(file.data()+pe+6),optional=rd16(file.data()+pe+20);
     const auto* opt=file.data()+pe+24;
-    if(rd16(opt)!=0x10Bu||rd32(opt+28)!=ExeImageBase||rd32(opt+56)!=ExeImageSize)return fail(error,"not OutRun 2006 Coast 2 Coast (OR2006C2C.EXE)");
+    if(rd16(opt)!=0x10Bu||rd32(opt+28)!=ExeImageBase||(rd32(opt+56)!=ExeImageSize&&rd32(opt+56)!=TweaksImageSize))
+        return fail(error,"not OutRun 2006: Coast 2 Coast (OR2006C2C.EXE)");
     const std::size_t table=pe+24u+optional;
     if(table>file.size()||(file.size()-table)/40u<count)return fail(error,"damaged executable header");
     image.assign(ExeImageSize,0);
@@ -119,9 +143,7 @@ bool exe_image_map_pe(const std::vector<std::uint8_t>& file,std::vector<std::uin
         const auto n=std::min<std::size_t>({raw_size,ExeImageSize-rva,raw<file.size()?file.size()-raw:0u});
         if(n)std::memcpy(image.data()+rva,file.data()+raw,n);
     }
-    // The import address table holds whatever the decompressing tool left
-    // there (thunks, resolved addresses or zeros); the port never reads it.
-    std::memset(image.data()+(ImportTableVa-ExeImageBase),0,ImportTableSize);
+    normalize(image);
     return true;
 }
 
@@ -187,11 +209,12 @@ bool exe_image_load_cache(const std::string& path,std::string* error){
     if(uncompress(image.data(),&size,file.data()+CacheHeader,static_cast<uLong>(file.size()-CacheHeader))!=Z_OK||size!=ExeImageSize||crc(image)!=rd32(file.data()+24))
         return fail(error,"cache file damaged");
     const auto id=exe_image_range_set_id();
+    const bool stale=normalize(image);   // a cache written before the normalisation (resources kept)
     if(std::memcmp(file.data()+32,id.data(),32)!=0){
         // Built for another range table: check again from the cached image.
         if(!exe_image_verify(image,error))return false;
         std::string ignored;exe_image_write_cache(path,image,&ignored);
-    }
+    }else if(stale){std::string ignored;exe_image_write_cache(path,image,&ignored);}
     exe_image_install(std::move(image));
     return true;
 }

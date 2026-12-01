@@ -1,0 +1,15 @@
+--- a/src/driving/pc_common_control.cpp
++++ b/src/driving/pc_common_control.cpp
+@@ -1,3 +1,4 @@
++#include "runtime/vita_frame_policy.hpp"
+ #include "system/exe_image.hpp"
+ #include <cstdio>
+ #include "driving/pc_common_control.hpp"
+@@ -5943,6 +5944,7 @@
+     // 60 Hz still has no tick to run.
+     if(force_one)state.updates_95af48=display_only&&quantized==0u?0u:1u;
+     else state.updates_95af48=quantized==0u&&!display_only?1u:quantized;
++    state.updates_95af48=runtime::vita_simulation_updates(state.updates_95af48);
+     call(0x43fa10u,{state.updates_95af48});
+     state.update_index_8a8cdc=0u;
+     if(static_cast<std::int32_t>(state.updates_95af48)>0){

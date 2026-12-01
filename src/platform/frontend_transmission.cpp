@@ -1,4 +1,5 @@
 #include "platform/frontend_transmission.hpp"
+#include "enhancements/tweaks.hpp"
 namespace outrun::platform {
 using driving::Bytes;
 namespace {
@@ -43,6 +44,9 @@ bool frontend_transmission_init_4dd250(FrontendTransmission& c,FrontendTransmiss
     auto w=carousel(c);
     if(!frontend_carousel_init_51b7b0(w,Table5cd868,0,4,api))return fail(c,s,api.missing);
     w.put32(0xb8,10);                                            // 51BE10(10): 0..0x15 accepted
+    // Port: c2c_manual_default (tweaks.hpp, OutRun2006Tweaks DefaultManualTransmission): MANUAL selected
+    // (+E4 the previous choice AUTOMATIC, +E8 the current one MANUAL); the opening animation shows AUTOMATIC.
+    if(enhancements::tweak_on(enhancements::Tweak::C2cManual)){b.put32(0xe4,0);b.put32(0xe8,1);}
     driving::object_transition_config_440f70(s.root,1,0x1e,7,s.transition);
     return true;
 }

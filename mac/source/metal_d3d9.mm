@@ -1,8 +1,17 @@
+#include "platform/diagnostic_wireframe.hpp"
+#include "platform/gameplay_diagnostics.hpp"
 #include "metal_d3d9.hpp"
+#include "platform/glow_capture.hpp"
+#include "platform/performance_trials.hpp"
 #include "pc_metal_shaders.hpp"
+#include "enhancements/tweaks.hpp"
 #import <Metal/Metal.h>
+#import <QuartzCore/CAMetalLayer.h>
+#import <MetalFX/MetalFX.h>
 #include <algorithm>
+#include <cstdio>
 #include <cstring>
+#include <cstdlib>
 #include <cmath>
 #include <map>
 #include <sstream>
@@ -26,6 +35,9 @@ MTLStencilOperation stencil(unsigned v){
     require(v<=8,"Invalid D3D9 stencil operation");return ops[v];
 }
 MTLBlendFactor blend(unsigned v){
+    // D3DBLEND_(INV)BLENDFACTOR (14 / 15): the constant colour D3DRS_BLENDFACTOR (render state 193).
+    if(v==14)return MTLBlendFactorBlendColor;
+    if(v==15)return MTLBlendFactorOneMinusBlendColor;
     const MTLBlendFactor factors[]{MTLBlendFactorOne,MTLBlendFactorZero,MTLBlendFactorOne,MTLBlendFactorSourceColor,MTLBlendFactorOneMinusSourceColor,MTLBlendFactorSourceAlpha,MTLBlendFactorOneMinusSourceAlpha,MTLBlendFactorDestinationAlpha,MTLBlendFactorOneMinusDestinationAlpha,MTLBlendFactorDestinationColor,MTLBlendFactorOneMinusDestinationColor,MTLBlendFactorSourceAlphaSaturated};
     require(v>=1&&v<=11,"Unsupported D3D9 blend factor");return factors[v];
 }
@@ -43,9 +55,25 @@ struct MetalD3D9Device::Impl {
     id<MTLRenderCommandEncoder> encoder;
     id<MTLTexture> back,back_depth,dummy2d,dummycube;
     id<MTLTexture> scene_copy;               // FXAA source (port enhancement)
+    id<MTLTexture> back_spare;               // direct presentation: the back buffer SDL may still be reading
     id<MTLTexture> msaa_colour,msaa_depth;   // multisampled scene targets (port enhancement)
-    id<MTLRenderPipelineState> fxaa;
+    // UPSCALING MetalFX (port enhancement): the reduced scene, its FXAA copy and the scaler's output.
+    id<MTLTexture> fx_colour,fx_depth,fx_aa,fx_output;
+    id<MTLFXSpatialScaler> fx_scaler;
+    id<MTLRenderPipelineState> fxaa,fxaa_early;
     id<MTLSamplerState> fxaa_sampler;
+    id<MTLRenderPipelineState> present;   // direct presentation into the SDL pass
+    id<MTLRenderPipelineState> scale;     // StretchRect
+    struct GpuQuery {int slot{-1};bool pending{};std::uint64_t samples{};std::uint32_t result{};};
+    std::map<std::uint32_t,GpuQuery> queries;   // by D3D9 query handle
+    std::uint32_t active_query{};
+    // The visibility slot of the next draw: the active query's (one per command buffer), else its own.
+    unsigned draw_slot(){
+        require(samples<65536,"Metal visibility query capacity exceeded");
+        if(!active_query)return samples++;
+        auto& q=queries[active_query];if(q.slot<0)q.slot=int(samples++);return unsigned(q.slot);
+    }
+    id<MTLSamplerState> scale_point;
     id<MTLBuffer> visibility;
     id<MTLBuffer> default_vertex;
     std::map<std::uint32_t,id<MTLBuffer>> buffers;
@@ -58,6 +86,14 @@ struct MetalD3D9Device::Impl {
     unsigned vertex_buffer_index{};
     unsigned samples{};
     std::uint64_t gpu_ns{};
+    // transparency_supersampling: a per-sample (_ss) program or pipeline could not be built; the
+    // alpha-tested draws keep the original program from then on.
+    bool sample_shading_failed{};
+    void sample_shading_off(NSError* e){
+        sample_shading_failed=true;
+        std::fprintf(stderr,"[transparency] per-sample Metal program unavailable (%s): transparency_supersampling off\n",
+            e?e.localizedDescription.UTF8String:"no _ss entry");
+    }
     explicit Impl(MetalD3D9Device& d):owner(d){}
     id<MTLBuffer> buffer(unsigned h){
         auto* o=owner.object(h);require(o&&o->kind==1&&!o->bytes.empty(),"Invalid Metal geometry buffer");
@@ -90,6 +126,10 @@ struct MetalD3D9Device::Impl {
         if(command.status!=MTLCommandBufferStatusCompleted)metal_error(command.error,"D3D9 Metal command");
         const auto* values=static_cast<const std::uint64_t*>(visibility.contents);
         for(unsigned i=0;i<samples;++i)owner.pixels_shaded+=values[i];
+        for(auto& [handle,q]:queries){
+            if(q.slot>=0){q.samples+=values[q.slot];q.slot=-1;}
+            if(q.pending&&handle!=active_query){q.result=std::uint32_t(std::min<std::uint64_t>(q.samples,0xffffffffu));q.pending=false;}
+        }
         const double elapsed=command.GPUEndTime-command.GPUStartTime;
         if(elapsed>0)gpu_ns+=std::uint64_t(elapsed*1e9);
         command=nil;samples=0;
@@ -124,7 +164,8 @@ struct MetalD3D9Device::Impl {
     MTLRenderPassDescriptor* pass(unsigned flags=0,std::uint32_t c=0,float z=1,unsigned s=0){
         auto p=[MTLRenderPassDescriptor renderPassDescriptor];
         const bool msaa=owner.colour_target_==owner.BackBuffer&&owner.msaa_live_;
-        id<MTLTexture> target=msaa?msaa_colour:back;unsigned level=0,slice=0;
+        const bool fx=owner.colour_target_==owner.BackBuffer&&owner.metalfx_live_;
+        id<MTLTexture> target=msaa?msaa_colour:fx?fx_colour:back;unsigned level=0,slice=0;
         if(owner.colour_target_!=owner.BackBuffer){auto* o=owner.object(owner.colour_target_);require(o&&o->parent,"Invalid Metal colour surface");target=texture(o->parent);level=o->level;slice=o->face;}
         require(target!=nil,"Metal colour attachment missing");
         p.colorAttachments[0].texture=target;p.colorAttachments[0].level=level;p.colorAttachments[0].slice=slice;
@@ -133,6 +174,7 @@ struct MetalD3D9Device::Impl {
         const auto col=colour(c);p.colorAttachments[0].clearColor=MTLClearColorMake(col.v[0],col.v[1],col.v[2],col.v[3]);
         auto d=depth(owner.depth_target_);
         if(msaa){require(owner.depth_target_==owner.DepthBuffer||!d,"MSAA scene with a separate depth surface");if(d)d=msaa_depth;}
+        if(fx){require(owner.depth_target_==owner.DepthBuffer||!d,"MetalFX scene with a separate depth surface");if(d)d=fx_depth;}
         if(d){
             require(d.width>=std::max(NSUInteger(1),target.width>>level)&&d.height>=std::max(NSUInteger(1),target.height>>level),"Metal depth attachment smaller than target");
             p.depthAttachment.texture=d;p.depthAttachment.loadAction=flags&2?MTLLoadActionClear:MTLLoadActionLoad;p.depthAttachment.storeAction=MTLStoreActionStore;p.depthAttachment.clearDepth=z;
@@ -149,7 +191,8 @@ struct MetalD3D9Device::Impl {
         td.storageMode=MTLStorageModeShared;td.usage=MTLTextureUsageShaderRead|MTLTextureUsageRenderTarget;back=[device newTextureWithDescriptor:td];
         td.pixelFormat=MTLPixelFormatDepth32Float_Stencil8;td.storageMode=MTLStorageModePrivate;back_depth=[device newTextureWithDescriptor:td];
         require(back&&back_depth,"Cannot allocate Metal back buffers");
-        scene_copy=nil;msaa_colour=msaa_depth=nil;
+        scene_copy=nil;msaa_colour=msaa_depth=nil;back_spare=nil;
+        fx_colour=fx_depth=fx_aa=fx_output=nil;fx_scaler=nil;
     }
     void ensure_msaa(unsigned samples){
         if(msaa_colour&&msaa_colour.sampleCount==samples&&msaa_colour.width==back.width&&msaa_colour.height==back.height)return;
@@ -159,6 +202,45 @@ struct MetalD3D9Device::Impl {
         msaa_colour=[device newTextureWithDescriptor:td];
         td.pixelFormat=MTLPixelFormatDepth32Float_Stencil8;msaa_depth=[device newTextureWithDescriptor:td];
         require(msaa_colour&&msaa_depth,"Cannot allocate the MSAA scene targets");
+    }
+    // The reduced MetalFX scene targets for this back buffer and ratio.
+    void ensure_metalfx(float ratio){
+        const unsigned w=std::max(16u,unsigned(double(back.width)/ratio)&~1u),h=std::max(16u,unsigned(double(back.height)/ratio)&~1u);
+        if(fx_scaler&&fx_colour.width==w&&fx_colour.height==h&&fx_output.width==back.width&&fx_output.height==back.height)return;
+        auto sd=[MTLFXSpatialScalerDescriptor new];
+        sd.inputWidth=w;sd.inputHeight=h;sd.outputWidth=back.width;sd.outputHeight=back.height;
+        sd.colorTextureFormat=sd.outputTextureFormat=MTLPixelFormatRGBA8Unorm;
+        sd.colorProcessingMode=MTLFXSpatialScalerColorProcessingModePerceptual;   // the game's gamma-encoded colours
+        fx_scaler=[sd newSpatialScalerWithDevice:device];require(fx_scaler!=nil,"Cannot create the MetalFX spatial scaler");
+        auto td=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm width:w height:h mipmapped:NO];
+        td.storageMode=MTLStorageModePrivate;td.usage=MTLTextureUsageRenderTarget|MTLTextureUsageShaderRead;
+        fx_colour=[device newTextureWithDescriptor:td];
+        td.usage=MTLTextureUsageRenderTarget|MTLTextureUsageShaderRead|fx_scaler.colorTextureUsage;fx_aa=[device newTextureWithDescriptor:td];
+        td.pixelFormat=MTLPixelFormatDepth32Float_Stencil8;td.usage=MTLTextureUsageRenderTarget;fx_depth=[device newTextureWithDescriptor:td];
+        auto od=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm width:back.width height:back.height mipmapped:NO];
+        od.storageMode=MTLStorageModePrivate;od.usage=fx_scaler.outputTextureUsage;fx_output=[device newTextureWithDescriptor:od];
+        require(fx_colour&&fx_aa&&fx_depth&&fx_output,"Cannot allocate the MetalFX scene targets");
+    }
+    // The reduced scene, FXAA'd, upscaled by MetalFX into the back buffer, whose
+    // depth/stencil is cleared for the 2D layer drawn there next.
+    void upscale_metalfx(){
+        finish_encoder();start();
+        auto p=[MTLRenderPassDescriptor renderPassDescriptor];
+        p.colorAttachments[0].texture=fx_aa;p.colorAttachments[0].loadAction=MTLLoadActionDontCare;p.colorAttachments[0].storeAction=MTLStoreActionStore;
+        auto e=[command renderCommandEncoderWithDescriptor:p];require(e!=nil,"Cannot encode the MetalFX FXAA");
+        [e setRenderPipelineState:fxaa];[e setFragmentTexture:fx_colour atIndex:0];[e setFragmentSamplerState:fxaa_sampler atIndex:0];
+        [e setViewport:MTLViewport{0,0,double(fx_aa.width),double(fx_aa.height),0,1}];
+        [e drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];[e endEncoding];
+        fx_scaler.colorTexture=fx_aa;fx_scaler.outputTexture=fx_output;
+        fx_scaler.inputContentWidth=fx_aa.width;fx_scaler.inputContentHeight=fx_aa.height;
+        [fx_scaler encodeToCommandBuffer:command];
+        auto blit=[command blitCommandEncoder];require(blit!=nil,"Cannot encode the MetalFX copy");
+        [blit copyFromTexture:fx_output toTexture:back];[blit endEncoding];
+        p=[MTLRenderPassDescriptor renderPassDescriptor];
+        p.colorAttachments[0].texture=back;p.colorAttachments[0].loadAction=MTLLoadActionLoad;p.colorAttachments[0].storeAction=MTLStoreActionStore;
+        p.depthAttachment.texture=back_depth;p.depthAttachment.loadAction=MTLLoadActionClear;p.depthAttachment.storeAction=MTLStoreActionStore;p.depthAttachment.clearDepth=1;
+        p.stencilAttachment.texture=back_depth;p.stencilAttachment.loadAction=MTLLoadActionClear;p.stencilAttachment.storeAction=MTLStoreActionStore;p.stencilAttachment.clearStencil=0;
+        e=[command renderCommandEncoderWithDescriptor:p];require(e!=nil,"Cannot encode the depth clear");[e endEncoding];
     }
     // The multisampled scene into the back buffer, whose depth/stencil is
     // cleared for the 2D layer drawn there next.
@@ -179,6 +261,7 @@ struct MetalD3D9Device::Impl {
 // over the whole back buffer before the 2D layer.
 constexpr const char* FxaaSource=R"(#include <metal_stdlib>
 using namespace metal;
+constant bool fxaa_early_exit [[function_constant(0)]];
 struct V { float4 p [[position]]; };
 vertex V fxaa_vs(uint i [[vertex_id]]){ float2 p=float2(float((i<<1)&2),float(i&2)); V v; v.p=float4(p*2.0-1.0,0.0,1.0); return v; }
 static float4 at(texture2d<float> t,sampler s,float2 q,float2 size){ q=clamp(q,float2(0.5),size-0.5); return t.sample(s,q/size,level(0.0)); }
@@ -192,6 +275,7 @@ fragment float4 fxaa_fs(V v [[stage_in]],texture2d<float> scene [[texture(0)]],s
     const float lM=luma(cM.rgb);
     const float lMin=min(lM,min(min(lNW,lNE),min(lSW,lSE)));
     const float lMax=max(lM,max(max(lNW,lNE),max(lSW,lSE)));
+    if(fxaa_early_exit&&lMax-lMin<max(0.0312,lMax*0.125))return cM;
     float2 dir=float2(-((lNW+lNE)-(lSW+lSE)),(lNW+lSW)-(lNE+lSE));
     const float reduce=max((lNW+lNE+lSW+lSE)*(0.25/8.0),1.0/128.0);
     const float rcpMin=1.0/(min(abs(dir.x),abs(dir.y))+reduce);
@@ -203,7 +287,7 @@ fragment float4 fxaa_fs(V v [[stage_in]],texture2d<float> scene [[texture(0)]],s
     return float4((lMax-lMin<max(0.0312,lMax*0.125))?cM.rgb:aa,cM.a);
 }
 )";
-MetalD3D9Device::MetalD3D9Device(unsigned w,unsigned h,unsigned scale):PcSoftD3D9Device(w,h),metal_(std::make_unique<Impl>(*this)){
+MetalD3D9Device::MetalD3D9Device(unsigned w,unsigned h,unsigned scale):PcSoftD3D9Device(w,h,RasterStorage::Gpu),metal_(std::make_unique<Impl>(*this)){
     @autoreleasepool {
         require(scale>=1&&scale<=4,"Metal render scale must be between 1 and 4");
         static_assert(sizeof(Vertex)==180,"MSL packed vertex layout");
@@ -224,27 +308,136 @@ MetalD3D9Device::MetalD3D9Device(unsigned w,unsigned h,unsigned scale):PcSoftD3D
         const float defaults[]{0,0,0,1};m.default_vertex=[m.device newBufferWithBytes:defaults length:sizeof defaults options:MTLResourceStorageModeShared];require(m.default_vertex!=nil,"Cannot allocate default vertex attributes");
         id<MTLLibrary> fxaa=[m.device newLibraryWithSource:[NSString stringWithUTF8String:FxaaSource] options:options error:&error];
         if(!fxaa)metal_error(error,"FXAA shader compilation");
-        auto pd=[MTLRenderPipelineDescriptor new];pd.vertexFunction=[fxaa newFunctionWithName:@"fxaa_vs"];pd.fragmentFunction=[fxaa newFunctionWithName:@"fxaa_fs"];
-        pd.colorAttachments[0].pixelFormat=MTLPixelFormatRGBA8Unorm;
-        m.fxaa=[m.device newRenderPipelineStateWithDescriptor:pd error:&error];if(!m.fxaa)metal_error(error,"FXAA pipeline");
+        for(bool early:{false,true}){
+            auto values=[MTLFunctionConstantValues new];[values setConstantValue:&early type:MTLDataTypeBool atIndex:0];
+            auto pd=[MTLRenderPipelineDescriptor new];pd.vertexFunction=[fxaa newFunctionWithName:@"fxaa_vs"];
+            pd.fragmentFunction=[fxaa newFunctionWithName:@"fxaa_fs" constantValues:values error:&error];
+            if(!pd.fragmentFunction)metal_error(error,"FXAA specialization");
+            pd.colorAttachments[0].pixelFormat=MTLPixelFormatRGBA8Unorm;
+            auto pipeline=[m.device newRenderPipelineStateWithDescriptor:pd error:&error];if(!pipeline)metal_error(error,"FXAA pipeline");
+            if(early)m.fxaa_early=pipeline;else m.fxaa=pipeline;
+        }
         auto sd=[MTLSamplerDescriptor new];sd.minFilter=sd.magFilter=MTLSamplerMinMagFilterLinear;sd.sAddressMode=sd.tAddressMode=MTLSamplerAddressModeClampToEdge;
         m.fxaa_sampler=[m.device newSamplerStateWithDescriptor:sd];require(m.fxaa_sampler!=nil,"Cannot create FXAA sampler");
     }
 }
+namespace {
+const char* const ScaleSource=R"(#include <metal_stdlib>
+using namespace metal;
+struct V {float4 p [[position]];float2 uv;};
+vertex V scale_vs(uint i [[vertex_id]]){
+    const float2 a[3]={float2(-1,-1),float2(3,-1),float2(-1,3)};
+    V v;v.p=float4(a[i],0,1);v.uv=float2((a[i].x+1)*0.5,1-(a[i].y+1)*0.5);return v;
+}
+fragment float4 scale_fs(V v [[stage_in]],texture2d<float> source [[texture(0)]],sampler s [[sampler(0)]],
+                         constant float4& uv [[buffer(0)]]){return source.sample(s,uv.xy+v.uv*uv.zw);}
+)";
+}
+void MetalD3D9Device::stretch_rect(std::uint32_t src,const std::int32_t* src_rect,std::uint32_t dst,const std::int32_t* dst_rect,std::uint32_t filter){
+    if(count_only||src==dst)return;
+    if(src_rect||dst_rect){errors.push_back("StretchRect: rectangles are not supported");return;}
+    @autoreleasepool {
+        auto& m=*metal_;
+        // A render-target surface: its texture's face and level, as a 2D view.
+        auto surface=[&](std::uint32_t h)->id<MTLTexture>{
+            auto* s=object(h);if(!s||s->kind!=6||!s->parent)return nil;
+            id<MTLTexture> t=m.texture(s->parent);if(!t)return nil;
+            if(t.textureType==MTLTextureType2D&&!s->level&&!s->face)return t;
+            return [t newTextureViewWithPixelFormat:MTLPixelFormatRGBA8Unorm textureType:MTLTextureType2D levels:NSMakeRange(s->level,1) slices:NSMakeRange(s->face,1)];};
+        m.finish_encoder();m.start();
+        id<MTLTexture> source=nil;
+        if(src==BackBuffer){
+            if(msaa_live_){   // the scene drawn so far, resolved into the back buffer (finish_scene resolves it again)
+                auto p=[MTLRenderPassDescriptor renderPassDescriptor];
+                p.colorAttachments[0].texture=m.msaa_colour;p.colorAttachments[0].loadAction=MTLLoadActionLoad;
+                p.colorAttachments[0].storeAction=MTLStoreActionStoreAndMultisampleResolve;p.colorAttachments[0].resolveTexture=m.back;
+                auto e=[m.command renderCommandEncoderWithDescriptor:p];require(e!=nil,"Cannot encode the StretchRect resolve");[e endEncoding];
+            }
+            source=metalfx_live_?m.fx_colour:m.back;
+        }else source=surface(src);
+        id<MTLTexture> destination=dst==BackBuffer?(metalfx_live_?m.fx_colour:m.back):surface(dst);
+        if(!source||!destination){errors.push_back("StretchRect: unsupported surface");return;}
+        if(!m.scale){
+            NSError* error=nil;auto options=[MTLCompileOptions new];options.fastMathEnabled=NO;
+            id<MTLLibrary> lib=[m.device newLibraryWithSource:[NSString stringWithUTF8String:ScaleSource] options:options error:&error];
+            if(!lib)metal_error(error,"StretchRect shader compilation");
+            auto pd=[MTLRenderPipelineDescriptor new];pd.vertexFunction=[lib newFunctionWithName:@"scale_vs"];pd.fragmentFunction=[lib newFunctionWithName:@"scale_fs"];
+            pd.colorAttachments[0].pixelFormat=MTLPixelFormatRGBA8Unorm;
+            m.scale=[m.device newRenderPipelineStateWithDescriptor:pd error:&error];if(!m.scale)metal_error(error,"StretchRect pipeline");
+            auto sd=[MTLSamplerDescriptor new];sd.minFilter=sd.magFilter=MTLSamplerMinMagFilterNearest;sd.sAddressMode=sd.tAddressMode=MTLSamplerAddressModeClampToEdge;
+            m.scale_point=[m.device newSamplerStateWithDescriptor:sd];require(m.scale_point!=nil,"Cannot create the StretchRect sampler");
+        }
+        auto p=[MTLRenderPassDescriptor renderPassDescriptor];
+        p.colorAttachments[0].texture=destination;p.colorAttachments[0].loadAction=MTLLoadActionDontCare;p.colorAttachments[0].storeAction=MTLStoreActionStore;
+        auto e=[m.command renderCommandEncoderWithDescriptor:p];require(e!=nil,"Cannot encode StretchRect");
+        [e setRenderPipelineState:m.scale];[e setFragmentTexture:source atIndex:0];
+        const bool arcade=filter==platform::ArcadeGlowFilter;
+        const auto uv=arcade?platform::ArcadeGlowReduce:platform::GlowSampleRect{0,0,1,1};
+        [e setFragmentBytes:&uv length:sizeof uv atIndex:0];
+        [e setFragmentSamplerState:(filter==2u||arcade)?m.fxaa_sampler:m.scale_point atIndex:0];
+        [e setViewport:MTLViewport{0,0,double(destination.width),double(destination.height),0,1}];
+        [e drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];[e endEncoding];
+    }
+}
+double MetalD3D9Device::occlusion_sample_density(){
+    if(count_only||colour_target_!=BackBuffer)return 1.0;
+    return double(target_width())*target_height()*(msaa_live_?msaa_:1u)/(double(back_width_)*back_height_);
+}
+void MetalD3D9Device::query_issue(std::uint32_t handle,std::uint32_t flags){
+    if(count_only){PcSoftD3D9Device::query_issue(handle,flags);return;}   // nothing is drawn: the CPU bookkeeping
+    flush();   // the batched draws before BEGIN / END stay outside / inside the query
+    auto& m=*metal_;
+    if(flags&2u){auto& q=m.queries[handle];q.slot=-1;q.samples=0;q.pending=true;m.active_query=handle;}   // D3DISSUE_BEGIN
+    if((flags&1u)&&m.active_query==handle)m.active_query=0;                                           // D3DISSUE_END
+}
+std::uint32_t MetalD3D9Device::query_get_data(std::uint32_t handle,std::uint32_t& samples){
+    const auto& m=*metal_;const auto it=m.queries.find(handle);
+    if(count_only||it==m.queries.end())return PcSoftD3D9Device::query_get_data(handle,samples);
+    samples=0;if(it->second.pending)return 1u;   // S_FALSE: the GPU has not finished the query's draws
+    samples=it->second.result;return 0u;
+}
 MetalD3D9Device::~MetalD3D9Device(){try{metal_->finish();}catch(const std::exception& e){std::fprintf(stderr,"Metal shutdown: %s\n",e.what());}}
 void MetalD3D9Device::begin_frame(){
-    metal_->finish();metal_->gpu_ns=0;scene_finished_=false;
-    msaa_live_=msaa_>1&&!count_only;
+    metal_->finish();metal_->gpu_ns=0;scene_finished_=false;layer_2d_=false;
+    metalfx_live_=metalfx_ratio_>1.f&&!count_only;
+    msaa_live_=msaa_>1&&!count_only&&!metalfx_live_;
     if(msaa_live_)@autoreleasepool {metal_->ensure_msaa(msaa_);}
+    if(metalfx_live_)@autoreleasepool {metal_->ensure_metalfx(metalfx_ratio_);}
     if(!count_only)metal_->start();
+    if(direct_present()&&!count_only)@autoreleasepool {
+        // The presented back buffer may still be read by SDL's pass: draw this
+        // frame into the other one, starting from the same pixels (D3D9 keeps
+        // the back buffer between frames), so the GPU never waits on the screen.
+        auto& m=*metal_;
+        if(!m.back_spare||m.back_spare.width!=m.back.width||m.back_spare.height!=m.back.height){
+            auto td=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm width:m.back.width height:m.back.height mipmapped:NO];
+            td.storageMode=MTLStorageModeShared;td.usage=MTLTextureUsageShaderRead|MTLTextureUsageRenderTarget;
+            m.back_spare=[m.device newTextureWithDescriptor:td];require(m.back_spare!=nil,"Cannot allocate the second Metal back buffer");
+        }
+        std::swap(m.back,m.back_spare);
+        auto blit=[m.command blitCommandEncoder];require(blit!=nil,"Cannot encode the back buffer copy");
+        [blit copyFromTexture:m.back_spare toTexture:m.back];[blit endEncoding];
+    }
 }
 void MetalD3D9Device::resize_back_buffer(unsigned w,unsigned h){
     if(w==presentation_width()&&h==presentation_height())return;
     @autoreleasepool {metal_->finish();metal_->allocate_back(w,h);}
 }
+float MetalD3D9Device::diagnostic_side()const{
+    if(!presentation_height())return 0.f;
+    const float side=(float(presentation_width())*float(back_height_)/float(presentation_height())-float(back_width_))*.5f;return side>0.f?side:0.f;
+}
+float MetalD3D9Device::ui_side()const{
+    if(enhancements::ui_layer_full_frame())return diagnostic_side();
+    if(!ui_full_||!ui_draw()||soft_viewport_.x!=0||soft_viewport_.w!=float(back_width_)||!presentation_height())return 0;
+    const float s=(float(presentation_width())*float(back_height_)/float(presentation_height())-float(back_width_))*0.5f;
+    return s>0?s:0;
+}
 void MetalD3D9Device::finish_scene(){
+    if(colour_target_==BackBuffer)layer_2d_=true;   // the 2D layer (42D710): the 4:3 / full-width UI placement from here
     if(scene_finished_||count_only||colour_target_!=BackBuffer)return;
     if(msaa_live_){@autoreleasepool {metal_->resolve_msaa();}msaa_live_=false;++msaa_resolves;scene_finished_=true;return;}
+    if(metalfx_live_){@autoreleasepool {metal_->upscale_metalfx();}metalfx_live_=false;++metalfx_passes;scene_finished_=true;return;}
     if(!fxaa_)return;
     scene_finished_=true;
     @autoreleasepool {
@@ -259,15 +452,65 @@ void MetalD3D9Device::finish_scene(){
         auto p=[MTLRenderPassDescriptor renderPassDescriptor];
         p.colorAttachments[0].texture=m.back;p.colorAttachments[0].loadAction=MTLLoadActionDontCare;p.colorAttachments[0].storeAction=MTLStoreActionStore;
         auto e=[m.command renderCommandEncoderWithDescriptor:p];require(e!=nil,"Cannot encode FXAA");
-        [e setRenderPipelineState:m.fxaa];[e setFragmentTexture:m.scene_copy atIndex:0];[e setFragmentSamplerState:m.fxaa_sampler atIndex:0];
+        [e setRenderPipelineState:(platform::g_fxaa_early_exit?m.fxaa_early:m.fxaa)];[e setFragmentTexture:m.scene_copy atIndex:0];[e setFragmentSamplerState:m.fxaa_sampler atIndex:0];
         [e setViewport:MTLViewport{0,0,double(m.back.width),double(m.back.height),0,1}];
         [e drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];[e endEncoding];
         ++fxaa_passes;
     }
 }
 void MetalD3D9Device::end_frame(){
-    if(msaa_live_){const auto target=colour_target_;colour_target_=BackBuffer;finish_scene();colour_target_=target;}   // no 2D layer this frame
-    metal_->finish();readback();
+    if(msaa_live_||metalfx_live_){const auto target=colour_target_;colour_target_=BackBuffer;finish_scene();colour_target_=target;}   // no 2D layer this frame
+    metal_->finish();
+    if(!direct_present())readback();   // direct presentation reads the back buffer on the GPU
+}
+namespace {
+const char* const PresentSource=R"(#include <metal_stdlib>
+using namespace metal;
+struct V {float4 p [[position]];float2 uv;};
+vertex V present_vs(uint i [[vertex_id]]){
+    const float2 a[3]={float2(-1,-1),float2(3,-1),float2(-1,3)};
+    V v;v.p=float4(a[i],0,1);v.uv=float2((a[i].x+1)*0.5,1-(a[i].y+1)*0.5);return v;
+}
+// D3D9 presents RGB regardless of the back buffer alpha.
+fragment float4 present_fs(V v [[stage_in]],texture2d<float> scene [[texture(0)]],sampler s [[sampler(0)]]){
+    return float4(scene.sample(s,v.uv).rgb,1);
+}
+)";
+}
+bool MetalD3D9Device::bind_presenter(const Presenter& presenter){
+    @autoreleasepool {
+        presenter_={};
+        // Throughput measurements (OR2_MAC_UNPACED): presents are not tied to the screen refresh.
+        if(presenter.layer&&std::getenv("OR2_MAC_UNPACED"))((__bridge CAMetalLayer*)presenter.layer).displaySyncEnabled=NO;
+        if(!presenter.layer||!presenter.encoder||std::getenv("OR2_MAC_READBACK_PRESENT"))return false;
+        auto* layer=(__bridge CAMetalLayer*)presenter.layer;
+        auto& m=*metal_;
+        if(!layer||layer.device!=m.device)return false;
+        NSError* error=nil;auto options=[MTLCompileOptions new];options.fastMathEnabled=NO;
+        id<MTLLibrary> lib=[m.device newLibraryWithSource:[NSString stringWithUTF8String:PresentSource] options:options error:&error];
+        if(!lib)metal_error(error,"Presentation shader compilation");
+        auto pd=[MTLRenderPipelineDescriptor new];pd.vertexFunction=[lib newFunctionWithName:@"present_vs"];pd.fragmentFunction=[lib newFunctionWithName:@"present_fs"];
+        pd.colorAttachments[0].pixelFormat=layer.pixelFormat;
+        m.present=[m.device newRenderPipelineStateWithDescriptor:pd error:&error];if(!m.present)metal_error(error,"Presentation pipeline");
+        presenter_=presenter;return true;
+    }
+}
+void MetalD3D9Device::present_to(float x,float y,float width,float height){
+    if(!direct_present())return;
+    @autoreleasepool {
+        auto& m=*metal_;
+        // Flushes SDL's queued commands (the clear) and returns its current pass,
+        // so the scene lands between them and the 2D layer queued afterwards.
+        auto e=(__bridge id<MTLRenderCommandEncoder>)presenter_.encoder(presenter_.user);
+        require(e!=nil,"SDL Metal pass unavailable");
+        const auto size=((__bridge CAMetalLayer*)presenter_.layer).drawableSize;
+        const int w=int(size.width),h=int(size.height);
+        [e setRenderPipelineState:m.present];
+        [e setViewport:MTLViewport{x,y,width,height,0,1}];
+        [e setScissorRect:MTLScissorRect{0,0,NSUInteger(std::max(w,1)),NSUInteger(std::max(h,1))}];
+        [e setFragmentTexture:m.back atIndex:0];[e setFragmentSamplerState:m.fxaa_sampler atIndex:0];   // linear, clamped (as the SDL texture)
+        [e drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
+    }
 }
 void MetalD3D9Device::readback(){
     metal_->finish();
@@ -277,6 +520,9 @@ void MetalD3D9Device::readback(){
     [metal_->back getBytes:destination.data() bytesPerRow:std::size_t(w)*4 fromRegion:MTLRegionMake2D(0,0,w,h) mipmapLevel:0];
 }
 unsigned MetalD3D9Device::presentation_width()const{return unsigned(metal_->back.width);}
+unsigned MetalD3D9Device::target_width()const{return unsigned(metalfx_live_?metal_->fx_colour.width:metal_->back.width);}
+unsigned MetalD3D9Device::target_height()const{return unsigned(metalfx_live_?metal_->fx_colour.height:metal_->back.height);}
+bool MetalD3D9Device::metalfx_available()const{return [MTLFXSpatialScalerDescriptor supportsDevice:metal_->device];}
 unsigned MetalD3D9Device::presentation_height()const{return unsigned(metal_->back.height);}
 std::uint64_t MetalD3D9Device::gpu_nanoseconds()const{return metal_->gpu_ns;}
 std::string MetalD3D9Device::device_name()const{return metal_->device.name.UTF8String;}
@@ -308,13 +554,19 @@ void MetalD3D9Device::clear(std::uint32_t flags,std::uint32_t c,float z,std::uin
 void MetalD3D9Device::raster(const Vertex* v,unsigned n){
     if(n<3)return;
     batch_rhw_=pretransformed_;
+    const float side=pretransformed_?ui_side():0.f;
     auto push=[&](const Vertex& input){auto o=input;
-        if(pretransformed_){const float w=1.f/o.pos[3];o.pos[0]=(2*(o.pos[0]+.5f-soft_viewport_.x)/soft_viewport_.w-1)*w;o.pos[1]=(1-2*(o.pos[1]+.5f-soft_viewport_.y)/soft_viewport_.h)*w;o.pos[2]*=w;o.pos[3]=w;}
+        if(pretransformed_){const float w=1.f/o.pos[3];o.pos[0]=(2*(o.pos[0]+.5f-(soft_viewport_.x-side))/(soft_viewport_.w+2*side)-1)*w;o.pos[1]=(1-2*(o.pos[1]+.5f-soft_viewport_.y)/soft_viewport_.h)*w;o.pos[2]*=w;o.pos[3]=w;}
         else{o.pos[0]+=o.pos[3]/soft_viewport_.w;o.pos[1]-=o.pos[3]/soft_viewport_.h;}
         batch_.push_back(o);};
     for(unsigned i=1;i+1<n;++i){push(v[0]);push(v[i]);push(v[i+1]);++triangles_drawn;}
 }
 void MetalD3D9Device::draw_primitive_up(std::uint32_t t,std::uint32_t n,const void* d,std::uint32_t s){
+    const platform::gameplay_diag::DrawScope diagnostic_draw(n);if(!diagnostic_draw)return;
+    diagnostic_draw_bindings();
+    if(platform::diagnostic_wire_draw(*this,colour_target_==BackBuffer&&(fvf_&0x400eu)==0x002u&&t>=4u,
+        [&]{draw_primitive_up(t,n,d,s);}))return;
+
     native_vertices_=false;batch_.clear();
     if(t!=1){PcSoftD3D9Device::draw_primitive_up(t,n,d,s);flush();return;}
     if(!d||!n||count_only)return;
@@ -374,7 +626,14 @@ void MetalD3D9Device::flush(){
         const bool separate=render[RS_SEPARATEALPHABLENDENABLE]!=0;
         std::string key;auto word=[&](unsigned v){key.append(reinterpret_cast<const char*>(&v),sizeof v);};
         const unsigned samples=colour_target_==BackBuffer&&msaa_live_?msaa_:1;
-        word(kind);word(has_depth);word(samples);
+        // Port: transparency_supersampling (enhancements/tweaks.hpp), as vk_d3d9 transparency_mode:
+        // alpha-tested draws of the MSAA scene, 1 = per sample (_ss entry).
+        unsigned tsaa=0;
+        {const auto t=enhancements::transparency_aa();const auto af=render[RS_ALPHAFUNC];
+         if(t!=enhancements::TransparencyAa::Off&&samples>1&&render[RS_ALPHATESTENABLE]&&af!=8u&&!(af==7u&&(render[RS_ALPHAREF]&255u)==0u))
+             {const auto mode=enhancements::material_transparency_aa(t,ps&&ps->program.exposure_alpha,!m.sample_shading_failed);
+              tsaa=mode==enhancements::TransparencyAa::Sample?1u:0u;}}
+        word(kind);word(has_depth);word(samples);word(tsaa);
         word(native_vertices_);
         const auto* vs=object(vertex_shader);const auto* decl=object(declaration);
         if(native_vertices_){
@@ -410,16 +669,18 @@ void MetalD3D9Device::flush(){
                     }
                 }d.vertexDescriptor=layout;
             }
-            if(!kind)d.fragmentFunction=[m.library newFunctionWithName:@"pc_ffp"];
+            if(!kind)d.fragmentFunction=[m.library newFunctionWithName:tsaa==1?@"pc_ffp_ss":@"pc_ffp"];
             else{
                 auto constants=[MTLFunctionConstantValues new];
                 std::int32_t instructions[16];std::fill(std::begin(instructions),std::end(instructions),-1);
                 for(unsigned i=0;i<ps->program.blobs.size();++i)instructions[i]=int(ps->program.blobs[i]);
                 for(unsigned i=0;i<4;++i)[constants setConstantValue:instructions+4*i type:MTLDataTypeInt4 atIndex:i];
                 NSError* error=nil;
-                d.fragmentFunction=[m.library newFunctionWithName:kind==1?@"pc_ps11":@"pc_ps14" constantValues:constants error:&error];
+                d.fragmentFunction=[m.library newFunctionWithName:kind==1?(tsaa==1?@"pc_ps11_ss":@"pc_ps11"):(tsaa==1?@"pc_ps14_ss":@"pc_ps14") constantValues:constants error:&error];
+                if(!d.fragmentFunction&&tsaa==1){m.sample_shading_off(error);return flush();}
                 if(!d.fragmentFunction)metal_error(error,"Metal pixel program specialization");
             }
+            if(!d.fragmentFunction&&tsaa==1){m.sample_shading_off(nil);return flush();}
             auto c=d.colorAttachments[0];c.pixelFormat=MTLPixelFormatRGBA8Unorm;
             const auto mask=render[RS_COLORWRITEENABLE];c.writeMask=MTLColorWriteMaskNone;
             if(mask&1)c.writeMask|=MTLColorWriteMaskRed;if(mask&2)c.writeMask|=MTLColorWriteMaskGreen;if(mask&4)c.writeMask|=MTLColorWriteMaskBlue;if(mask&8)c.writeMask|=MTLColorWriteMaskAlpha;
@@ -430,7 +691,9 @@ void MetalD3D9Device::flush(){
             }
             if(has_depth){d.depthAttachmentPixelFormat=MTLPixelFormatDepth32Float_Stencil8;d.stencilAttachmentPixelFormat=MTLPixelFormatDepth32Float_Stencil8;}
             d.rasterSampleCount=samples;
-            NSError* error=nil;auto p=[m.device newRenderPipelineStateWithDescriptor:d error:&error];if(!p)metal_error(error,"Metal D3D9 pipeline");pipeline=m.pipelines.emplace(key,p).first;
+            NSError* error=nil;auto p=[m.device newRenderPipelineStateWithDescriptor:d error:&error];
+            if(!p&&tsaa==1){m.sample_shading_off(error);return flush();}
+            if(!p)metal_error(error,"Metal D3D9 pipeline");pipeline=m.pipelines.emplace(key,p).first;
         }
         key.clear();word(has_depth);
         for(unsigned state:{7u,14u,23u,52u,53u,54u,55u,56u,58u,59u})word(render[state]);
@@ -462,21 +725,26 @@ void MetalD3D9Device::flush(){
         u.fog_params={{render[RS_FOGENABLE]?float(render[RS_FOGTABLEMODE]?render[RS_FOGTABLEMODE]:4):0,f(render[RS_FOGSTART]),f(render[RS_FOGDENSITY]),1}};
         u.alpha_test={{render[RS_ALPHATESTENABLE]?1.f:0.f,float(render[RS_ALPHAREF]&255),float(render[RS_ALPHAFUNC]),0}};
         auto e=m.render_encoder();[e setRenderPipelineState:pipeline->second];[e setDepthStencilState:depth_state->second];[e setStencilReferenceValue:render[57]&255];
+        {const auto bf=render[193];[e setBlendColorRed:float((bf>>16)&255)/255 green:float((bf>>8)&255)/255 blue:float(bf&255)/255 alpha:float(bf>>24)/255];}
         [e setFrontFacingWinding:MTLWindingClockwise];[e setCullMode:render[RS_CULLMODE]==CULL_NONE?MTLCullModeNone:render[RS_CULLMODE]==CULL_CCW?MTLCullModeBack:MTLCullModeFront];
         [e setTriangleFillMode:render[RS_FILLMODE]==2?MTLTriangleFillModeLines:MTLTriangleFillModeFill];
         require(render[RS_FILLMODE]==2||render[RS_FILLMODE]==3,"Metal point fill mode is not implemented");
         // The logical PC target stretched to the back buffer's pixels; with the
         // UI rectangle, pretransformed (2D) draws keep a centred 4:3 area.
         const bool back=colour_target_==BackBuffer;
-        double sx=back?double(presentation_width())/back_width_:1,sy=back?double(presentation_height())/back_height_:1,ox=0;
-        if(back&&ui_rect_&&batch_rhw_&&!native_vertices_){const double w=double(presentation_height())*4/3;ox=std::floor((presentation_width()-w)/2);sx=w/back_width_;}
-        MTLViewport viewport{ox+soft_viewport_.x*sx,soft_viewport_.y*sy,soft_viewport_.w*sx,soft_viewport_.h*sy,soft_viewport_.min_z,soft_viewport_.max_z};[e setViewport:viewport];
+        double sx=back?double(target_width())/back_width_:1,sy=back?double(target_height())/back_height_:1,ox=0;
+        const float side=batch_rhw_&&!native_vertices_?ui_side():0.f;
+        if(back&&ui_draw()&&batch_rhw_&&!native_vertices_){const double w=double(target_height())*4/3;ox=std::floor((target_width()-w)/2);sx=w/back_width_;}
+        MTLViewport viewport{ox+soft_viewport_.x*sx,soft_viewport_.y*sy,soft_viewport_.w*sx,soft_viewport_.h*sy,soft_viewport_.min_z,soft_viewport_.max_z};
+        if(side>0){viewport.originX=0;viewport.width=target_width();}   // the whole width: PC units [-side, 640 + side]
+        [e setViewport:viewport];
         const unsigned left=unsigned(std::max(0.f,soft_viewport_.x)),top=unsigned(std::max(0.f,soft_viewport_.y));
         require(left<width_&&top<height_&&soft_viewport_.w>0&&soft_viewport_.h>0,"Metal viewport outside target");
         const unsigned right=left+std::min(width_-left,unsigned(soft_viewport_.w)),bottom=top+std::min(height_-top,unsigned(soft_viewport_.h));
-        const NSUInteger tw=back?presentation_width():width_,th=back?presentation_height():height_;
+        const NSUInteger tw=back?target_width():width_,th=back?target_height():height_;
         const auto px=[&](unsigned v){return std::min(tw,NSUInteger(std::lround(ox+v*sx)));};const auto py=[&](unsigned v){return std::min(th,NSUInteger(std::lround(v*sy)));};
-        [e setScissorRect:MTLScissorRect{px(left),py(top),px(right)-px(left),py(bottom)-py(top)}];
+        if(side>0)[e setScissorRect:MTLScissorRect{0,py(top),tw,py(bottom)-py(top)}];
+        else [e setScissorRect:MTLScissorRect{px(left),py(top),px(right)-px(left),py(bottom)-py(top)}];
         // Constant D3D depth bias is an absolute offset, unlike Metal's
         // format-dependent depthBias. Fold it into clip z; slope is native.
         for(auto& v:batch_)v.pos[2]+=f(render[RS_DEPTHBIAS])*v.pos[3];
@@ -493,13 +761,14 @@ void MetalD3D9Device::flush(){
                 d.magFilter=state[SAMP_MAGFILTER]==1?MTLSamplerMinMagFilterNearest:MTLSamplerMinMagFilterLinear;
                 d.mipFilter=state[SAMP_MIPFILTER]==0?MTLSamplerMipFilterNotMipmapped:state[SAMP_MIPFILTER]==1?MTLSamplerMipFilterNearest:MTLSamplerMipFilterLinear;
                 d.lodMinClamp=float(std::min(state[SAMP_MAXMIPLEVEL],levels-1));
+                if(sampler_base_mip(state[SAMP_MIPFILTER],state[SAMP_MIPMAPLODBIAS]))d.lodMaxClamp=d.lodMinClamp;
                 d.maxAnisotropy=std::clamp(state[SAMP_MAXANISOTROPY],1u,16u);
                 if(state[SAMP_ADDRESSU]==4||state[SAMP_ADDRESSV]==4||state[SAMP_ADDRESSW]==4){
                     switch(state[SAMP_BORDERCOLOR]){case 0:d.borderColor=MTLSamplerBorderColorTransparentBlack;break;case 0xff000000u:d.borderColor=MTLSamplerBorderColorOpaqueBlack;break;case 0xffffffffu:d.borderColor=MTLSamplerBorderColorOpaqueWhite;break;default:throw std::runtime_error("Custom D3D border colour requires shader emulation");}
                 }
                 auto value=[m.device newSamplerStateWithDescriptor:d];require(value!=nil,"Cannot create Metal sampler");sample=m.samplers.emplace(sk,value).first;
             }
-            [e setFragmentSamplerState:sample->second atIndex:s];u.lod_bias[s]=f(state[SAMP_MIPMAPLODBIAS]);
+            [e setFragmentSamplerState:sample->second atIndex:s];u.lod_bias[s]=sampler_finite_bias(state[SAMP_MIPMAPLODBIAS]);
         }
         // Metal copies set*Bytes immediately; large vertex batches need a buffer.
         if(native_vertices_){
@@ -515,7 +784,7 @@ void MetalD3D9Device::flush(){
         }
         [e setFragmentBytes:&u length:sizeof u atIndex:0];
         require(m.samples<65536,"Metal visibility query capacity exceeded");
-        [e setVisibilityResultMode:MTLVisibilityResultModeCounting offset:std::size_t(m.samples++)*8];
+        [e setVisibilityResultMode:MTLVisibilityResultModeCounting offset:std::size_t(m.draw_slot())*8];
         if(native_vertices_)[e drawIndexedPrimitives:native_type_==5?MTLPrimitiveTypeTriangleStrip:MTLPrimitiveTypeTriangle indexCount:native_count_ indexType:MTLIndexTypeUInt16 indexBuffer:m.buffer(indices) indexBufferOffset:std::size_t(native_start_)*2 instanceCount:1 baseVertex:native_base_ baseInstance:0];
         else [e drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:batch_.size()];batch_.clear();batch_rhw_=false;
     }

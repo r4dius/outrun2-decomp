@@ -15,7 +15,7 @@ namespace {
 constexpr std::size_t IcsDefinitionCount=sizeof(kIcsDefinitions)/sizeof(kIcsDefinitions[0]);
 constexpr std::int32_t ErrNoBuffer=std::int32_t(0x800401f0u);          // 412770: buffer +4 null
 // x87 constants (EXE .rdata).
-constexpr double K62817c=0.0078125,K6281ac=double(1.0f/127.0f),K6281a8=2000.0,K6281a4=-300.0,K628180=-10000.0,
+constexpr double K628178=4000.0,K62817c=0.0078125,K6281ac=double(1.0f/127.0f),K6281a8=2000.0,K6281a4=-300.0,K628180=-10000.0,
     K628194=double(1.0f/3.0f),K628190=341.0,K62818c=1.0/4096.0,K6281a0=0.015625,K6280a0=10000.0;
 std::int16_t s16(const std::uint8_t* p){std::int16_t v;std::memcpy(&v,p,2);return v;}
 std::uint32_t u32(const std::uint8_t* p){std::uint32_t v;std::memcpy(&v,p,4);return v;}
@@ -26,8 +26,10 @@ std::int32_t curve_pitch_42fb30(std::int32_t x,const std::uint8_t* p){
     for(int i=0;i<7;++i){
         const std::int32_t x0=s16(p+i*8),x1=s16(p+i*8+8);
         if(x<=x0||x>x1)continue;
-        const std::int32_t v0=((std::int32_t(s16(p+i*8+2))<<6)+s16(p+i*8+4))<<4;
-        const std::int32_t v1=((std::int32_t(s16(p+i*8+10))<<6)+s16(p+i*8+12))<<4;
+        // Signed 16-bit points fit in int32 even after both scales. Multiplying
+        // preserves the original SHL result for negative pitches without C++ UB.
+        const std::int32_t v0=(std::int32_t(s16(p+i*8+2))*64+s16(p+i*8+4))*16;
+        const std::int32_t v1=(std::int32_t(s16(p+i*8+10))*64+s16(p+i*8+12))*16;
         return std::int32_t(std::int64_t(v1-v0)*(x-x0)/(x1-x0))+v0;
     }
     return 0;
@@ -50,6 +52,8 @@ PcSound::PcSound(){
     // 42EBF0 audio init: layers {0, 0, 0x40, .., voice -1}, channels 0 with id -1.
     for(auto& c:channels_){c=Channel{};}
     fade_in_.reserve(32);fade_out_.reserve(32);
+    for(std::uint32_t id=0;id<Ids;++id){se_[id].mix_id=id;ics_[id].mix_id=Ids+id;}
+    active_.reserve(128);
 }
 void PcSound::boot_424600(){slot_bank_.fill(0xffu);master_957be4=0x41;}
 double PcSound::now_ms()const{
@@ -95,11 +99,29 @@ std::uint32_t PcSound::request_427700(std::uint32_t arg){
 std::int32_t PcSound::load_42f620(std::uint32_t slot,const std::string& name){
     if(!ready)return 1;
     auto& st=slot_state_[slot];
-    if(st==0u){st=1u;return 0;}
-    if(st==1u){
+    if(st==0u){
+        if(open_file){
+            OpenedReadFile file;std::string e;
+            const int opened=open_file(name,file,e);
+            if(opened==0)return 0;
+            if(opened<0||!file){error("sound bank "+name+": "+(e.empty()?"open failed":e));return 0;}
+            slot_read_file_[slot]=std::move(file);
+        }
+        slot_read_name_[slot]=name;st=1u;return 0;
+    }
+    if(st==1u||st==2u){
+        // The PC keeps its open descriptor: later language/voice-set changes cannot redirect this read.
+        const auto& opened_name=slot_read_name_[slot];
         std::vector<std::uint8_t> bytes;std::string e;
-        if(!read_file||!read_file(name,bytes,e))error("sound bank "+name+": "+(e.empty()?"no reader":e));
+        const bool owned=bool(slot_read_file_[slot]);
+        if(owned)st=2u;   // submit and poll in this call, as in 42F620's state1 fallthrough
+        const int polled=owned?slot_read_file_[slot]->poll_read(bytes,e):(poll_file?poll_file(opened_name,bytes,e):-1);
+        if(polled==0)return 0;                                      // still read in the background
+        // An accepted production descriptor must never fall back to reopening a pathname.
+        if(polled<0&&(owned||!read_file||!read_file(opened_name,bytes,e)))error("sound bank "+opened_name+": "+(e.empty()?"no reader":e));
         else{parse_42f4c0(bytes,slot);++stats.loads;stats.load_bytes+=bytes.size();}
+        slot_read_file_[slot].reset();
+        slot_read_name_[slot].clear();
         st=6u;return 0;
     }
     return 1;
@@ -122,7 +144,7 @@ void PcSound::parse_42f4c0(const std::vector<std::uint8_t>& pak,std::uint32_t sl
         // A replaced buffer drops out of the fade lists (its voices stop).
         auto drop=[&](std::vector<FadeRef>& l){l.erase(std::remove_if(l.begin(),l.end(),[&](const FadeRef& f){return f.buffer==&buffer;}),l.end());};
         drop(fade_in_);drop(fade_out_);
-        buffer=Buffer{};buffer.pcm=pcm;buffer.rate=info.rate;
+        forget_buffer(buffer);buffer.pcm=pcm;buffer.rate=info.rate;
         const std::uint32_t voices=slot==5u?info.voices_ics:info.voices;
         buffer.voices.assign(voices?voices:1u,Voice{});
         for(auto& v:buffer.voices)v.freq=buffer.rate;
@@ -139,11 +161,21 @@ void PcSound::release_42f290(std::uint32_t slot){
         if(slot_[id]!=slot)continue;
         if(se_[id]){
             auto drop=[&](std::vector<FadeRef>& l){l.erase(std::remove_if(l.begin(),l.end(),[&](const FadeRef& f){return f.buffer==&se_[id];}),l.end());};
-            drop(fade_in_);drop(fade_out_);se_[id]=Buffer{};
+            drop(fade_in_);drop(fade_out_);forget_buffer(se_[id]);
         }
         slot_[id]=0xffu;index_[id]=0xffu;
     }
     slot_state_[slot]=0u;
+    slot_read_file_[slot].reset();
+    slot_read_name_[slot].clear();
+}
+// Port shutdown of the descriptors used by 42F620 / 42F290, after the mixer
+// stops. Worker-owned transfers finish safely without touching this driver.
+void PcSound::close_bank_files(){
+    for(auto& file:slot_read_file_)file.reset();
+    for(auto& name:slot_read_name_)name.clear();
+    slot_state_.fill(0u);request_state_956110=0u;
+    open_file={};poll_file={};read_file={};
 }
 void PcSound::unload_4278d0(std::uint32_t slot){
     if(!ready)return;
@@ -171,6 +203,11 @@ void PcSound::voice_set_427db0(std::uint32_t language,bool heart_attack,std::uin
 }
 
 // ---- voices (DirectSound layer) ------------------------------------------
+void PcSound::forget_buffer(Buffer& b){
+    const auto id=b.mix_id;
+    active_.erase(std::remove_if(active_.begin(),active_.end(),[&](const ActiveVoice& v){return v.buffer==id;}),active_.end());
+    b=Buffer{};b.mix_id=id;
+}
 std::int32_t PcSound::play_412770(Buffer& b,bool loop,std::int32_t volume,std::int32_t freq,std::int32_t pan,float arg5,float arg6){
     if(!b)return ErrNoBuffer;
     std::size_t i=0;
@@ -185,7 +222,10 @@ std::int32_t PcSound::play_412770(Buffer& b,bool loop,std::int32_t volume,std::i
     if(volume>=-10000&&volume<=0)v.volume=volume;                           // SetVolume (DSBVOLUME_MIN..MAX)
     if(freq!=-1){if(freq==0)v.freq=b.rate;else if(freq>=100&&freq<=200000)v.freq=std::uint32_t(freq);}
     if(pan>=-10000&&pan<=10000)v.pan=pan;
-    v.loop=loop;v.playing=true;
+    v.loop=loop;v.playing=true;v.player_vehicle=false;
+    const ActiveVoice ref{b.mix_id,i};
+    const auto at=std::lower_bound(active_.begin(),active_.end(),ref);
+    if(at==active_.end()||at->buffer!=ref.buffer||at->voice!=ref.voice)active_.insert(at,ref);
     return std::int32_t(i);
 }
 void PcSound::stop_412880(Buffer& b,std::int32_t voice){
@@ -249,6 +289,20 @@ void PcSound::play_42f1a0(std::uint32_t command){
     const std::int32_t pan=(command&0x1000u)?1000:(command&0x2000u)?-1000:0;
     if(play_412770(se_[id],(command&0x800u)!=0u,vol,-1,pan,0.0f,0.0f)>=0)++stats.effect_plays;
 }
+void PcSound::master_42ee10(std::int16_t value){
+    std::int32_t level=value;                                               // movsx cx
+    if(duck_95b23c){duck_level_95a448=level;level>>=1;}else ++level;
+    master_957be4=level;
+    // fild, fmul 62817C, fyl2x, fmul 628178, fstp float; per id fild (category - 15) * 300, fadd, ftol
+    const float master=float(log10_or_inf(double(level)*K62817c)*K628178);
+    for(std::uint32_t id=0;id<Ids;++id){
+        auto& b=se_[id];if(!b)continue;
+        const double v=double((std::int32_t(kSoundIds[id].category)-15)*300)+double(master);
+        if(!(v>=-10000.0&&v<=0.0))continue;                                // SetVolume refuses it (DSBVOLUME_MIN..MAX)
+        const auto vol=ftol(v);
+        for(auto& voice:b.voices)if(voice.playing)voice.volume=vol;         // 412AD0 playing: vtable +3C
+    }
+}
 void PcSound::clear_all_427630(){
     if(!ready)return;
     for(std::uint32_t id=0;id<Ids;++id)if(slot_[id]<0xffu&&id!=0x40u&&se_[id])stop_412880(se_[id],-1);
@@ -287,7 +341,7 @@ void PcSound::definition_42f790(std::uint32_t ch,std::uint32_t id){
     for(std::size_t k=0;k<IcsDefinitionCount;++k)
         if(kIcsDefinitions[k].id==id){c.def=&kIcsDefinitions[k];c.id=id;return;}
 }
-// 42FA30 (its first instruction is behind bridge 1039A9C: the channel index scaled by 0x260).
+// 42FA30 (42FA33: the channel index scaled by 0x260).
 void PcSound::curves_42fa30(std::uint32_t ch){
     auto& c=channels_[ch];
     if(!c.def)return;
@@ -339,6 +393,8 @@ void PcSound::tick_42f330(){
             Buffer* buffer=sample<Ids?&ics_[sample]:nullptr;
             if(gain!=0&&master_957be4>1&&s.voice<=-1){
                 s.voice=buffer?play_412770(*buffer,true,-10000,-1,0,float(s16(ly+4)),float(s16(ly+6))):ErrNoBuffer;
+                // PlayCarSound (425100) uses 0/1 for the player's engine and 3 for PlaySkid.
+                if(s.voice>=0)buffer->voices[std::size_t(s.voice)].player_vehicle=ch<2u||ch==3u;
                 s.prev_pitch=s.prev_volume=s.prev_pan=std::int32_t(0xefffffffu);
                 if(s.voice>=0)++stats.ics_starts;
                 volume_pan_42f850(ch,l);frequency_42f980(ch,l);
@@ -364,32 +420,44 @@ void PcSound::tick_42f330(){
 
 // ---- mixer -------------------------------------------------------------
 void PcSound::mix_add(double* acc,std::size_t frames){
-    auto mix=[&](Buffer& b){
-        if(!b)return;
+    const double vehicle=vehicle_gain;
+    auto mix=[&](Buffer& b,Voice& v){
+        if(!b||!v.playing)return;
         const auto& pcm=*b.pcm;const std::size_t n=pcm.size();
-        if(n==0){for(auto& v:b.voices)v.playing=false;return;}
-        for(auto& v:b.voices){
-            if(!v.playing)continue;
-            const double gain=v.volume<=-10000?0.0:std::pow(10.0,double(v.volume)/2000.0);
-            const double left=gain*(v.pan>0?std::pow(10.0,-double(v.pan)/2000.0):1.0);
-            const double right=gain*(v.pan<0?std::pow(10.0,double(v.pan)/2000.0):1.0);
-            const double step=double(v.freq)/48000.0;
-            for(std::size_t f=0;f<frames;++f){
-                std::size_t i=std::size_t(v.pos);
-                if(i>=n){
-                    if(!v.loop){v.playing=false;v.pos=0;break;}
-                    v.pos=std::fmod(v.pos,double(n));i=std::size_t(v.pos);
-                }
-                const std::size_t j=i+1<n?i+1:(v.loop?0:i);
-                const double fr=v.pos-double(i);
-                const double s=pcm[i]+(pcm[j]-pcm[i])*fr;
-                acc[f*2]+=s*left;acc[f*2+1]+=s*right;
-                v.pos+=step;
+        if(n==0){v.playing=false;return;}
+        const double vehicle_level=v.player_vehicle?vehicle:1.0;
+        // The mixer pumps between sound commands and every millisecond on
+        // its own thread. Reuse unchanged logarithmic gains; sample order,
+        // interpolation and parameter-change timing remain identical.
+        if(!v.gain_cached||v.gain_volume!=v.volume||v.gain_pan!=v.pan||v.gain_vehicle!=vehicle_level){
+            const double gain=(v.volume<=-10000?0.0:std::pow(10.0,double(v.volume)/2000.0))*vehicle_level;
+            v.gain_left=gain*(v.pan>0?std::pow(10.0,-double(v.pan)/2000.0):1.0);
+            v.gain_right=gain*(v.pan<0?std::pow(10.0,double(v.pan)/2000.0):1.0);
+            v.gain_volume=v.volume;v.gain_pan=v.pan;v.gain_vehicle=vehicle_level;v.gain_cached=true;
+        }
+        const double left=v.gain_left,right=v.gain_right;
+        const double step=double(v.freq)/48000.0;
+        for(std::size_t f=0;f<frames;++f){
+            std::size_t i=std::size_t(v.pos);
+            if(i>=n){
+                if(!v.loop){v.playing=false;v.pos=0;break;}
+                v.pos=std::fmod(v.pos,double(n));i=std::size_t(v.pos);
             }
+            const std::size_t j=i+1<n?i+1:(v.loop?0:i);
+            const double fr=v.pos-double(i);
+            const double s=pcm[i]+(pcm[j]-pcm[i])*fr;
+            acc[f*2]+=s*left;acc[f*2+1]+=s*right;
+            v.pos+=step;
         }
     };
-    for(auto& b:se_)mix(b);
-    for(auto& b:ics_)mix(b);
+    std::size_t kept=0;
+    for(const auto ref:active_){
+        auto& b=ref.buffer<Ids?se_[ref.buffer]:ics_[ref.buffer-Ids];
+        auto& v=b.voices[ref.voice];
+        mix(b,v);
+        if(v.playing)active_[kept++]=ref;
+    }
+    active_.resize(kept);
     stats.mixed_frames+=frames;
 }
 std::string PcSound::status()const{

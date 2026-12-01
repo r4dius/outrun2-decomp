@@ -16,7 +16,7 @@ bool choose_retail_directory(std::string& path){
         [NSApp activateIgnoringOtherApps:YES];
         NSOpenPanel* panel=[NSOpenPanel openPanel];
         panel.canChooseFiles=NO;panel.canChooseDirectories=YES;panel.allowsMultipleSelection=NO;
-        panel.message=@"Choose your OutRun 2006 Coast 2 Coast folder (Steam), or put this application in it.";
+        panel.message=@"Choose your OutRun 2006: Coast 2 Coast folder (Steam), or put this application in it.";
         if([panel runModal]!=NSModalResponseOK)return false;
         path=panel.URL.path.UTF8String;return true;
     }

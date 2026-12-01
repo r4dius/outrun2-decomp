@@ -11,7 +11,7 @@ if(only=="area_bridge_probe"){
     const std::uint32_t entry=std::uint32_t(std::strtoul(e,nullptr,16)),cont=std::uint32_t(std::strtoul(k,nullptr,16));
     std::uint32_t r[7]{};{std::string s=rg;std::size_t p=0;for(unsigned i=0;i<7&&p<s.size();++i){const auto q=s.find(',',p);r[i]=std::uint32_t(std::strtoul(s.substr(p,q-p).c_str(),nullptr,16));if(q==std::string::npos)break;p=q+1;}}
     constexpr unsigned base=0x3a800000,buf=base+0x100,stub=base+0x200;
-    map_at(base,0x10000,PROT_READ|PROT_WRITE|PROT_EXEC);map_original_arithmetic_bridge(file);
+    map_at(base,0x10000,PROT_READ|PROT_WRITE|PROT_EXEC);
     for(std::uint32_t page=0x62f000u;page<0x98d000u;page+=0x1000u)mprotect(reinterpret_cast<void*>(page),4096,PROT_READ|PROT_WRITE);
     {   std::vector<std::uint8_t> c;auto imm=[&](std::uint32_t v){for(unsigned i=0;i<4;++i)c.push_back(std::uint8_t(v>>(i*8)));};
         c.push_back(0xa3);imm(buf);

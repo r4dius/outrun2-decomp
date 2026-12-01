@@ -55,7 +55,7 @@
     void score_take(std::uint32_t v){const std::uint32_t c=u32(0x7f23c4u);p32(0x7f1c80u,c);p32(0x7f23c4u,c-v);}
     void inc32(std::uint32_t a){p32(a,u32(a)+1u);}
     // 45E2F0(table esi): the request's common scoring (table: +0 crash, +4 overtaken, +8 slip,
-    // +C wreck, +10 per clean wheel, +14 spin). The protected entry loads EDI = [799D18].
+    // +C wreck, +10 per clean wheel, +14 spin). EDI = [799D18], the player car.
     std::uint32_t events_45e2f0(std::uint32_t tbl){
         const std::uint32_t pl=player();
         std::uint32_t eax=0,ecx;

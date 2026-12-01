@@ -113,8 +113,9 @@ PcExeRange EmbeddedExeRanges[]={
     {0x0065a7a0u,nullptr,0x20u}, // arcade settings 65A7A4..65A7B3 (.data initial values; written copies live in PcRaceEndState)
     {0x006898c0u,nullptr,0x740u}, // arcade .data tables 6898C9..689FC8 (initial values; written copies live in PcRaceEndState)
     {0x00687e20u,nullptr,0x38u}, // 4B88D0 / 4B8C00 player lamp x by player count 687E24 (.data, no writer)
+    {0x0098d000u,nullptr,0x3000u}, // port: the cleared resources, course data the port writes (system/exe_image.hpp ExePortAreaVa)
 };
-const std::size_t EmbeddedExeRangeCount=109;
+const std::size_t EmbeddedExeRangeCount=110;
 void bind_embedded_exe_ranges(){
     for(auto& r:EmbeddedExeRanges)r.data=exe_image_bytes(r.base,static_cast<std::uint32_t>(r.size));
 }

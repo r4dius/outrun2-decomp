@@ -1,0 +1,59 @@
+# tools/decomp_boot_values.py: native fields named after a .data / .bss address whose default is not
+# the EXE boot value, with the reason. Format: file|field :: why.
+# PENDING entries are read-before-write candidates still being triaged by their owners (a guard
+# entry, not a justification): fix the default or replace the line by the reason.
+#
+# Input structs: every caller fills the field (the default is never used).
+src/driving/pc_camera.hpp|frame_blend_634b34 :: input of 4493E0: every PcCameraBlend is built with the blend (pc_scene_renderer.cpp:219/246, race_course_passes.cpp:576, race_ghosts_runtime.cpp:202, race_player_car.cpp:300)
+src/platform/vehicle_preview_event.hpp|frame_blend_634b34 :: input of the preview event (vehicle_preview_event.cpp:11); the caller passes the blend
+src/driving/pc_car_services_net.hpp|counter_656234 :: input of 451180 (PcAllocateResultState); no runtime caller builds it (tests fill it)
+src/driving/pc_common_control.hpp|game_mode_78026c :: rank-provider inputs (459D10 / 459E10): the callers pass the live mode
+src/driving/pc_common_control.hpp|game_variant_780258 :: rank-provider inputs: the callers pass the live variant
+src/platform/pc_frame_render.hpp|screen_740c94 :: input of the frame passes: pc_scene_renderer.cpp:557 sets 1.0 (the EXE value)
+src/platform/pc_frame_render.hpp|screen_740c98 :: input of the frame passes: pc_scene_renderer.cpp:557 sets 1.0 (the EXE value)
+src/platform/pc_render_flush.hpp|pixel_fog_740c88 :: input of 40D840: every PcEnvironmentRenderTables gets pc_pixel_fog_740c88() (pc_scene_renderer.cpp:356..525)
+src/platform/frontend_car_select.hpp|flag_680bd0 :: copied from the 4A6ED0 inputs (native_car_select.cpp:216; vehicle_preview_init.cpp:109 sets 1)
+src/platform/vehicle_preview_init.hpp|flag_680bd0 :: input of 4A6ED0: vehicle_preview_init.cpp:109 sets 1 before the call
+# Config values: the *_set flags pick the ini value, else the EXE default is applied at use.
+src/platform/pc_glare.hpp|width_740c8c :: config.ini DX/RES/WIDTH (width_set); unset: the EXE value at use (pc_scene_renderer.cpp:41)
+src/platform/pc_glare.hpp|height_740c90 :: config.ini DX/RES/HEIGHT (height_set)
+src/platform/pc_glare.hpp|fog_740c88 :: config.ini DX/FOG (fog_set)
+# Written before any read by the code the EXE runs first too.
+src/platform/pc_sound.hpp|master_957be4 :: 424600 (boot) sets 0x41 before any sound (pc_sound.cpp:54)
+src/driving/pc_common_control.hpp|resource_token_740ca0 :: the host sets the config.ini LANGUAGE at boot (game_host.cpp:1058/1141) before 4493D0 reads it
+src/driving/pc_common_control.hpp|gate_8a8cc8 :: 417B4F..417BC5 (loop entry) sets it with the clock (native_runtime.cpp:4912) before the frame gate (pc_common_control.cpp:5922) reads it
+src/driving/pc_common_control.hpp|mode_6319a1 :: copied from NativeRuntimeContext::global_mode_6319a1 (boot value 1) before the stage-12 loader runs (native_runtime.cpp:2335)
+src/driving/pc_common_control.hpp|optional_resource_631b38 :: written by the SPLASH stage (native_runtime.cpp:2298) before 4285A0 / 428880 read it
+src/platform/title_owner.hpp|delay_692c9c :: the frontend window init sets 15.05 or 0 (frontend_window.cpp:79) before the title reads it
+src/platform/race_manager.hpp|stage_cache_value_635f30 :: read only when the key 635F2C matches; the key starts at -1 as in the EXE
+src/platform/racer_setup.hpp|seed_6a4e2c :: 47CF40 racer setup sets it (racer_setup.cpp:63) before the draws
+src/platform/racer_setup.hpp|v64e190 :: 47CF40 sets -1 (racer_setup.cpp:70) before the reads
+src/platform/racer_setup.hpp|v64e194 :: 47CF40 sets -1 (racer_setup.cpp:70) before the reads
+src/platform/racer_setup.hpp|v680ad4 :: START sets it (native_runtime.cpp:2751, racer_setup.cpp:78) before the reads
+src/platform/racer_setup.hpp|v680ad8 :: START sets it (native_runtime.cpp:2751, racer_setup.cpp:78) before the reads
+src/platform/racer_setup.hpp|profile_64df64 :: 47CF40 sets it (racer_setup.cpp:97) before it is mapped for 64DF64 reads
+src/platform/racer_setup.hpp|network_686258 :: set by car select (native_car_select.cpp:382) / variant 9 (race_variant_owners.cpp:249) before 47CF40 reads it
+# Write-only mirrors (no native read).
+src/platform/pc_frame_render.hpp|course_73e2a4 :: written only (40BD80 / the course passes); no native read
+src/platform/pc_frame_render.hpp|course_73e2a8 :: written only (40BD80 / the course passes); no native read
+src/driving/pc_common_control.hpp|selected_key_67e6a4 :: written only (pc_common_control.cpp:4330)
+src/driving/pc_common_control.hpp|selected_index_67e6a8 :: written only (pc_common_control.cpp:4331)
+src/driving/pc_common_control.hpp|flag_73e2b0 :: written only (pc_common_control.cpp:5998)
+src/platform/native_runtime.hpp|title_variant_780258 :: a per-frame copy of game_variant (native_runtime.cpp:4418); 43F880 sets [780258] = 1 at boot before any read
+src/platform/native_runtime.hpp|course_choice_655b59 :: the byte 655B59 in a wider field (mapped 1 byte): its default 1 is the boot byte
+# Another representation of the same global.
+src/platform/mission_manager.hpp|record_83637c :: an index into Races.bin (-1 = none); the EXE word is a record pointer (0 = none)
+src/driving/pc_common_control.hpp|optional_index_7b17f8 :: an index (-1 = none) where the EXE keeps the 7B17F8 object (0 at boot)
+src/platform/race_manager.hpp|course_present_7d3188 :: a flag for the pointer [7D3188] != 0, synced before each read (race_manager_runtime.cpp:79)
+# PENDING: possibly read before their first write; owners triage them.
+#
+# Guest .data ranges (@addr+size): byte buffers the port fills from another source before mapping.
+@64e190+4 :: race_traffic_runtime.cpp:129 copies RacerSetup v64e190 (47CF40 sets -1 before the reads, see its entry)
+@64e194+4 :: race_traffic_runtime.cpp:129 copies RacerSetup v64e194 (47CF40 sets -1 before the reads)
+@680ad4+4 :: race_traffic_runtime.cpp:125 copies RacerSetup v680ad4 (START sets it before the reads)
+@680ad8+4 :: race_traffic_runtime.cpp:125 copies RacerSetup v680ad8 (START sets it before the reads)
+@6a4e2c+c :: race_traffic_runtime.cpp:943 sets the three LCG seeds to 0xA5DE (the EXE value); :128 copies the first from RacerSetup
+@656234+4 :: race_ghosts_runtime.cpp:84 maps a copy of PcFrontendPrepare output_code_656234 (default 60, the EXE value)
+@686254+20 :: Variant9() writes -1, -1, then 7 x 6 (the EXE words) in its constructor (race_variant_owners.cpp:151)
+@740c8c+8 :: native_race_effects.cpp:283 writes 640.0 / 480.0 (the EXE words) before map_const
+@65e898+15 :: (table address, count) pair of 446120, not a size; the network module reads 65E898 from its .data copy 62A000..7800FF (embedded_exe_ranges.cpp)

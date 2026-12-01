@@ -1,4 +1,5 @@
 #include "platform/runtime_platform.hpp"
+#include "enhancements/config.hpp"
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -7,22 +8,27 @@
 namespace outrun::platform {
 namespace {
 std::uint64_t ceil_div_u128(std::uint64_t n,std::uint64_t mul,std::uint64_t d){
-#if defined(__SIZEOF_INT128__)
-    const auto v=static_cast<unsigned __int128>(n)*static_cast<unsigned __int128>(mul);
-    return static_cast<std::uint64_t>((v+d-1u)/d);
-#else
-    // The real libnx/host targets used by this project provide __int128.  Keep a
-    // conservative fallback for compilers that do not: quotient first, then a
-    // rounded-up remainder contribution.
+    // ceil(n * mul / d) without 128-bit integers (none on 32-bit targets, no __udivti3 on Windows):
+    // n = q*d + r, so n*mul/d = q*mul + r*mul/d, the second term by long division on 32-bit digits.
     const auto q=n/d;
     const auto r=n%d;
     if(q!=0u && mul>std::numeric_limits<std::uint64_t>::max()/q)
         return std::numeric_limits<std::uint64_t>::max();
     const auto a=q*mul;
-    const long double b=static_cast<long double>(r)*static_cast<long double>(mul)/static_cast<long double>(d);
-    const auto rb=static_cast<std::uint64_t>(std::ceil(b));
-    return (a>std::numeric_limits<std::uint64_t>::max()-rb)?std::numeric_limits<std::uint64_t>::max():a+rb;
-#endif
+    // r*mul (r < d) as hi:lo, then (hi:lo + d - 1) / d bit by bit.
+    const std::uint64_t r0=r&0xffffffffu,r1=r>>32,m0=mul&0xffffffffu,m1=mul>>32;
+    const std::uint64_t p00=r0*m0,p01=r0*m1,p10=r1*m0,p11=r1*m1;
+    const std::uint64_t mid=(p00>>32)+(p01&0xffffffffu)+(p10&0xffffffffu);
+    std::uint64_t lo=(p00&0xffffffffu)|(mid<<32),hi=p11+(p01>>32)+(p10>>32)+(mid>>32);
+    {const std::uint64_t add=d-1u;const std::uint64_t s=lo+add;hi+=s<lo?1u:0u;lo=s;}
+    std::uint64_t quot=0,rem=0;
+    for(int i=127;i>=0;--i){
+        const bool top=(rem>>63)!=0u;
+        rem=(rem<<1)|(((i>=64?hi>>(i-64):lo>>i))&1u);
+        quot<<=1;
+        if(top||rem>=d){rem-=d;quot|=1u;}
+    }
+    return (a>std::numeric_limits<std::uint64_t>::max()-quot)?std::numeric_limits<std::uint64_t>::max():a+quot;
 }
 
 }
@@ -54,7 +60,22 @@ std::int64_t runtime_platform_clock_query(NativeRuntimePlatform& p,std::uint32_t
         p.cached_frequency=p.frequency(p.user);
         return static_cast<std::int64_t>(p.cached_frequency);
     }
-    if(import_address==0x5960fcu)return static_cast<std::int64_t>(p.ticks(p.user));
+    if(import_address==0x5960fcu){
+        const std::uint64_t now=p.ticks(p.user);
+#if OR2_ENHANCEMENTS
+        // Port enhancement: 417890 runs every 1/60 s that passed since the last frame, so after a
+        // stall of the port's own work (a MODELS / TEXTURES swap, a load) the next frame ran six or
+        // more ticks at once and the car jumped ahead (user 2026-10-22). A frame gap above 100 ms
+        // counts as one tick; the game clock leaves the rest out. Normal frames are untouched.
+        if(p.cached_frequency==0u)p.cached_frequency=p.frequency(p.user);
+        const std::uint64_t f=p.cached_frequency;
+        if(f&&p.last_counter&&now-p.last_counter>f/10u)p.skipped_ticks+=now-p.last_counter-f/60u;
+        p.last_counter=now;
+        return static_cast<std::int64_t>(now-p.skipped_ticks);
+#else
+        return static_cast<std::int64_t>(now);
+#endif
+    }
     return 0;
 }
 

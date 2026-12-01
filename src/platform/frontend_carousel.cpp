@@ -1,4 +1,5 @@
 #include "frontend_carousel.hpp"
+#include "enhancements/tweaks.hpp"
 #include <cmath>
 namespace outrun::platform {
 using driving::Bytes;
@@ -50,7 +51,17 @@ void frontend_carousel_scale_51bc40(Bytes w,float x,float y,float duration){
     else{w.putf(0xf4,1);const float inv=1.f/duration;w.putf(0xf8,(x-w.f32(0xe0))*inv);w.putf(0xfc,(y-w.f32(0xe4))*inv);}
 }
 bool frontend_carousel_move(Bytes w,FrontendCarouselTable t,bool forward,FrontendCarouselServices& s){
-    const int old=w.i32(0xb4);if(forward?old>=w.i32(0xac):old<=0)return true;
+    const int old=w.i32(0xb4);
+    if(forward?old>=w.i32(0xac):old<=0){
+        // Port: menu_selection_wrap (enhancements/tweaks.hpp): to the other end, with the
+        // target's resting animation (entry target * 2 + 1).
+        if(!enhancements::tweak_on(enhancements::Tweak::MenuSelectionWrap)||w.i32(0xac)<=0)return true;
+        const int target=forward?0:w.i32(0xac);
+        w.puti(0xb0,target);w.puti(0xb4,target);
+        if(!configure(w,t,unsigned(target*2+1),false,false,s))return false;
+        if(!s.ui.effect_4249f0||!s.ui.effect_4249f0(s.ui.effect_user,1)){s.missing=0x4249f0;return false;}
+        return true;
+    }
     w.puti(0xb0,old);w.puti(0xb4,old+(forward?1:-1));
     if(!configure(w,t,unsigned(old*2+(forward?2:0)),!forward,false,s))return false;
     if(!s.ui.effect_4249f0||!s.ui.effect_4249f0(s.ui.effect_user,1)){s.missing=0x4249f0;return false;}

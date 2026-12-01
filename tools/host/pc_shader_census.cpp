@@ -38,7 +38,11 @@ int main(int argc,char** argv){
         const auto name=e.path().filename().string();
         if(e.is_regular_file()&&name.size()>7&&name.compare(name.size()-7,7,"_pmt.sz")==0)files.push_back(e.path().string());
     }
+#ifdef _WIN32
+    _putenv_s("OR2_BLOB_DEBUG","1");
+#else
     setenv("OR2_BLOB_DEBUG","1",1);
+#endif
     unsigned loaded=0,failed=0,kinds=0;
     {   // Programs created outside the banks: the shadow volume VS (41786C,
         // 623E38 -> 955A40) and the particles PS (623830 -> 95AF9C).

@@ -95,7 +95,15 @@ int main(){
         wide.clear(7,0xff000000,1,0);quad(wide,0xffff0000);wide.readback();
         check(red(10,8)==255&&red(118,64)==255&&red(4,30)==0,"stretched draw covers the wide back buffer");
         wide.set_ui_rect(true);wide.clear(7,0xff000000,1,0);quad(wide,0xffff0000);wide.readback();
-        check(red(10,30)==0&&red(24,30)==255&&red(104,30)==255&&red(118,30)==0,"pretransformed draws keep the centred 4:3 rectangle");
+        check(red(10,30)==255&&red(118,64)==255,"pretransformed draws of the 3D scene stay stretched");
+        wide.begin_frame();wide.finish_scene();wide.clear(7,0xff000000,1,0);quad(wide,0xffff0000);wide.end_frame();
+        check(red(10,30)==0&&red(24,30)==255&&red(104,30)==255&&red(118,30)==0,"the 2D layer keeps the centred 4:3 rectangle");
+        // Full width (16:9 race HUD): PC units [-side, 64 + side] over the whole back buffer, 4:3 placement unchanged.
+        const V outside[]{{-8,3,.5f,1,0xff00ff00},{-2,3,.5f,1,0xff00ff00},{-8,45,.5f,1,0xff00ff00},{-2,45,.5f,1,0xff00ff00}};
+        wide.set_ui_rect(true,true);wide.begin_frame();wide.finish_scene();wide.clear(7,0xff000000,1,0);quad(wide,0xffff0000);
+        wide.set_fvf(0x44);wide.draw_primitive_up(5,2,outside,sizeof(V));wide.end_frame();
+        const auto green=[&](unsigned x,unsigned y){return wide.rgba()[(std::size_t(y)*128+x)*4+1];};
+        check(red(24,30)==255&&red(104,30)==255&&red(118,30)==0&&green(8,30)==255&&green(2,30)==0,"full-width 2D layer: 4:3 placement kept, sides drawn");
         wide.set_ui_rect(false);
         const V triangle[]{{4,3,.5f,1,0xffff0000},{60,3,.5f,1,0xffff0000},{4,45,.5f,1,0xffff0000}};
         auto blended=[&]{unsigned n=0;for(unsigned y=0;y<72;++y)for(unsigned x=0;x<128;++x)n+=red(x,y)>0&&red(x,y)<255;return n;};

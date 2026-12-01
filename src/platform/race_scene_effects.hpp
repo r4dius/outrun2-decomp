@@ -14,8 +14,7 @@
 // from the debug table 5C4EA0 (EXE .rdata, embedded here and checked by the
 // oracle). 4AF630 writes the two headlight spot lights (type 1, ids 0/1) of
 // scene environments 1 and 2 in the light table 899B98 (89A138 block) with
-// the light setters 407C30..4082B0 (type 1/2 paths only; the type 0 paths of
-// 407D60/4082B0 jump into protected code and are never reached from here).
+// the light setters 407C30..4082B0 (types 0, 1 and 2, as on the Steam build).
 // All state is addressed by PC address through PcRaceMemory: the caller maps
 // the work, 79F5EC, the parameter block, the light table, 799D18 and the
 // player car fields (+5C, +B0..+F0). Nothing outside the module is called:
@@ -47,13 +46,14 @@ void scene_effects_destroy_4afc70(PcRaceMemory&,std::uint32_t work);
 // Parts.
 void scene_effects_headlight_init_4af5b0(PcRaceContext&,std::uint32_t object);  // EAX = work+130
 void scene_effects_headlights_4af630(PcRaceContext&,std::uint32_t object);      // EAX = work+130
+std::array<float,16> scene_effects_arcade_headlight_projection(PcSceneEffectsState&,driving::Bytes car_pose);
 void scene_effects_transition_4afcc0(PcRaceMemory&,std::uint32_t object);       // EAX = work+90
 // Setters/getters used by the AREA (390), the player car (8, 4A25F0), the
 // sky (391) and the shadow pass (4400C0), all through [79F5EC].
 void scene_effects_4af550(PcRaceMemory&);   // [w+80] = 7FFFFFFF
 void scene_effects_4af560(PcRaceMemory&);   // flags |= 1
 void scene_effects_4af570(PcRaceMemory&);   // flags &= ~1
-void scene_effects_4af580(PcRaceMemory&);   // flags |= 4 (protected snippet 4480BF reads [79F5EC])
+void scene_effects_4af580(PcRaceMemory&);   // [[79F5EC]] |= 4
 void scene_effects_4af590(PcRaceMemory&);   // flags &= ~4
 void scene_effects_4afb40(PcRaceMemory&);   // flags |= 8
 void scene_effects_4afb50(PcRaceMemory&);   // flags &= ~8

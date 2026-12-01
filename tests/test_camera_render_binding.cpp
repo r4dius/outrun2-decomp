@@ -69,5 +69,23 @@ int main(){
     v.putf(0x58,0.5f);for(unsigned k=0;k<16;++k)v.putf(0xb0+k*4,float(k));
     const auto display=platform::vehicle_display_46c140(v);
     CHECK(display.model==9&&display.colour_scale==0.5f&&at(display.world,3,3)==15.f);
+    const float authored=1.3962633609771729f;
+    c.putf(0xac,authored);
+    for(const auto width:{1280.f,1920.f,3840.f}){
+        const PcCameraScreen wide{width,width*9.f/16.f};
+        c.putf(0xb8,wide.aspect());
+        PcCameraDevice output;
+        camera_project_484bd0(c,stack,output,wide,blend);
+        CHECK(c.f32(0xa4)>authored);
+        CHECK(std::abs(c.f32(0xa0)-1.123406291f)<1e-6f);
+        CHECK(std::abs(c.f32(0xb0)/c.f32(0xb4)-.75f)<1e-6f);
+        CHECK(std::abs(c.f32(0xb8)-16.f/9.f)<1e-6f);
+    }
+    const PcCameraScreen pc_wide{1920.f,1080.f};
+    c.putf(0xb8,pc_wide.aspect());
+    PcCameraDevice output;
+    camera_project_484bd0(c,stack,output,pc_wide,blend);
+    CHECK(c.f32(0xa4)>authored);
+    CHECK(std::abs(c.f32(0xb8)-16.f/9.f)<1e-6f);
     std::printf("camera render binding: %u checks\n",checks);
 }

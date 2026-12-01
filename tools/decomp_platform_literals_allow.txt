@@ -1,0 +1,3 @@
+# Accepted presenter calls with a literal for tools/decomp_platform_literals.py.
+# Format: <file>|<member>|<arguments, whitespace collapsed> # <why the value is the original's>
+src/runtime/game_host.cpp|set_movie_frame|nullptr,0u,0u # no movie frame: clears the title movie surface, chooses no content

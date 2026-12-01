@@ -244,7 +244,7 @@
         for(unsigned a=0x7f2580;a<0x7f2660;++a)p8(a,std::uint8_t(rng()%4==0?rng()%3:0));
         if(std::getenv("OR2_NAVI_DEBUG")){
             {std::vector<std::uint8_t> b(0x60);for(std::size_t i=0;i<b.size();++i)b[i]=file[pe_file_offset(file,0x45a2b0u+std::uint32_t(i))];
-             std::cerr<<"45a2b0 bytes same as file: "<<!std::memcmp(b.data(),reinterpret_cast<void*>(0x45a2b0),0x60)<<" 1039ccc="<<std::hex<<g32(0x1039ccc)<<std::dec<<char(10);}
+             std::cerr<<"45a2b0 bytes same as file: "<<!std::memcmp(b.data(),reinterpret_cast<void*>(0x45a2b0),0x60)<<char(10);}
             for(unsigned id:{0u,1u,5u,7u}){prepare(0x45a2b0);reinterpret_cast<unsigned*>(S)[0]=id;run();std::cerr<<"45a2b0("<<id<<")="<<std::hex<<guest_call.out_eax<<" table "<<unsigned(g8(0x7df118+id))<<std::dec<<char(10);}
             const unsigned stage=g32(g32(0x799d18)+0x68);std::vector<std::uint8_t> keep(0x1000);std::memcpy(keep.data(),reinterpret_cast<void*>(0x635000),0x1000);
             prepare(0x44dc50);reinterpret_cast<unsigned*>(S)[0]=stage;run();const auto u=guest_call.out_eax;

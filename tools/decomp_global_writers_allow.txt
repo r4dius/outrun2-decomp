@@ -1,0 +1,11 @@
+# Reviewed globals for tools/decomp_global_writers.py: address # why the native read has a writer.
+7801E8 # bulk_native 45DB.. drop-in reads the lane table through its caller's memory (map_course_world_pc mirrors 7801E8..780214 by loop)
+7D26A0 # bulk_native drop-in over its caller's memory; the frame clock words are mapped by the owner, unmapped reads fault loudly
+7DBDD8 # network module memory (pc_network maps its .bss block whole; written by the translated/native Demonware code there)
+98A6FC # network module memory (as 7DBDD8)
+85B31C # frontend_rankings clear_85b31c writes it through area_85b308[0x14..0x1b] (an offset into the field)
+955A98 # bulk_native 423400 drop-in over its caller's memory (sound tables owned by the caller); unmapped reads fault loudly
+955AC4 # bulk_native 423170 drop-in over its caller's memory (as 955A98)
+955AD8 # bulk_native drop-in over its caller's memory (as 955A98)
+95B008 # bulk_native drop-in over its caller's memory (as 955A98)
+95B240 # bulk_native drop-in over its caller's memory (as 955A98)

@@ -2,6 +2,19 @@
 #include "driving/pc_x87.hpp"
 namespace outrun::driving {
 X87Precision& x87_precision(){static X87Precision p=X87Precision::Single24;return p;}
+// ARM: flush-to-zero and default-NaN off at start (FPCR / FPSCR bits 24 and 25): the x87 keeps
+// denormal operands and results, and a NaN's sign and payload (x87_nan picks among them).
+bool x87_platform_fp_mode(){
+#if defined(__aarch64__) && defined(__GNUC__)
+    std::uint64_t f;__asm__ volatile("mrs %0, fpcr":"=r"(f));
+    f&=~((1ull<<24)|(1ull<<25));__asm__ volatile("msr fpcr, %0"::"r"(f));
+#elif defined(__arm__) && defined(__GNUC__) && defined(__VFP_FP__) && !defined(__SOFTFP__)
+    std::uint32_t f;__asm__ volatile("vmrs %0, fpscr":"=r"(f));
+    f&=~((1u<<24)|(1u<<25));__asm__ volatile("vmsr fpscr, %0"::"r"(f));
+#endif
+    return true;
+}
+namespace {[[maybe_unused]] const bool fp_mode_at_start=x87_platform_fp_mode();}
 long double x87_round_bits(long double v,int bits){
     if(v==0.0L||!std::isfinite(v))return v;
     int e=0;const long double m=std::frexp(v,&e);                 // |m| in [0.5,1)
@@ -84,8 +97,48 @@ namespace {
 // rare large-argument path; |x| >= 2^63 leaves ST0 unchanged (C2=1).
 constexpr std::uint64_t kPi66Hi=0x3ull;                     // pi66/2 = (kPi66Hi:kPi66Lo) * 2^-65,
 constexpr std::uint64_t kPi66Lo=0x243F6A8885A308D3ull;      // 0x3243F6A8885A308D3 = 0xC90FDAA22168C234C/4
+#if defined(__SIZEOF_INT128__)&&!defined(_WIN32)
+using u128=unsigned __int128;
+#else
+// 32-bit targets (PS Vita) have no __int128, and the Windows toolchain has no 128-bit division
+// (__udivti3): the operations used below on two 64-bit halves.
+// Part of the fsin / fcos emulation of 0x449360 / 0x449370 (large-argument reduction).
+struct u128 {
+    std::uint64_t hi{},lo{};
+    constexpr u128()=default;
+    // 0x449360 / 0x449370: a 64-bit value widened (the reduction's operands).
+    constexpr u128(std::uint64_t v):lo(v){}
+    // 0x449360 / 0x449370: the 128-bit constant pi66/2 from its two halves.
+    constexpr u128(std::uint64_t h,std::uint64_t l):hi(h),lo(l){}
+    // 0x449360 / 0x449370: the low half (the remainder's mantissa bits).
+    explicit constexpr operator std::uint64_t()const{return lo;}
+    // 0x449360 / 0x449370: the low bits (the quadrant).
+    explicit constexpr operator unsigned()const{return unsigned(lo);}
+    friend constexpr u128 operator<<(u128 a,int n){
+        if(n<=0)return a;if(n>=128)return {};
+        if(n>=64)return {a.lo<<(n-64),0};
+        return {(a.hi<<n)|(a.lo>>(64-n)),a.lo<<n};}
+    friend constexpr u128 operator>>(u128 a,int n){
+        if(n<=0)return a;if(n>=128)return {};
+        if(n>=64)return {0,a.hi>>(n-64)};
+        return {a.hi>>n,(a.lo>>n)|(a.hi<<(64-n))};}
+    friend constexpr u128 operator|(u128 a,u128 b){return {a.hi|b.hi,a.lo|b.lo};}
+    friend constexpr u128 operator&(u128 a,u128 b){return {a.hi&b.hi,a.lo&b.lo};}
+    friend constexpr u128 operator-(u128 a,u128 b){return {a.hi-b.hi-(a.lo<b.lo?1u:0u),a.lo-b.lo};}
+    friend constexpr bool operator<(u128 a,u128 b){return a.hi!=b.hi?a.hi<b.hi:a.lo<b.lo;}
+    friend constexpr bool operator>(u128 a,u128 b){return b<a;}
+    friend constexpr bool operator>=(u128 a,u128 b){return !(a<b);}
+    u128& operator<<=(int n){return *this=*this<<n;}
+    u128& operator-=(u128 b){return *this=*this-b;}
+    // 0x449360 / 0x449370: shift-subtract division (only the rare large-argument path uses it).
+    static void divmod(u128 n,u128 d,u128& q,u128& r){
+        q={};r={};
+        for(int i=127;i>=0;--i){r=r<<1;if(((n>>i).lo&1u)!=0u)r.lo|=1u;q=q<<1;if(r>=d){r-=d;q.lo|=1u;}}}
+    friend u128 operator/(u128 a,u128 b){u128 q,r;divmod(a,b,q,r);return q;}
+    friend u128 operator%(u128 a,u128 b){u128 q,r;divmod(a,b,q,r);return r;}
+};
+#endif
 bool x87_reduce_large(double x,unsigned& quadrant,double& r_hi,double& r_lo){
-    using u128=unsigned __int128;
     const u128 P=(u128(kPi66Hi)<<64)|kPi66Lo;
     int e=0;const double m=std::frexp(std::fabs(x),&e);      // |x| = m*2^e, m in [0.5,1)
     const u128 mi=u128(std::uint64_t(std::ldexp(m,53)));     // |x| = mi*2^(e-53)
@@ -112,13 +165,42 @@ constexpr double kLargeTrig=256.0;   // below this the pi66 reduction error is <
 }
 X87 x87_sin(X87 a){const double x=double(a.v);const double ax=std::fabs(x);
     if(OR2_X87_LIKELY(ax<kLargeTrig))return X87(x87_value_t(std::sin(x)));
+    if(x!=x)return X87(x87_value_t(x87_nan::quiet(x)));
+    if(std::isinf(x))return X87(x87_value_t(-std::numeric_limits<double>::quiet_NaN()));   // #IA masked: the QNaN indefinite
     if(!(ax<0x1p63))return a;                                // out of range: ST0 unchanged
     return X87(x87_value_t(x87_sin_large(x,false)));}
 X87 x87_cos(X87 a){const double x=double(a.v);const double ax=std::fabs(x);
     if(OR2_X87_LIKELY(ax<kLargeTrig))return X87(x87_value_t(std::cos(x)));
+    if(x!=x)return X87(x87_value_t(x87_nan::quiet(x)));
+    if(std::isinf(x))return X87(x87_value_t(-std::numeric_limits<double>::quiet_NaN()));
     if(!(ax<0x1p63))return a;
     return X87(x87_value_t(x87_sin_large(x,true)));}
-X87 x87_tan(X87 a){return X87(x87_value_t(std::tan(double(a.v))));}
-X87 x87_atan2(X87 y,X87 x){return X87(x87_value_t(std::atan2(double(y.v),double(x.v))));}
+X87 x87_tan(X87 a){const double x=double(a.v);
+    if(x!=x||std::isinf(x))return X87(x87_value_t(x!=x?x87_nan::quiet(x):x87_nan::indefinite()));
+    return X87(x87_value_t(std::tan(x)));}
+X87 x87_atan2(X87 y,X87 x){const double yy=double(y.v),xx=double(x.v);
+    if(yy!=yy||xx!=xx)return X87(x87_value_t(x87_nan::result(yy,xx)));
+    return X87(x87_value_t(std::atan2(yy,xx)));}
 #endif
+// 582300 (_CIacos, VS2005): 588948 classes the double; exponent all ones: a NaN comes back as
+// itself (5888EC: already quiet after the FLD of the float, eax = 7), an infinity gives the
+// indefinite TBYTE [7360F0] (-QNaN); |x| > 1 the same indefinite; |x| = 1: +0 or FLDPI; else
+// 5888D5 keeps the caller's precision ((cw & 0x300) | 0x7F) for FADD / FSUB / FMUL / FSQRT and
+// FPATAN(sqrt((1 + x)(1 - x)), x). The exits: [85FA64] != 0 returns ST0 (58895E); else, the
+// control word not 027F with the (sticky) precision exception set, and on every error path,
+// 588877 spills ST0 as a QWORD and reloads it.
+X87 x87_crt_acos_582300(float x,std::uint32_t crt_math_mode){
+    auto spill=[&](X87 v,bool error){
+        if(error||(crt_math_mode==0&&x87_precision()!=X87Precision::Double53))return X87(x87_double(v));
+        return v;};
+    std::uint32_t bits;std::memcpy(&bits,&x,4);
+    if((bits&0x7f800000u)==0x7f800000u){
+        if(bits&0x007fffffu){const float q=x;return X87(double(q));}     // NaN (quiet, sign and payload kept)
+        const std::uint64_t indefinite=0xfff8000000000000ull;double d;std::memcpy(&d,&indefinite,8);return X87(d);}
+    if(!(x>=-1.0f&&x<=1.0f)){const std::uint64_t indefinite=0xfff8000000000000ull;double d;std::memcpy(&d,&indefinite,8);return X87(d);}
+    if(x==1.0f)return spill(X87(0.0f),false);
+    if(x==-1.0f)return spill(X87(3.14159265358979323846264338327950288L),false);   // FLDPI
+    const X87 a=X87(1.0f)+x,b=X87(1.0f)-x;          // fld1; fadd st,st(1) / fld1; fsub st,st(2)
+    return spill(x87_atan2(x87_sqrt(a*b),X87(x)),false);   // fmulp; fsqrt; fxch; fpatan
+}
 }

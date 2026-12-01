@@ -1,9 +1,12 @@
 // PC input device layer (pc_input_devices.hpp): the device objects in their PC
 // layout over this layer's memory, with the fake DirectInput they talk to.
 #include "platform/pc_input_devices.hpp"
+#include "enhancements/pad_layout.hpp"
+#include "system/port_fault.hpp"
 #include "platform/native_runtime.hpp"
 #include "platform/race_translated.hpp"
 #include "platform/pc_address_view.hpp"
+#include "system/exe_image.hpp"
 #include "platform/frontend_title_widgets.hpp"
 #include "driving/pc_x87.hpp"
 #include <algorithm>
@@ -58,15 +61,16 @@ NativePcInputStats stats_;
 void put32(std::uint8_t* p,std::uint32_t v){std::memcpy(p,&v,4);}
 bool exe_bytes(std::uint32_t a,std::uint8_t* out,std::size_t n){
     for(std::size_t i=0;i<EmbeddedExeRangeCount;++i){const auto& e=EmbeddedExeRanges[i];
-        if(a>=e.base&&a+n<=e.base+e.size){std::memcpy(out,e.data+(a-e.base),n);return true;}}
+        if(e.data&&a>=e.base&&a+n<=e.base+e.size){std::memcpy(out,e.data+(a-e.base),n);return true;}}
     return false;
 }
 void map_state(NativeRuntimeContext& c,State& s){
     auto& m=s.memory;
     if(!s.mapped){
         s.mapped=true;
-        for(std::size_t i=0;i<EmbeddedExeRangeCount;++i)m.map_const(EmbeddedExeRanges[i].base,EmbeddedExeRanges[i].data,EmbeddedExeRanges[i].size);
-        if(!exe_bytes(0x738b48u,s.map_738b48.data(),s.map_738b48.size()))throw std::runtime_error("738B48 joystick map not in the EXE ranges");
+        for(std::size_t i=0;i<EmbeddedExeRangeCount;++i)if(EmbeddedExeRanges[i].data)m.map_const(EmbeddedExeRanges[i].base,EmbeddedExeRanges[i].data,EmbeddedExeRanges[i].size);
+        // 738B48 joystick map (.data): zero only when no EXE image is installed (tests without OR2_EXE)
+        if(!exe_bytes(0x738b48u,s.map_738b48.data(),s.map_738b48.size())&&exe_image_loaded())throw std::runtime_error("738B48 joystick map not in the EXE ranges");
         m.map(0x8605e0u,s.globals_8605e0.data(),s.globals_8605e0.size());
         m.map(0x7398d4u,reinterpret_cast<std::uint8_t*>(&s.current_7398d4),4);
         m.map(0x95aec4u,reinterpret_cast<std::uint8_t*>(&s.count_95aec4),4);
@@ -146,8 +150,8 @@ std::uint32_t scan_to_vk(std::uint32_t scan){
     }
     return 0;
 }
-// Axis objects of the pad (EnumObjects DIDFT_AXIS): lX lY lZ lRx lRy.
-constexpr std::uint32_t PadAxes=5u,PadButtons=10u;
+// The port exposes both trigger axes and their digital buttons.
+constexpr std::uint32_t PadAxes=OR2_ENHANCEMENTS?7u:5u,PadButtons=OR2_ENHANCEMENTS?12u:10u;
 }
 NativePcInputStats& native_pc_input_stats(){return stats_;}
 void native_pc_input_set_pad(NativeRuntimeContext&,const PcDirectInputPad& pad){state().pad=pad;}
@@ -241,6 +245,18 @@ std::uint32_t run(NativeRuntimeContext& c,FrontendTitleWidgets* owner,const Nati
 // The fake DirectInput succeeds on every call (HRESULT 0 in +08).
 namespace {
 constexpr std::uint32_t KeyboardVtable=0x624b88u,JoystickVtable=0x624b30u,DeviceBaseVtable=0x624ad8u;
+void assign_default_pad(PcRaceMemory& m,std::uint32_t device){
+    const bool nintendo=enhancements::pad_layout_nintendo();
+    // Gear up/down, horn, view, start, brake and accelerator. The pedal axes
+    // and the face buttons are both part of the same configurable profile.
+    const std::uint32_t buttons[16]{5,4,nintendo?0u:1u,nintendo?2u:3u,7,9,
+                                  nintendo?3u:2u,nintendo?1u:0u,12,13,14,15,7,6,8,9};
+    constexpr std::uint32_t legacy_buttons[16]{5,4,1,2,7,9,10,11,12,13,14,15,7,6,8,9};
+    constexpr std::uint32_t axes[7]{PcPadRightTriggerAxis,PcPadLeftTriggerAxis,8,0,4,1,3};
+    constexpr std::uint32_t legacy_axes[7]{8,8,2,0,4,1,3};
+    for(unsigned i=0;i<16;++i)m.put32(device+0x70+i*4,OR2_ENHANCEMENTS?buttons[i]:legacy_buttons[i]);
+    for(unsigned i=0;i<7;++i)m.put32(device+0x54+i*4,OR2_ENHANCEMENTS?axes[i]:legacy_axes[i]);
+}
 struct InputInit {
     State& s;PcRaceMemory& m;
     explicit InputInit(State& ss):s(ss),m(ss.memory){}
@@ -292,7 +308,7 @@ struct InputInit {
         m.put32(o+8,0);
         for(std::uint32_t k=0;k<PadAxes;++k){                              // EnumObjects(402F80, device, DIDFT_AXIS)
             auto* p=s.scratch.data();std::memset(p,0,0x13c);put32(p,0x13c);put32(p+0x14,k*4u);put32(p+0x18,0x2u|(k<<8));
-            static const char* names[]{"X Axis","Y Axis","Z Axis","X Rotation","Y Rotation"};
+            static const char* names[]{"X Axis","Y Axis","Z Axis","X Rotation","Y Rotation","Right Trigger","Left Trigger"};
             std::strcpy(reinterpret_cast<char*>(p+0x20),names[k]);
         }
         m.put32(o+8,0);
@@ -365,7 +381,11 @@ struct InputInit {
 };
 }
 // ---- per-frame update (406FA0), native --------------------------------------
+#if defined(__GNUC__)||defined(__clang__)
 #define OR2_PC_RECORD struct __attribute__((may_alias))
+#else
+#define OR2_PC_RECORD struct   // MSVC: no type-based alias optimisation
+#endif
 // The input record 8999C0 (RecordSize) the game reads its buttons from.
 OR2_PC_RECORD InputRecord {
     std::uint32_t unknown00;
@@ -505,6 +525,7 @@ struct InputFrame {
         begin_poll(d);
         std::memcpy(d.state,js,sizeof js);
         for(unsigned i=0;i<16;++i){
+            if(OR2_ENHANCEMENTS&&d.source[i]==0xffffffffu)continue;   // Configuration cleared this binding
             if(d.source[i]>=0x20u)throw std::logic_error("402900: button source past rgbButtons");
             set_button(d,i,js[0x30u+d.source[i]]);
         }
@@ -536,13 +557,18 @@ struct InputFrame {
             if(v<-30){d.value[7]=mag;d.value[6]=0;d.buttons|=0x80u;}
             else if(v>30){d.value[6]=mag;d.value[7]=0;d.buttons|=0x40u;}
         }
-        if(d.axis_field[0]!=7u){
-            const std::int32_t q=scale_255(axis(d,js,0)*0xff);
-            if(q>30){d.value[7]=q;d.buttons|=0x80u;}
-        }
-        if(d.axis_field[1]!=7u){
-            const std::int32_t q=scale_255(axis(d,js,1)*0xff);
-            if(q>30){d.value[6]=q;d.buttons|=0x40u;}
+        for(unsigned pedal=0;pedal<2;++pedal){
+            const auto field=d.axis_field[pedal];
+            const unsigned button=7u-pedal;
+            if(OR2_ENHANCEMENTS&&(field==PcPadRightTriggerAxis||field==PcPadLeftTriggerAxis)){
+                const auto raw=std::clamp(s.pad.axes[field],0,32767);
+                const auto pressure=(raw*255+16383)/32767;
+                d.value[button]=std::max(d.value[button],pressure);
+                if(pressure>30)d.buttons|=1u<<button;
+            }else if(field!=7u){
+                const auto pressure=scale_255(axis(d,js,pedal)*0xff);
+                if(pressure>30){d.value[button]=pressure;d.buttons|=1u<<button;}
+            }
         }
         return true;
     }
@@ -551,7 +577,7 @@ struct InputFrame {
     // hysteresis on the previous word, analog buttons 0..7 over 30.
     std::uint32_t game_buttons(std::uint32_t old){
         using driving::X87;
-        std::uint32_t out=0;
+        std::uint32_t out=s.pad.race_keyboard_buttons;
         for(std::uint32_t i=0;std::int32_t(i)<std::int32_t(s.count_95aec4);++i){
             if(i!=s.current_7398d4&&i!=s.count_95aec4-1u)continue;
             const auto& d=object(device(i));
@@ -581,6 +607,8 @@ struct InputFrame {
         rec.toggled^=rec.pressed;
         std::memset(rec.axes,0,sizeof rec.axes);
         std::uint16_t* w=rec.axes;
+        if(s.pad.race_keyboard_buttons&0x1000u)w[12]=255;
+        if(s.pad.race_keyboard_buttons&0x2000u)w[13]=255;
         auto max_value=[&](unsigned n,std::int32_t v){const std::int32_t cur=w[n];w[n]=std::uint16_t(cur>v?cur:v);};
         auto max_magnitude=[&](unsigned n,std::int32_t v){if(std::int32_t(w[n])<(v<0?-v:v))w[n]=std::uint16_t(v);};
         auto trigger=[&](std::int32_t v,std::uint32_t scale){
@@ -632,6 +660,20 @@ struct InputFrame {
         }
         rec.repeat=out;
     }
+    // 403800 + 407070 for the keyboard alone (the last device): its logical buttons from
+    // the key table of `mode`, then their record bits (the Analog / Held bits of game_buttons).
+    std::uint32_t keyboard_buttons(const std::uint8_t* keys,std::uint32_t mode){
+        if(!s.count_95aec4)return 0u;
+        const std::uint32_t obj=device(s.count_95aec4-1u);
+        if(!obj||m.u32(obj)!=KeyboardVtable)return 0u;
+        auto& d=object<KeyboardDevice>(obj);
+        const auto* table=mode==16u?d.race_source:d.source;
+        static constexpr std::uint32_t Analog[8]{0x2,0x4,0x8,0x10,0x800,0x400,0x1000,0x2000};
+        static constexpr std::uint32_t Held[8]{0x40,0x20,0x100,0x80,0x1,0x200,0x100000,0x8000000};
+        std::uint32_t out=0;
+        for(unsigned i=0;i<16;++i)if(keys[table[i]&0xffu]&0x80u)out|=i<8u?Analog[i]:Held[i-8u];
+        return out;
+    }
     // 406FA0: poll the selected device and the last one (the keyboard), then the record.
     void run_frame(){
         rec.history[3]=rec.history[2];rec.history[2]=rec.history[1];rec.history[1]=rec.history[0];
@@ -651,8 +693,8 @@ struct InputFrame {
 bool native_update(NativeRuntimeContext& c){
     auto& s=state();
     try{map_state(c,s);InputFrame(c,s).run_frame();return true;}
-    catch(const PcRaceUnmapped& u){char t[96];std::snprintf(t,sizeof t,"input 406FA0: unmapped PC address %08X",u.address);stats_.last_error=t;}
-    catch(const std::exception& e){stats_.last_error="input 406FA0: "+std::string(e.what());}
+    catch(const PcRaceUnmapped& u){OR2_PORT_FAULT();char t[96];std::snprintf(t,sizeof t,"input 406FA0: unmapped PC address %08X",u.address);stats_.last_error=t;}
+    catch(const std::exception& e){OR2_PORT_FAULT();stats_.last_error="input 406FA0: "+std::string(e.what());}
     ++stats_.failures;return false;
 }
 }
@@ -854,10 +896,14 @@ struct ConfigScreen {
     void defaults_404050(std::uint32_t k){
         if(k==count()-1u){const std::uint32_t d=dev(k);for(std::uint32_t j=0;j<16;++j)m.put32(d+0x3d0+j*4,m.u32(0x61e6b8u+j*4));return;}
         if(std::int32_t(k)<0||k>=count()-1u)return;
+#if OR2_ENHANCEMENTS
+        assign_default_pad(m,dev(k));
+#else
         static constexpr std::uint32_t Axes[7]{8,8,2,0,4,1,3};
         const std::uint32_t d=dev(k);
         for(std::uint32_t j=0;j<16;++j)m.put32(d+0x70+j*4,j);
         for(std::uint32_t j=0;j<7;++j)m.put32(d+0x54+j*4,Axes[j]);
+#endif
     }
     // ---- 4D7E00 ----
     std::uint32_t init_4d7e00(){
@@ -1092,8 +1138,8 @@ bool native_pc_input_config_runner(void* user,std::uint32_t pc,FrontendTitleWidg
                 std::int32_t(o.u32(0x1d70)),d[0x2a4],d[0x2a5],d[0x2a6],d[0x2a7],st.pad.buttons[0],st.pad.buttons[1],st.pad.buttons[2],st.pad.buttons[3]);
         }
         return true;}
-    catch(const PcRaceUnmapped& u){char t[96];std::snprintf(t,sizeof t,"configuration %08X: unmapped PC address %08X",pc,u.address);stats_.last_error=t;}
-    catch(const std::exception& e){char t[40];std::snprintf(t,sizeof t,"configuration %08X: ",pc);stats_.last_error=t+std::string(e.what());}
+    catch(const PcRaceUnmapped& u){OR2_PORT_FAULT();char t[96];std::snprintf(t,sizeof t,"configuration %08X: unmapped PC address %08X",pc,u.address);stats_.last_error=t;}
+    catch(const std::exception& e){OR2_PORT_FAULT();char t[40];std::snprintf(t,sizeof t,"configuration %08X: ",pc);stats_.last_error=t+std::string(e.what());}
     ++stats_.failures;return false;
 }
 bool native_pc_input_create_403de0(NativeRuntimeContext& c){
@@ -1102,22 +1148,17 @@ bool native_pc_input_create_403de0(NativeRuntimeContext& c){
     s.created=true;
     map_state(c,s);
     try{(void)InputInit(s).create_403de0();}
-    catch(const std::exception& e){stats_.last_error=std::string("input 403DE0: ")+e.what();++stats_.failures;return false;}
+    catch(const std::exception& e){OR2_PORT_FAULT();stats_.last_error=std::string("input 403DE0: ")+e.what();++stats_.failures;return false;}
     ++stats_.creates;return true;
 }
-// Assignments of the pad while it has no saved record (the configuration
-// screen's names): 0 gear up R, 1 gear down L, 2 horn B, 3 view X, 4 and 12
-// start Plus, 6 brake ZL, 7 accelerate ZR; 8..11 unassigned (the D-pad is the
-// POV); 13..15 the PC defaults.
-// set through the device's +14 method (402420) as 4040F0 does for a saved one.
-constexpr std::uint32_t SwitchButtons[16]{5,4,1,2,7,9,10,11,12,13,14,15,7,6,8,9};
-constexpr std::uint32_t SwitchAxes[7]{8,8,2,0,4,1,3};   // the PC defaults (402640): steering = lX
+// Restore saved assignments first. The factory profile applies only when the
+// device has no saved record.
 bool native_pc_input_profile_4040f0(NativeRuntimeContext& c){
     if(!state().created&&!native_pc_input_create_403de0(c))return false;
     auto& s=state();
     map_state(c,s);
     try{InputInit(s).profile_4040f0();}
-    catch(const std::exception& e){stats_.last_error=std::string("input 4040F0: ")+e.what();++stats_.failures;return false;}
+    catch(const std::exception& e){OR2_PORT_FAULT();stats_.last_error=std::string("input 4040F0: ")+e.what();++stats_.failures;return false;}
     if(s.count_95aec4<2u)return true;                       // no pad
     const auto& common=c.event_function36.frontend_profiles.common;
     for(std::uint32_t k=0;k<4u;++k){
@@ -1125,10 +1166,14 @@ bool native_pc_input_profile_4040f0(NativeRuntimeContext& c){
         if(r[0]&&std::memcmp(r+4,PadGuid,16)==0)return true;   // saved by the configuration screen
     }
     std::uint32_t device;std::memcpy(&device,s.globals_8605e0.data()+(0x8606d4u-0x8605e0u),4);
-    std::memcpy(s.scratch.data(),SwitchButtons,sizeof SwitchButtons);
-    std::memcpy(s.scratch.data()+0x40,SwitchAxes,sizeof SwitchAxes);
-    InputInit(s).assign(device,ScratchBase,ScratchBase+0x40u);
+    assign_default_pad(s.memory,device);
     return true;
+}
+std::uint32_t native_pc_keyboard_buttons(NativeRuntimeContext& c,const std::uint8_t* keys,std::uint32_t mode){
+    auto& s=state();
+    if(!s.created)return 0u;   // 403DE0 (boot, 41779B) creates the keyboard device
+    try{map_state(c,s);return InputFrame(c,s).keyboard_buttons(keys,mode);}
+    catch(const std::exception& e){OR2_PORT_FAULT();stats_.last_error="keyboard 403800: "+std::string(e.what());++stats_.failures;return 0u;}
 }
 bool native_pc_input_update_406fa0(NativeRuntimeContext& c,PcInputDevice& device){
     auto& s=state();

@@ -105,8 +105,7 @@ bool load_course_asset_pack_file(const char* path,CourseAssetPack& pack,
 bool course_field_44c220(const std::uint8_t* primary,std::size_t primary_size,
                          const std::uint8_t* secondary,std::size_t secondary_size,
                          std::uint32_t index,std::uint32_t& value){
-    // The exact public-entry/VM dispatch table, measured with two distinct
-    // PC-layout objects. The switch's default branch returns zero.
+    // 44C234: jmp [index*4 + 44C280] (eax = [7D30BC], ecx = [7D30C0]); past 15 it returns zero.
     static constexpr std::array<std::uint8_t,16> offsets{{
         0x0c,0x0c,0x18,0x1c,0x20,0x24,0x28,0x2c,
         0x30,0x30,0x34,0x34,0x64,0x68,0x68,0x6c

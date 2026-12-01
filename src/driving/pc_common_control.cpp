@@ -1,5 +1,6 @@
 #include "system/exe_image.hpp"
 #include <cstdio>
+#include <algorithm>
 #include "driving/pc_common_control.hpp"
 #include "driving/pc_chassis.hpp"
 #include "driving/pc_wrecker.hpp"
@@ -744,8 +745,11 @@ OR2_R033_NOINLINE R034SinSquare r034_sin_square_base(std::int32_t v,float param)
 OR2_R033_NOINLINE float r034_abs_sin_squared(std::int32_t v){
     const float angle=x87_i32_angle(v);const float s=x87_sin_spilled(angle);float a=r034_x87_abs_spill(s);return x87_float(X87(a)*a);
 }
-OR2_R033_NOINLINE float r034_path_angle(CourseProbe a,CourseProbe b){
-    const float dx=subf(b.x,a.x),dz=subf(b.z,a.z);return x87_atan2_spilled(subf(0.0f,dx),subf(0.0f,dz));
+OR2_R033_NOINLINE X87 r034_path_angle(CourseProbe a,CourseProbe b){
+    // PC 518919..518927: keep FPATAN live through FMUL, then spill once.
+    // Rounding to float here can turn a heading just below 32768 into -32768.
+    const float dx=subf(b.x,a.x),dz=subf(b.z,a.z);
+    return x87_atan2(X87(subf(0.0f,dx)),X87(subf(0.0f,dz)));
 }
 OR2_R033_NOINLINE float r034_speed(Bytes work){return r033_length_spill(r033_read3(work,0x14c));}
 OR2_R033_NOINLINE bool r034_course_gate(std::uint32_t type,const PcAssCompulsiveMoveContext& c){return type==0u?c.primary_course_gate:c.secondary_course_gate;}
@@ -846,7 +850,8 @@ void ass_compulsive_move_5184b0(Bytes event,Bytes work,Bytes body_params,PcAssCo
     CourseProbe heading=r033_heading(event.i16(0xd4c));heading=r033_projective(heading,r033_read3(work,0x628));r033_unit(heading);
     const CourseProbe ca=r034_linear_combo(r033_read3(b0,0x08),one_minus,r033_read3(b1,0x08),ratio);
     const CourseProbe cb=r034_linear_combo(r033_read3(b3,0x08),one_minus,r033_read3(b4,0x08),ratio);
-    const float path=r034_path_angle(ca,cb);event.put16(0xd4e,static_cast<std::uint16_t>(static_cast<std::int16_t>(r034_cvttss2si(mulf(path,10430.3779296875f)))));
+    const X87 path=r034_path_angle(ca,cb);
+    event.put16(0xd4e,static_cast<std::uint16_t>(static_cast<std::int16_t>(r034_cvttss2si(x87_float(path*10430.3779296875f)))));
 
     if(static_cast<std::int16_t>(static_cast<std::uint16_t>(absdiff))<std::int16_t(0x4000)){
         const float a=event.f32(0x264),b=event.f32(0x268);const bool equal=(!std::isnan(a)&&!std::isnan(b)&&a==b);
@@ -1895,8 +1900,8 @@ std::uint32_t road_stage_gate_44f0f0(std::int32_t stage_unique,
 
 void road_decode_sample_46ffc0(Bytes packed_sample,Bytes output){
     packed_sample.check(0,6);output.check(0,0x14);
-    constexpr float kPacked=0.000244140625f;
-    constexpr float kWorld=1000.0f;
+    static constexpr float kPacked=0.000244140625f;   // static: read in the lambda without a capture (MSVC)
+    static constexpr float kWorld=1000.0f;
     auto scale=[](std::int32_t v){
         float f=static_cast<float>(v);f=mulf(f,kPacked);return mulf(f,kWorld);
     };
@@ -2052,7 +2057,8 @@ float r046_negative_dot(float point_x,float origin_x,float direction_x,
 
 void get_road_ofs_4a4010(Bytes event,const PcGetRoadOfsInputs& in,
                          Bytes primary_display_matrix,
-                         const PcRoadSampleTables& tables){
+                         const PcRoadSampleTables& tables,
+                         const PcGetRoadOfsServices& services){
     event.check(0,0x10d4);primary_display_matrix.check(0,64);
     const auto hint=event.i32(0x1c0);
     if(!refresh_cached_road_4a3f80(event,hint,in.cache))return;
@@ -2079,12 +2085,19 @@ void get_road_ofs_4a4010(Bytes event,const PcGetRoadOfsInputs& in,
     event.putf(0x264,r046_cross_distance(b.z,position.z,dx,b.x,position.x,dz));
 
     constexpr float eps=1.1920928955078125e-07f;
-    auto stage_gate=[&](){return road_stage_gate_44f0f0(in.lane.stage_unique,
-        static_cast<std::uint16_t>(event.i16(0x64)),in.lane.rolling_reference,
-        in.lane.protected_gate_value);};
+    auto lane_inputs=in.lane;
+    bool stage_ready=false;
+    auto prepare_stage=[&](){
+        if(!stage_ready&&services.stage_inputs)services.stage_inputs(services.user,lane_inputs);
+        stage_ready=true;
+    };
+    auto stage_gate=[&](){prepare_stage();return road_stage_gate_44f0f0(lane_inputs.stage_unique,
+        static_cast<std::uint16_t>(event.i16(0x64)),lane_inputs.rolling_reference,
+        lane_inputs.protected_gate_value);};
     auto side=[&](std::int8_t current,std::int8_t alternate){
         const auto local=pc_inverse_point(primary_display_matrix,position);
-        return road_side_test_479a70(local,event.sub(0x5c,0x10),current,alternate,tables);
+        const auto views=services.sample_tables?services.sample_tables(services.user):tables;
+        return road_side_test_479a70(local,event.sub(0x5c,0x10),current,alternate,views);
     };
     const float right=event.f32(0x264),left=event.f32(0x268);
     if(!std::isnan(right)&&right>eps){
@@ -2097,7 +2110,12 @@ void get_road_ofs_4a4010(Bytes event,const PcGetRoadOfsInputs& in,
         if(stage_gate()!=0u)event.put8(0xc32,side(0,3)?0u:3u);
     }else{
         event.puti(0x27c,0);
-        if(in.use_lane_classifier)road_lane_classify_47b890(event,in.lane);
+        if(in.use_lane_classifier){
+            if(event.i32(0x5c)==0)prepare_stage();
+            if((event.u8(4)&1u)&&event.i32(0x5c)!=1&&services.route_inputs)
+                services.route_inputs(services.user,lane_inputs);
+            road_lane_classify_47b890(event,lane_inputs);
+        }
         else{
             auto lane=r034_cvttss2si(mulf(event.f32(0x268),0.25f));
             if(event.i32(0x60)==101)lane+=3;
@@ -2745,8 +2763,7 @@ void event_setup_440110(
     const std::array<PcEventFunctionDescriptor,PcEventFunctionTableCount>& functions){
     auto* slot=event_slot(state,event_id);
     if(!slot||function_id>=PcEventFunctionTableCount)return;
-    // The protected prefix produces CL from the slot's current flags before the
-    // visible AND/OR sequence at 0x44011A. Keep the same low-byte semantics.
+    // 0x440114..0x440125: CL = slot flags, & 0xE7, | 1, stored back.
     slot->flags=static_cast<std::uint8_t>((slot->flags&0xe7u)|0x01u);
     const auto& f=functions[function_id];
     slot->init_callback=f.init_callback;
@@ -3106,7 +3123,7 @@ void runtime_release_handle_441200(Bytes object,std::uint32_t handle,const PcRun
     object.check(0x924,4);
     r058_void(services,0x441210u,handle);
     r058_void_arg(services,0x441219u,handle,1u);
-    const auto index=std::int32_t(r058_i8(services,0x01039ba0u,handle));
+    const auto index=std::int32_t(object.i8(0x220));   // 44121B: al = [esi+0x220]
     if(index<=0)return;
     const auto a=std::int32_t(0x221)+index;
     if(a<0)throw std::out_of_range("r058 release index");
@@ -3911,7 +3928,8 @@ std::uint32_t r070_global(const PcObjectRuntimeTeardownServices& s,std::uint32_t
 
 std::uint32_t object_runtime_teardown_443c30(Bytes object,const PcObjectRuntimeTeardownServices& services){
     object.check(0x0d34u,4u);
-    if(services.reset_runtime)services.reset_runtime(services.user,0x447090u,object,0u);else outrun::driving::service_hole("object_runtime_teardown_443c30","services.reset_runtime");
+    // 443C38: lea ecx,[esi+51C]: 447090 resets the command list at +51C
+    if(services.reset_runtime)services.reset_runtime(services.user,0x447090u,object,0x51cu);else outrun::driving::service_hole("object_runtime_teardown_443c30","services.reset_runtime");
 
     object.put8(0x0220u,0u);
     for(std::size_t i=0;i<0x20u;++i){object.put8(0x0221u+i,0u);object.put8(0x0241u+i,0u);}
@@ -5425,14 +5443,10 @@ bool object_runtime_ui_open_known_4447d0(
     const PcObjectStateServices& related_services,
     const PcRuntimeUiOpenServices4447d0& services){
     const auto token=object_state_code_443ff0(object,key,related,related_services);
-    if(token==0xffffffffu){
-        if(services.invalid_tail)
-            services.invalid_tail(services.invalid_user,0x01039cc4u,object,key);else outrun::driving::service_hole("object_runtime_ui_open_known_4447d0","services.invalid_tail");
-        return false;
-    }
     object.check(0x0cf4u,0xa0u);
     auto resource=object.sub(0x0cf4u,0xa0u);
     ui_resource_reset_465250(resource,services.ui_services);
+    if(token==0xffffffffu)return false;   // 4447E5: no state code: the resource is only reset
     const std::array<std::uint32_t,11> args{{
         token,0u,0u,0u,0u,0u,0u,
         0x3f800000u,0x3f800000u,0x3f800000u,0u}};
@@ -5658,7 +5672,8 @@ void object_runtime_transition_444530(
     const PcObjectEventModeInputs& event_inputs,
     const PcObjectEventDispatch443eb0Services& dispatch_services,
     const PcRuntimeControlServices& runtime_services,
-    const PcObjectOpenCallbackServices& open_services){
+    const PcObjectOpenCallbackServices& open_services,
+    bool race_state_444650){
     object.check(0x0495u,1u);
 
     const auto ready=runtime_ready_441260(object,runtime_globals,runtime_services)!=0u;
@@ -5675,7 +5690,7 @@ void object_runtime_transition_444530(
     const auto previous=object.u32(0x0490u);
     if(previous!=0u){
         if(native_handle_state_564c90(handles,previous)==desired_state)return;
-        if(native_handle_state_564c90(handles,previous)==0x0fu)return;
+        if(!race_state_444650&&native_handle_state_564c90(handles,previous)==0x0fu)return;
     }
 
     const auto created=object_dispatch_callback_443eb0(
@@ -5930,15 +5945,28 @@ PcRuntimeFrameResult417c7b runtime_frame_step_417c7b(
         return services.call?services.call(services.user,pc,args.begin(),args.size()):(outrun::driving::service_hole("runtime_frame_step_417c7b","services.call"),0u);
     };
     call(0x449430u);
-    const auto cooperative=call(0x455c20u);
+    const auto players=call(0x455c20u);   // signed LAN player count [7DF10A]
     std::uint32_t quantized=1u;
     if(services.timing_state&&services.timing_services)
         quantized=runtime_frame_ticks_417890(*services.timing_state,60,*services.timing_services);
     // Port enhancement: above 60 Hz the menu / loading modes also keep 60 Hz
     // ticks (the PC runs them once per frame, faster on a faster display).
     const bool display_only=services.ticks&&services.ticks->display_frames;
-    const bool force_one=cooperative>1u||(!display_only&&(state.mode_78026c==0x20u||state.mode_78026c==0x24u||state.mode_78026c==0x18u));
-    state.updates_95af48=(force_one||(quantized==0u&&!display_only))?1u:quantized;
+    if(!display_only&&quantized==0u&&services.ticks&&services.ticks->consume_forced_tick&&services.timing_state){
+        auto& timing=*services.timing_state;
+        const auto period=timing.frequency_8a8c98/60;
+        // A frame slightly before its 60 Hz boundary still runs one tick.
+        // Charge that tick to the accumulator, or the following late frame
+        // counts the same time again and runs two ticks. Bound the debt below
+        // one period so a zero-time/menu frame cannot produce a negative
+        // quantized count (417890 returns it as an unsigned integer).
+        if(period>0)timing.accumulator_8a8cd0=std::max(std::int64_t(1)-period,timing.accumulator_8a8cd0-period);
+    }
+    const bool force_one=players>1u||(!display_only&&(state.mode_78026c==0x20u||state.mode_78026c==0x24u||state.mode_78026c==0x18u));
+    // Multiplayer clamps catch-up to one tick; a display-only frame above
+    // 60 Hz still has no tick to run.
+    if(force_one)state.updates_95af48=display_only&&quantized==0u?0u:1u;
+    else state.updates_95af48=quantized==0u&&!display_only?1u:quantized;
     call(0x43fa10u,{state.updates_95af48});
     state.update_index_8a8cdc=0u;
     if(static_cast<std::int32_t>(state.updates_95af48)>0){
@@ -5964,7 +5992,10 @@ PcRuntimeFrameResult417c7b runtime_frame_step_417c7b(
     call(0x417d56u,{state.primary_system_token,0xa8u});
     const auto present=call(0x417d68u,{state.primary_system_token,0u,0u,0u,0u,0x44u});
     if(present==0x88760868u)call(0x4021b0u,{0x624d08u});
-    ++state.frame_counter_95af0c;
+    // Port (enhancements/frame_rate.hpp): the frame counter 95AF0C (40ECB0, the 4AF500 event timer:
+    // water and texture animations, blinking HUD, particle cadences) counts the frames that ran a
+    // tick, as at 60 Hz; a display-only frame above 60 Hz does not advance it.
+    if(!display_only||state.updates_95af48>0u)++state.frame_counter_95af0c;
     call(0x44fba0u,{0u});
     state.elapsed_8a8cb4=services.elapsed?services.elapsed(services.user,0x449df0u):(outrun::driving::service_hole("runtime_frame_step_417c7b","services.elapsed"),0.0f);
     state.slow_frame_flag_8a8cc0=0u;

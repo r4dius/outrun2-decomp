@@ -1,8 +1,15 @@
+#include "platform/gameplay_diagnostics.hpp"
 // Time Attack ghost cars (events 9..12, car kind 59C554): 4407E0 opening,
 // 4ACFC0/4ACFB0 queue 841FA8, init 4AD000 (+46F350), control 4ACE40 with
 // the playback 467E30 (4661C0, 4661F0, 4F6290, 454FC0, 467800) and 466250,
 // destroy 470560. Transliteration over PC addresses like race_ghosts.cpp.
 #include "enhancements/frame_rate.hpp"
+#include "platform/pc_vehicle_lod_policy.hpp"
+#include "platform/performance_trials.hpp"
+#include "enhancements/tweaks.hpp"
+#include "enhancements/fsr_motion.hpp"
+#include "platform/pc_shadow_coverage.hpp"
+#include "system/dev_hooks.hpp"
 #include "system/exe_image.hpp"
 #include "platform/race_ghosts.hpp"
 #include "platform/pc_address_view.hpp"
@@ -54,7 +61,7 @@ std::uint32_t packet_4661c0(const PcRaceMemory& m,std::uint32_t p,std::int32_t c
     }
     return p;
 }
-// 467800 (EAX = b, EDX = a, [esp+4] = out, XMM0 = t; VM at 40EC0F = mov ebx,3).
+// 467800 (EAX = b, EDX = a, [esp+4] = out, XMM0 = t; mov ebx,3).
 void angles_467800(PcRaceMemory& m,std::uint32_t b,std::uint32_t a,std::uint32_t out,float t){
     for(std::uint32_t k=0;k<3u;++k){
         const std::uint32_t wa=m.u16(a+k*2u),wb=m.u16(b+k*2u);
@@ -334,6 +341,9 @@ std::uint32_t ghost_play_467e30(PcRaceContext& c,std::uint32_t car,std::uint32_t
 // 466E50 (EAX = car) on the module block: one recorded packet.
 void ghost_packet_466e50(PcRaceContext& c,std::uint32_t car){
     auto& m=c.m;
+    // 466E5F..466E8C: a full buffer (count >= F61, or no room for 0x1C more bytes) only sets the
+    // overflow flag, before anything of the car or the player is read.
+    if(m.u32(0x7f8ef4u)>=0xf61u||m.u32(0x7f91f0u)-m.u32(0x7f8d84u)+0x1cu>0x938cu){m.put32(0x7f8ef8u,1u);return;}
     driving::PcGhostPacketState st{m.u32(0x7f8ef8u),m.u32(0x7f8ef4u),m.u32(0x7f91f0u),m.u32(0x7f8d84u),
         m.bytes(0x7f92c8u,0x30),m.bytes(0x7f9300u,0x40)};
     const std::uint32_t work=m.u32(0x7f9228u);
@@ -362,7 +372,7 @@ void ghost_record_reset_466120(PcRaceMemory& m){
         for(std::uint32_t p:{pose-0x28u,pose,pose+0x28u})for(std::uint32_t k=0;k<0x28u;k+=4)m.put32(p+k,0);   // 4F6250
 }
 
-// 4662F0 (VM prologue = lea ecx,[edx+120]; EDX = record): record length.
+// 4662F0 (lea ecx,[edx+120]; EDX = record): record length.
 std::uint32_t ghost_length_4662f0(const PcRaceMemory& m,std::uint32_t record){
     const std::uint32_t count=m.u32(record+0xf8u);
     std::uint32_t length=0x120u,p=record+0x120u;
@@ -552,8 +562,8 @@ void car_reset_46f350(PcRaceMemory& m,std::uint32_t e){
     m.putf(e+0x300,KMin);
     m.put8(e+0x329,0x7f);
     const auto model=std::int8_t(m.u8(e+0x11));
-    if(model<0)throw std::runtime_error("46F350: negative 4866C0 model");
-    m.put32(e+0x30c,m.u32(0x650500u+std::uint32_t(model)*0x44u+0x1cu));   // 4866C0 +1C (model table 650500, EXE data)
+    // 4866C0 (movsx, imul 0x44, add 650500): a negative model indexes before the table, as on the PC.
+    m.put32(e+0x30c,m.u32(0x650500u+std::uint32_t(std::int32_t(model)*0x44)+0x1cu));   // 4866C0 +1C (model table 650500, EXE data)
     m.put32(e+0x314,0);m.put32(e+0x318,0);
     m.putf(e+0x58,K1);
     m.put8(e+0xd22,0);m.put8(e+0xd23,0);m.putf(e+0xd24,zero);
@@ -671,7 +681,7 @@ namespace {
 constexpr std::uint32_t None=0xffffffffu;
 const float KPi=bits(0x40490fdbu);            // 6280C8
 const float KLift=bits(0x3dcccccdu);          // 0.1 (40A290 y)
-const float KGlowMin=bits(0x34000000u);       // 6281F0
+const float KShadowMin=bits(0x34000000u);     // 6281F0
 struct Draw {
     PcRaceContext& c;PcRaceMemory& m;driving::PcMatrixStack& s;
     explicit Draw(PcRaceContext& cc):c(cc),m(cc.m),s(cc.matrices){}
@@ -679,7 +689,7 @@ struct Draw {
         if(!c.draws)throw std::logic_error("ghost car display without a draw list");
         PcVehicleDrawCall d{};d.pc=pc;d.argc=std::uint32_t(args.size());
         unsigned i=0;for(auto a:args)d.args[i++]=a;
-        const auto cur=s.current();for(unsigned k=0;k<64;++k)d.matrix[k]=cur.u8(k);
+        vehicle_draw_matrix_capture(d,s);
         c.draws->push_back(d);
     }
     std::uint32_t svc(std::uint32_t pc,std::initializer_list<std::uint32_t> args={}){return call(c,pc,args);}
@@ -706,7 +716,7 @@ struct Draw {
         else if(!m.u32(0x842040u))leaf(0x405360u,{id,1,0,colour,b,0});
         else leaf(0x4056d0u,{id,m.u32(0x84203cu),colour,b});
     }
-    // 4AD410 (EAX = id; VM prologue = mov ecx,[842038]); 4ADA30 inlines it.
+    // 4AD410 (EAX = id; mov ecx,[842038]); 4ADA30 inlines it.
     void plain(std::uint32_t id){
         if(!m.u32(0x842038u))leaf(0x405360u,{id,0,0,0,None,0});
         else if(!m.u32(0x842040u))leaf(0x405360u,{id,1,0,0,None,0});
@@ -753,7 +763,7 @@ struct Draw {
         else{const std::int32_t k=std::int32_t(std::int8_t(m.u8(car+0xc35)))*5+bl;object(m.u32(0x5c460cu+std::uint32_t(k)*4u),0x683a30u,m.u8(car+0x12));}
         pop();
     }
-    // 4AD880 ([esp+4] = descriptor, ESI = car; VM at 4AD8A2 = mov bl,[esi+328])
+    // 4AD880 ([esp+4] = descriptor, ESI = car; 4AD8A2: mov bl,[esi+328])
     void lamp_4ad880(std::uint32_t car,std::uint32_t d){
         if(!(m.u8(car+4)&0x20u))return;
         if(!(svc(0x4957f0u)&0xffu))return;
@@ -790,12 +800,12 @@ struct Draw {
         if(m.u32(d+0x44)!=None){push();translate(d+0x48);driving::pc_matrix_rotate_x(s,a);plain(m.u32(d+0x44));pop();}
         if(m.u32(d+0x54)!=None){push();translate(d+0x58);driving::pc_matrix_rotate_y(s,KPi);driving::pc_matrix_rotate_x(s,b);plain(m.u32(d+0x54));pop();}
     }
-    // Brake glow (descriptor +4): 4056D0 with max(1 - +2DC, 6281F0) while +2C8 > 0.
-    void glow(std::uint32_t car,std::uint32_t id){
+    // The model descriptor points to a textured shadow footprint.
+    void ground_shadow(std::uint32_t car,std::uint32_t id){
         if(id==None)return;
         if(!jbe(m.f32(car+0x2c8),0.f)){
             float v=K1-m.f32(car+0x2dc);
-            if(!(KGlowMin<v)&&!std::isnan(v))v=KGlowMin;          // COMISS 6281F0,v ; JB keeps v (also unordered)
+            if(!(KShadowMin<v)&&!std::isnan(v))v=KShadowMin;      // COMISS 6281F0,v ; JB keeps v (also unordered)
             std::uint32_t u;std::memcpy(&u,&v,4);
             leaf(0x4056d0u,{id,u,0,None});
         }else leaf(0x405360u,{id,0,0,0,None,0});
@@ -818,7 +828,7 @@ struct Draw {
         pop();
     }
     // 4ADBC0 (LOD 0) / 4ADD80 (LOD 1) / 4ADF00 (LOD 2..4 via 4AE030/4AE070/4AE0B0,
-    // VM prologue at 4ADF06 = lea eax,[ebx+F0]).
+    // 4ADF06: lea eax,[ebx+F0]).
     void model(std::uint32_t car,std::uint32_t lod){
         const std::uint32_t L=m.u32(lods(car)+lod*4u);
         const std::uint32_t d=m.u32(L),d2=m.u32(L+4);
@@ -832,8 +842,8 @@ struct Draw {
         lamp_4ad880(car,d);
         pop();
         if(lod==0u){
-            if(m.u32(d+4)!=None){push();translate3(0.f,KLift,0.f);glow(car,m.u32(d+4));pop();}
-        }else glow(car,m.u32(d+4));
+            if(m.u32(d+4)!=None){push();translate3(0.f,KLift,0.f);ground_shadow(car,m.u32(d+4));pop();}
+        }else ground_shadow(car,m.u32(d+4));
         if(near)wheels_4ad530(car,d);
         if(d2)second(car,d2,near,lod==0u);
     }
@@ -868,11 +878,53 @@ void heart_item_draw_4ae386(Draw& d,std::uint32_t car){
     d.leaf(0x4044c0u,{});
     d.pop();                                                                     // 40A010
 }
-// 4AE0F0 (ESI = car), offline path (the network draws are refused).
+// 4AE19B / 4AE249 (the C2C request manager's cars, +D14 = 5 / 4): an object 1400000 spinning by the
+// frame count +D18 in the car's matrix (409F90 done by the caller), type 5 bobbing 1 + sin/4 at 0.075,
+// type 4 bobbing 7 + sin/2 and rocking at 0.2 with three 1EE0010 rings (1.2 x 1.3, 0.8 x 1, 1).
+void request_item_draw_4ae19b(Draw& d,std::uint32_t car,bool ring){
+    auto& m=d.m;
+    using driving::X87;using driving::x87_float;
+    const std::int32_t n=m.i32(car+0xd18);
+    const float phase=(float(n)*0.00833333377f)*6.28318548f;                    // [5C4744] [5A29DC]
+    const X87 wave=driving::x87_sin(X87(phase));                                // 449360
+    if(!ring){
+        const float y=x87_float(wave*X87(0.25f));                               // [628088]
+        driving::pc_matrix_rotate_y(d.s,(float(n)*0.0166666675f)*3.92699099f);  // [6280E8] [5C4740], 40A410
+        d.translate3(0.0f,x87_float(X87(y)+X87(1.0f)),0.0f);                    // 40A290
+        d.scale3(0.075f,0.075f,0.075f);                                          // 40A360
+        d.leaf(0x4044a0u,{});d.leaf(0x4044e0u,{8});
+        d.leaf(0x405360u,{0x1400000u,0,0,0,None,0});
+        d.leaf(0x4044c0u,{});d.pop();                                            // 40A010
+        return;
+    }
+    const float y=x87_float(wave*X87(0.5f));                                    // [628064]
+    const float roll=x87_float(driving::x87_cos(X87(n)*X87(0.0333333351f)*X87(3.14159274f))*X87(0.0392699093f));   // fild [5A91BC] [6280C8] fcos [5C473C]
+    driving::pc_matrix_rotate_z(d.s,roll);                                      // 40A440
+    driving::pc_matrix_rotate_y(d.s,(float(n)*0.0166666675f)*2.3561945f);       // [6280E8] [5C4738], 40A410
+    d.translate3(0.0f,x87_float(X87(y)+X87(7.0f)),0.0f);                        // [5B4434], 40A290
+    d.scale3(0.2f,0.2f,0.2f);
+    d.leaf(0x4044a0u,{});d.leaf(0x4044e0u,{8});
+    d.leaf(0x405360u,{0x1400000u,0,0,0,None,0});
+    d.scale3(1.2f,1.3f,1.2f);d.leaf(0x405360u,{0x1ee0010u,0,0,0,None,0});
+    d.scale3(0.8f,1.0f,0.8f);d.leaf(0x405360u,{0x1ee0010u,0,0,0,None,0});
+    d.scale3(1.0f,1.0f,1.0f);d.leaf(0x405360u,{0x1ee0010u,0,0,0,None,0});
+    d.leaf(0x4044c0u,{});d.pop();
+}
+// 4AE0F0 (ESI = car). With the C2C request manager active (55A930): its cars of type +D14 2 / 3 are
+// not drawn, types 1 / 4 / 5 are its items (1 as the Heart Attack item).
 void other_car_draw_4ae0f0(PcRaceContext& c,std::uint32_t car){
     Draw d(c);auto& m=c.m;
-    if(m.u32(0x7f94c0u)!=0u)throw std::runtime_error("4AE0F0: network car draw (55A930) not ported");
-    if(m.u32(0x780258u)==2u&&(m.u32(car+0xc5c)&0x80000u)){heart_item_draw_4ae386(d,car);return;}
+    const bool manager=m.u32(0x7f94c0u)!=0u;
+    const std::uint32_t type=manager?m.u32(car+0xd14):0u;
+    if(manager&&(type==2u||type==3u))return;
+    // 4AE124: the variant-2 heart item (+C5C & 80000) or a request item type 1 / 4 / 5 -> 4AE15D
+    const bool heart=m.u32(0x780258u)==2u&&(m.u32(car+0xc5c)&0x80000u);
+    if(heart||(manager&&(type==1u||type==4u||type==5u))){
+        if(!manager||type==1u){heart_item_draw_4ae386(d,car);return;}             // 4AE386 (its 409F90 is 4AE15D's)
+        d.push_load(car+0xb0);                                                   // 409F90
+        if(type==4u||type==5u){request_item_draw_4ae19b(d,car,type==4u);return;}
+        d.leaf(0x4044c0u,{});d.pop();return;                                     // 4AE427: another type with the heart flag
+    }
     std::uint32_t flags=m.u32(car+4);
     float saved=0.f;std::uint32_t was40=0;
     if(flags&4u){
@@ -886,7 +938,34 @@ void other_car_draw_4ae0f0(PcRaceContext& c,std::uint32_t car){
         if(!(K1<=alpha)&&!std::isnan(alpha)){m.put32(0x842040u,1);m.putf(0x84203cu,alpha);}   // FCOMIP 1.0,alpha; JBE
     }
     const std::uint32_t list=d.lods(car);
-    const auto lod=std::int32_t(std::int8_t(m.u8(car+0x328)));
+    const auto natural_lod=std::int32_t(std::int8_t(m.u8(car+0x328)));
+    auto lod=natural_lod;
+    // Port: disable_vehicle_lods (enhancements/tweaks.hpp): LOD 0 at 4AE4E9 when the car has it.
+    if((platform::gameplay_diag::wireframe_all()||enhancements::tweak_on(enhancements::Tweak::DisableVehicleLods))&&m.u32(list)){
+        lod=0;
+        if(!platform::gameplay_diag::wireframe_all()&&g_vehicle_detail_distance>0.f&&natural_lod>=0&&natural_lod<=4&&m.u32(list+std::uint32_t(natural_lod)*4u))
+            lod=performance_vehicle_lod(natural_lod,true,true,true,m.f32(car+0x300),g_vehicle_detail_distance);
+    }
+    const bool original_shadow_range=OR2_ENV_ON("OR2_TRAFFIC_SHADOW_RANGE_OFF");
+    const unsigned shadow_alpha=!enhancements::tweak_on(enhancements::Tweak::TrafficShadows)?0u:
+        original_shadow_range?0x5fu:traffic_shadow_alpha(m.f32(car+0x300),float(enhancements::tweak_traffic_shadow_distance()));
+    if(shadow_alpha&&!(m.u32(car+4)&0x40u)&&natural_lod>=0&&natural_lod<4&&
+       (!original_shadow_range||m.f32(car+0x300)>-100.f)&&
+       enhancements::tweak_on(enhancements::Tweak::TrafficShadows)){
+        const auto first=m.u32(list);
+        if(first){
+            const auto body=m.u32(first),trailer=m.u32(first+4);
+            const auto body_id=m.u32(body+0x98),trailer_id=trailer?m.u32(trailer+0x64):None;
+            const bool articulated=body_id!=None&&trailer_id!=None;
+            d.push();d.scale3(1.1f,1.1f,1.1f);
+            if(body_id!=None)d.leaf(PcRaceTrafficShadow,{body_id,shadow_alpha,articulated?1u:0u});
+            if(trailer){
+                d.multiply(car+0xc90);
+                if(trailer_id!=None)d.leaf(PcRaceTrafficShadow,{trailer_id,shadow_alpha,articulated?2u:0u});
+            }
+            d.pop();
+        }
+    }
     d.leaf(0x4052b0u,{});
     if(lod>=0&&lod<=4&&m.u32(list+std::uint32_t(lod)*4u))d.model(car,std::uint32_t(lod));
     if(m.u32(0x842040u)){
@@ -936,6 +1015,9 @@ void ghost_car_display_4ae5f0(PcRaceContext& c,std::uint32_t car){
     else if(m.u8(car+4)&0x40u)draw=true;
     else draw=gap<0x3c&&gap>-3;
     if(!draw)return;
+    // Port (FSR / DLSS motion vectors): the car's draws keep their identity from
+    // frame to frame by their owner, not by their moving world matrix (enhancements/fsr_motion.hpp).
+    const enhancements::FsrOwnerScope temporal(reinterpret_cast<const void*>(std::uintptr_t(car)));
     d.push_load(car+0xb0);
     d.leaf(0x4044a0u,{});d.leaf(0x4044e0u,{9});
     other_car_draw_4ae0f0(c,car);

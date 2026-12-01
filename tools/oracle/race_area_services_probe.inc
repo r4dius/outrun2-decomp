@@ -15,7 +15,7 @@ if(only=="race_area_services_probe"){
     using namespace outrun::platform;
     constexpr unsigned base=0x3ac00000u,stubs=base,stream=base+0x10000u,cursor=base+0xfff0u,sizew=base+0xfff4u,mallocw=base+0xfff8u;
     constexpr unsigned freew=base+0xffecu,heap=base+0x40000u,slotg=0x7d34d0u,path=base+0x30000u,bank=base+0x80000u;
-    map_at(base,0x100000,PROT_READ|PROT_WRITE|PROT_EXEC);map_original_arithmetic_bridge(file);
+    map_at(base,0x100000,PROT_READ|PROT_WRITE|PROT_EXEC);
     {   unsigned restored=0;const std::size_t text_file=pe_file_offset(file,0x401000u);
         for(std::uint32_t a=0x401000u;a<0x401000u+0x194881u;a+=0x100u){
             const std::size_t n=std::min<std::size_t>(0x100u,0x401000u+0x194881u-a);

@@ -13,8 +13,8 @@
     for(auto page:{0x7d3000u,0x799000u,0x79f000u,0x80f000u,0x64e000u,0x7c2000u,0x7f1000u,0x7f8000u,0x7f9000u,0x842000u,0x655000u,0x780000u})
         if(mprotect(reinterpret_cast<void*>(page),0x1000u,PROT_READ|PROT_WRITE))throw std::runtime_error("mission race globals protection");
     RaceAssetPack races;std::string error;
-    if(!load_race_asset_pack_file("../OutRun2006 Coast 2 Coast (FXT)/Scripts/bin/Races.bin",races,&error)&&
-       !load_race_asset_pack_file("../../OutRun2006 Coast 2 Coast (FXT)/Scripts/bin/Races.bin",races,&error))throw std::runtime_error(error);
+    if(!load_race_asset_pack_file(oracle_asset_path("Scripts/bin/Races.bin").c_str(),races,&error)&&
+       !load_race_asset_pack_file(oracle_asset_path("Scripts/bin/Races.bin").c_str(),races,&error))throw std::runtime_error(error);
     if(races.race_count*0x44u>0x8000u)throw std::runtime_error("Races.bin too large for the fixture");
     std::memcpy(reinterpret_cast<void*>(rows),races.bytes.data()+races.races_offset,races.race_count*0x44);
     // Capture stubs: calls[16+8n] = {pc, value}; 424940 records its argument,
@@ -108,7 +108,7 @@
             prepare(0x496a30);run();
             // Native.
             MissionManagerServices s;s.races=&races;s.variant_780258=variant;
-            MissionRaceServices r;r.ui=&ui;r.car=cb;r.car_spec_134c=spec;r.camera=kb;r.matrices=&stack;
+            MissionRaceServices r{stack};r.ui=&ui;r.car=cb;r.car_spec_134c=spec;r.camera=kb;
             {const auto idx=std::int8_t(model);float v[3];std::memcpy(v,reinterpret_cast<void*>(0x5e0ac8+idx*12),12);r.model_offset_5e0ac8={v[0],v[1],v[2]};}
             r.racers=&racers;r.profile=&profile;r.voice=&voice;r.voice_services.time_842110=time;r.voice_services.busy_7f94c0=busy;r.voice_services.busy_7f95c4=busy?7u:0u;
             r.mode_78026c=mode;r.race_end_7d38f0=end;r.pause_8367bc=pause;

@@ -18,7 +18,7 @@ if(only=="ghost_car_probe"){
     if(argc<=7||std::string(argv[7])=="-")throw std::runtime_error("ghost car probe requires the pinned d3dx9_29.dll (D3DX rotations)");
     init_matrix_oracle_globals();wire_d3dx_imports(map_d3dx29(argv[7]));
     constexpr unsigned base=0x3b800000u,stubs=base,trace=base+0x4000u,values=base+0x8000u,Ghosts=base+0x10000u;
-    map_at(base,0x80000,PROT_READ|PROT_WRITE|PROT_EXEC);map_original_arithmetic_bridge(file);
+    map_at(base,0x80000,PROT_READ|PROT_WRITE|PROT_EXEC);
     {   // 466E50 (4671D0) uses D3DXMatrixInverse; its generic body imports msvcrt _finite.
         static const std::uint8_t finite_stub[]{0x8b,0x44,0x24,0x08,0x25,0x00,0x00,0xf0,0x7f,0x3d,0x00,0x00,0xf0,0x7f,0x0f,0x95,0xc0,0x0f,0xb6,0xc0,0xc3};
         std::memcpy(reinterpret_cast<void*>(stubs+0x3f00u),finite_stub,sizeof(finite_stub));

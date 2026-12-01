@@ -39,6 +39,7 @@ struct PcCrashEntryContext {
     Bytes reroute_ranges; // 5C2570, stage*64, signed16 inclusive endpoints
     PcImpactFeedback feedback;
     const PcCrashWreckerContext* wrecker=nullptr;
+    bool capture_without_crashes=false;
 };
 // Complete PC entries 0x004A2270 and 0x004A6EA0.  The legacy "candidate"
 // aliases are retained for source compatibility with r021-r024 tests.

@@ -10,13 +10,6 @@ included in this repository except the pad header in `sdl-pad/`.
 - [SDL PS5](https://github.com/ps5-payload-dev/SDL/tree/release-2.30.x-ps5),
   commit `ee4c47dc0d617b3bc8f35108f9956baf228a1322`: pad ABI header copied
   unchanged into `sdl-pad/`, with its zlib licence.
-- [PS5 OpenGL SDK 1.0.0](https://github.com/blackbearreloaded/ps5-opengl/releases/tag/v1.0.0),
-  SHA-256 f93643c04c843d56143b00951df1f8042ea7706ae9f19e4e9abf158e1ead77c5:
-  GL/EGL, Mesa and PSBC; PS5 integration GPL-3.0-or-later, other licences
-  in the SDK.
-- [PS5 native app boilerplate](https://github.com/blackbearreloaded/ps5-native-app-boilerplate),
-  commit `a93e1d677f55a9967de5608cdbe9c5ded6b66e81`, GPL-3.0-or-later: CRT,
-  ELF/FSELF converter and libc of the native title.
 - [LibProsperoPkg](https://github.com/SvenGDK/LibProsperoPKG), commit
   `748eabf`: package builder of the PS5 build
   (`tools/ps5_pkg`).
@@ -35,8 +28,4 @@ included in this repository except the pad header in `sdl-pad/`.
 `tools/setup_ps5_vulkan.sh` checks out these exact revisions outside the source
 tree. `tools/build_ps5_vulkan.sh` uses the upstream RADV link recipe, avoiding
 a second zlib implementation, and includes the native CRT/runtime and media
-compatibility functions. Its delivery includes driver provenance and licences.
-
-`tools/build_ps5_native.sh` adapts the boilerplate to this title: its
-identity (PPSA99106), entry point and log, TLS and assert shims, the static
-SDL / media / libc++ link group, AGC imports and allocator wrappers.
+compatibility functions. Its delivery includes the licences.

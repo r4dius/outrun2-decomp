@@ -1,12 +1,19 @@
+#include "platform/pc_scene_services.hpp"
+#include "platform/pc_effect_pipeline.hpp"
+#include "platform/pc_render_texture_state.hpp"
+#include "platform/pc_render_raster.hpp"
+#include "platform/render_worker.hpp"
 #include "platform/rob_flag.hpp"
 #include "platform/rob_osage.hpp"
 #include "platform/pc_pmt_loader.hpp"
 #include "platform/race_particles.hpp"
+#include "platform/pc_typed_particles.hpp"
 #include "driving/pc_d3dx.hpp"
 #include "driving/pc_matrix_stack.hpp"
 #include "driving/pc_x87.hpp"
 #include <algorithm>
 #include <array>
+#include <cstddef>
 #include <cstring>
 #include <stdexcept>
 #include "driving/service_hole.hpp"
@@ -20,7 +27,11 @@ constexpr std::uint32_t NodeSize=0x5cu,VertexSize=0x28u;
 // 73771C 0.0027222 (gravity), 628064 0.5.
 constexpr std::uint32_t A73772c[3]={0x3e158106u,0x3e3851ecu,0x3be56042u},B737738[3]={0x3e333333u,0x3f2e147bu,0x3c75c28fu};
 const float One737720=1.0f,One737724=1.0f,Gravity73771c=0.0027222000062465668f,Half628064=0.5f;
+#if defined(__GNUC__)||defined(__clang__)
 #define OR2_PC_RECORD struct __attribute__((may_alias))
+#else
+#define OR2_PC_RECORD struct   // MSVC: no type-based alias optimisation
+#endif
 // Cloth node (0x5C, 95B27C + (row*5 + column)*0x5C).
 OR2_PC_RECORD ClothNode {
     std::uint32_t edges;         // +00 1 up, 2 down, 4 left, 8 right neighbours
@@ -187,8 +198,19 @@ void rob_flag_init_402100(PcRaceContext& c){
 }
 void rob_flag_ctrl_402140(PcRaceContext& c){
     auto& m=c.m;
-    std::uint8_t* cloth=m.at(PcRobFlagState::ClothBase,PcRobFlagState::ClothEnd-PcRobFlagState::ClothBase,true);
-    std::uint32_t cols,rows;std::memcpy(&cols,cloth+4,4);std::memcpy(&rows,cloth+8,4);
+    // The node grid is +4 columns x +8 rows from +C: the whole grid is taken from the guest memory
+    // (a grid larger than 95B270..95BF20 runs on into whatever is mapped after it, as in the
+    // original; an unmapped span faults there). A down spring (edge flag 2) of the last row reads
+    // the node one row below the grid: that read goes through the guest memory too.
+    const std::uint32_t cols=m.u32(PcRobFlagState::ClothBase+4u),rows=m.u32(PcRobFlagState::ClothBase+8u);
+    const std::uint64_t grid=0xcu+std::uint64_t(std::max(std::int32_t(cols),0))*std::uint64_t(std::max(std::int32_t(rows),0))*sizeof(ClothNode);   // signed counts (jl)
+    const std::uint64_t span=std::max<std::uint64_t>(PcRobFlagState::ClothEnd-PcRobFlagState::ClothBase,grid);
+    std::uint8_t* cloth=m.at(PcRobFlagState::ClothBase,span>0x1000000u?0xffffffffu:std::uint32_t(span),true);
+    const auto below=[&](const ClothNode* at,float* out)->const float*{   // n[cols].pos
+        const std::uint64_t off=std::uint64_t(reinterpret_cast<const std::uint8_t*>(at+cols)-cloth)+offsetof(ClothNode,pos);
+        if(off+12u<=span)return at[cols].pos;
+        for(std::uint32_t i=0;i<3u;++i)out[i]=m.f32(PcRobFlagState::ClothBase+std::uint32_t(off)+i*4u);
+        return out;};
     float scale;std::memcpy(&scale,cloth+0xcac,4);                      // wind scale
     ClothNode* n=reinterpret_cast<ClothNode*>(cloth+0xc);
     const float* wind=reinterpret_cast<const float*>(m.at(0x95aeb8u,12));   // never written (0)
@@ -215,7 +237,7 @@ void rob_flag_ctrl_402140(PcRaceContext& c){
             P[2]=x87_float(X87(wind[2])+X87(P[2]));
             const float L[3]={ox,oy,oz};
             const std::uint32_t f=n->edges&0xffu;
-            if(f&2u)spring_401720(P,n[cols].pos,L,n->length_down);
+            if(f&2u){float q[3];spring_401720(P,below(n,q),L,n->length_down);}
             if(f&4u)spring_401720(P,n[-1].pos,L,x87_float(X87(bias)+X87(n->length_left)));
             if(f&8u)spring_401720(P,n[1].pos,L,x87_float(X87(bias)+X87(n->length_right)));
             spring_401720(P,(n-cols)->pos,L,n->length_up);
@@ -235,24 +257,39 @@ std::uint32_t rob_flag_texture_401b80(PcPmtResources& r){
 }
 void rob_flag_draw_401b80(PcRobFlagDraw& f,std::uint32_t vertices,std::uint32_t indices,std::uint32_t cols,std::uint32_t rows){
     auto& d=f.d;
-    auto rs=[&](std::uint32_t s,std::uint32_t v){if(d.get_render_state(s)!=v)d.set_render_state(s,v);};
-    auto ss=[&](std::uint32_t s,std::uint32_t t,std::uint32_t v){if(d.get_sampler_state(s,t)!=v)d.set_sampler_state(s,t,v);};
-    auto tss=[&](std::uint32_t s,std::uint32_t t,std::uint32_t v){if(d.get_texture_stage_state(s,t)!=v)d.set_texture_stage_state(s,t,v);};
-    d.set_texture(0,f.texture);
+    // With the render worker a main-thread read would wait for the scene it still draws: the
+    // setters are queued behind it, so "get; if different set" becomes a plain set (same state).
+    const bool on_worker_queue=render_worker_running()&&!render_worker_thread();
+    auto rs=[&](std::uint32_t s,std::uint32_t v){if(on_worker_queue||pc_get_render_state(d,s)!=v)pc_set_render_state(d,s,v);};
+    auto ss=[&](std::uint32_t s,std::uint32_t t,std::uint32_t v){if(on_worker_queue||pc_get_sampler_state(d,s,t)!=v)pc_set_sampler_state(d,s,t,v);};
+    auto tss=[&](std::uint32_t s,std::uint32_t t,std::uint32_t v){if(on_worker_queue||pc_get_texture_stage_state(d,s,t)!=v)pc_set_texture_stage_state(d,s,t,v);};
+    pc_set_texture(d,0,f.texture);
     // Material: diffuse = ambient = emissive = [737728] (0xFFC0C0C0) / 255
     // (628BC), specular 0, power 1.
     const std::uint32_t colour=0xffc0c0c0u;
     const float k=0.003921568859368563f;
     const float r=float((colour>>16)&0xffu)*k,g=float((colour>>8)&0xffu)*k,b=float(colour&0xffu)*k,a=float(colour>>24)*k;
     const float material[17]={r,g,b,a, r,g,b,a, 0,0,0,0, r,g,b,a, 1.f};
-    d.set_material(material);
+    if constexpr(render::typed::native_renderer_required)
+        pc_scene_effect_lighting().material=pc_effect_material(material);
+    else d.set_material(material);
     // 41B5C0.
-    for(const auto& s:ParticleSavedStates41b5c0)f.save.put32(s[1],d.get_render_state(s[0]));
-    for(std::uint32_t t=0;t<4;++t)f.save.put32(0x8a92d0u+t*4,d.get_texture(t));
+    // With the render worker, the save and the restore (41B7A0) are worker commands in
+    // order with the draw: no drain to read the states (the saved words are only read back below).
+    constexpr std::size_t SavedCount=sizeof(ParticleSavedStates41b5c0)/sizeof(ParticleSavedStates41b5c0[0]);
+    static std::uint32_t worker_rs[SavedCount],worker_tex[4];
+    const bool queued=render_worker_running()&&!render_worker_thread();
+    PcSceneServices* dev=&d;
+    if(queued)render_worker_submit([dev]{std::size_t i=0;for(const auto& s:ParticleSavedStates41b5c0)worker_rs[i++]=pc_get_render_state(*dev,s[0]);
+        for(std::uint32_t t=0;t<4;++t)worker_tex[t]=pc_get_texture(*dev,t);});
+    else{
+    for(const auto& s:ParticleSavedStates41b5c0)f.save.put32(s[1],pc_get_render_state(d,s[0]));
+    for(std::uint32_t t=0;t<4;++t)f.save.put32(0x8a92d0u+t*4,pc_get_texture(d,t));
+    }
     ss(0,5,2);ss(0,6,2);ss(0,7,0);ss(0,1,3);ss(0,2,3);
     tss(0,0x18,0);tss(0,0xb,0);
     rs(0x1b,0);rs(0xab,1);rs(0x13,2);rs(0x14,1);rs(0x07,1);rs(0x0e,1);rs(0x0f,0);
-    d.set_pixel_shader(0);d.set_vertex_shader(0);d.set_fvf(0x1d2u);
+    pc_set_effect_pixel_shader(d,0);pc_set_effect_vertex_shader(d,0);pc_set_effect_fvf(d,0x1d2u);
     rs(0x16,1);rs(0x89,1);rs(0x1c,0);rs(0x1d,1);
     const std::uint32_t n=(cols+1u)*(rows-1u)*2u;
     const std::uint32_t count=n-4u,used=n-2u;
@@ -261,13 +298,18 @@ void rob_flag_draw_401b80(PcRobFlagDraw& f,std::uint32_t vertices,std::uint32_t 
     const std::uint8_t* ip=f.mesh.at(indices,std::size_t(index_count)*2u);
     for(std::uint32_t i=0;i<index_count;++i){std::uint16_t x;std::memcpy(&x,ip+i*2u,2);top=std::max<std::uint32_t>(top,x);}
     const std::uint8_t* vp=f.mesh.at(vertices,std::size_t(top+1u)*0x28u);
-    d.draw_indexed_primitive_up(5,0,used,count,ip,0x65u,vp,0x28u);
+    if(f.typed)typed_particles::recorder().draw_indexed(d,f.typed,0u,false,5,count,ip,vp,top+1u,0x28u);
+    else if constexpr(!render::typed::native_renderer_required)d.draw_indexed_primitive_up(5,0,used,count,ip,0x65u,vp,0x28u);
     // 41B7A0.
+    if(queued)render_worker_submit([dev]{std::size_t i=0;for(const auto& s:ParticleSavedStates41b5c0)pc_set_render_state(*dev,s[0],worker_rs[i++]);
+        for(std::uint32_t t=0;t<4;++t){const std::uint32_t tex=worker_tex[t];pc_set_texture(*dev,t,tex);if(tex)pc_release_texture_reference(*dev,tex);worker_tex[t]=0;}});
+    else{
     for(const auto& s:ParticleSavedStates41b5c0)rs(s[0],f.save.u32(s[1]));
     for(std::uint32_t t=0;t<4;++t){
         const std::uint32_t tex=f.save.u32(0x8a92d0u+t*4);
-        d.set_texture(t,tex);
-        if(tex){d.release(tex);f.save.put32(0x8a92d0u+t*4,0);}
+        pc_set_texture(d,t,tex);
+        if(tex){pc_release_texture_reference(d,tex);f.save.put32(0x8a92d0u+t*4,0);}
+    }
     }
     if(f.render_global){f.render_global(0x89ede0u,0);f.render_global(0x89ede8u,0);}else outrun::driving::service_hole("rob_flag_draw_401b80","f.render_global");
 }

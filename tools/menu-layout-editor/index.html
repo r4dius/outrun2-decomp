@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OutRun · Pause menu layout editor</title><link rel="stylesheet" href="editor.css">
+<body>
+<header><div class="brand"><span class="mark">OR</span><div>Menu workshop<small>OutRun · In-race menus</small></div></div><div class="tools"><a href="/lettering">Menu lettering editor</a>
+<select id="menu-set" aria-label="Menu version"><option value="current">Current game</option><option value="settings-mockup">Settings mockup</option><option value="platform-settings">Platform settings proposal</option><option value="pause-direct">Direct pause proposal</option></select>
+<select id="platform" aria-label="Platform" hidden></select><button id="approve-platform" hidden>Approve platform</button>
+<label id="refresh-context" hidden>Output Hz <input id="preview-refresh" type="number" min="30" max="1000" value="120" style="width:64px" aria-label="Preview output refresh in Hz"></label>
+<select id="resolution" aria-label="Preview resolution"><option value="1280,720">720p · 1280 × 720</option><option value="1920,1080">1080p · 1920 × 1080</option><option value="3840,2160">4K · 3840 × 2160</option><option value="640,480">Original · 640 × 480</option></select>
+<select id="zoom" aria-label="Preview zoom"><option value="1">100% · actual pixels</option><option value="fit">Fit to workspace</option><option value=".5">50%</option><option value="2">200%</option></select>
+<select id="buttons" aria-label="Controller artwork"><option value="ps">PlayStation</option><option value="xbox">Xbox</option><option value="switch">Switch</option></select>
+<button id="full">Full screen</button><button id="export">Export layout</button><button class="primary" id="save">Save</button></div></header>
+<div class="app"><aside class="navigation"><p id="platform-note" class="notice" hidden></p><div class="eyebrow">MENUS</div><div id="menu-list"></div><div class="eyebrow">COMPONENTS</div><div id="objects"></div>
+<div class="nav-bottom"><button id="import">Import layout…</button><input id="import-file" type="file" accept=".json" hidden><button id="reset">Restore original layout</button><label class="file-button">Background image…<input id="background" type="file" accept="image/*" hidden></label><button id="clear-bg">Clear background</button></div></aside>
+<main><div class="stage-toolbar"><div id="crumb">Pause</div><div><button id="back">← Back</button><button id="mode" aria-pressed="true">Edit objects</button><button id="show-original" aria-pressed="false">Show original</button><label><input id="transitions" type="checkbox" checked> Transitions</label><label><input id="guides" type="checkbox" checked> Guides</label><label><input id="baseline" type="checkbox"> Original overlay</label><button id="capture">Save PNG</button></div></div>
+<div id="viewport"><div id="canvas-wrap"><canvas id="preview" width="1280" height="720"></canvas><div id="resize-handle" hidden></div></div></div>
+<div class="statusbar"><span id="status">Starting native renderer…</span><span id="dimensions"></span></div>
+<div class="help">↑ ↓ Select row · ← → Preview value · Enter / double-click Open · Esc Back · Select Rows and drag to move the backgrounds - Alt-drag also moves all rows</div></main>
+<aside class="inspector"><div class="eyebrow">INSPECTOR</div><h2 id="object-name">Window</h2><p id="object-description"></p>
+<label class="scope-label">Apply changes to<select id="scope"><option value="family">This menu family</option><option value="global">All menus</option><option value="menu">Only this menu</option></select></label><p class="scope-help" id="scope-help"></p>
+<div id="fields"></div><button id="uniform" class="wide">Use this layout for all menus</button><p class="notice">All rows share the same geometry. Menu-specific exceptions are kept separately. Preview values do not change your game settings.</p>
+<details><summary>Recent changes</summary><div id="changes"></div></details></aside></div>
+<div id="toast" role="status"></div><script type="module" src="editor.js"></script></body></html>

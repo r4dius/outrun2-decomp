@@ -14,8 +14,8 @@
 //   406DB0 exists: ECX = save object (name at +0), returns 0/1
 //   406E50 read / 406C50 write: ECX = save object, args {buffer, size}
 //     (the PC passes the size in EBX); return the PC status (0 = done)
-//   48B320 -> [656234] (TA course code), 466340 network ghost (unported:
-//     the service must refuse it).
+//   48B320 -> [656234] (TA course code). The downloaded online ghost
+//     (466340) is read from the record table 65F0C0 (672DF0 id, 672E08 data).
 // The CRT sprintf calls (5802DD) are done here with the same formats.
 #include "platform/race_area.hpp"
 #include <array>
@@ -33,7 +33,7 @@ struct PcGhostState {
     std::vector<std::uint8_t> table;                    // EXE boot image, then 416610
     std::array<std::uint8_t,WordsEnd-WordsBase> words{};
     std::array<std::uint8_t,QueueEnd-QueueBase> queue{};
-    std::array<std::uint8_t,2> bytes_64bfec{};              // 64BFEC playback flag, 64BFED course code
+    std::array<std::uint8_t,2> bytes_64bfec{{0x01,0xff}};   // 64BFEC playback flag, 64BFED course code (.data boot 1 / 0xFF)
     PcGhostState();
     void map(PcRaceMemory& m){
         m.map(BlockBase,block.data(),block.size());m.map(TableBase,table.data(),table.size());
@@ -44,8 +44,7 @@ struct PcGhostState {
 void ghost_map_tables(PcRaceMemory&);
 // 416610: record offsets/files of the 404 save records (4162D0 at boot).
 void ghost_save_layout_416610(PcRaceMemory&);
-// 416700(a0..a6): request the GHOST%02d.DAT file of a record (VM entry =
-// sub esp,0x108). Returns the record index or -1 when a file is loaded.
+// 416700(a0..a6): request the GHOST%02d.DAT file of a record (sub esp,0x108). Returns the record index or -1 when a file is loaded.
 std::uint32_t ghost_save_open_416700(PcRaceContext&,const std::array<std::uint32_t,7>& args);
 // 423030 (ECX = save object, EAX = size, [esp+4] = name): returns AL.
 std::uint32_t ghost_save_load_423030(PcRaceContext&,std::uint32_t object,std::uint32_t size,std::uint32_t name);
@@ -68,6 +67,8 @@ void ghost_init_467ac0(PcRaceContext&);
 void ghost_load_4686c0(PcRaceContext&);
 // 467340(code, slot, flag): one playback record into slot.
 void ghost_load_record_467340(PcRaceContext&,std::uint32_t code,std::uint32_t slot,std::uint32_t flag);
+// 466340(slot, flag): the downloaded online ghost (record table 672E08) taken for the slot.
+void ghost_download_466340(PcRaceContext&,std::uint32_t slot,std::uint32_t flag);
 void ghost_path_466be0(PcRaceContext&,std::uint32_t buffer,std::uint32_t code,std::uint32_t kind);
 void ghost_total_time_466460(PcRaceMemory&,std::uint32_t ghost);
 void ghost_trim_467260(PcRaceMemory&,std::uint32_t ghost);

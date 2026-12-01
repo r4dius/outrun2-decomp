@@ -18,9 +18,9 @@ bool frontend_scroll_text_init_4edaf0(driving::Bytes,const FrontendFont&,
 bool frontend_scroll_text_draw_4edb90(driving::Bytes,const FrontendFont&,
     std::vector<FrontendGlyph>&);
 // 4EDCF0 replaces the text only (width +10 measured with flag 0x100, length
-// +18, scroll +C/+20 reset); position, limit, layer and colour are kept. Its
-// head is a protection gateway: the width font is not visible, font 9 is the
-// one every caller (key-44 options) has active.
+// +18, scroll +C/+20 reset); position, limit, layer and colour are kept. The
+// width (42C370 -> 42C480) is measured with the active font (956BA4..956BD4):
+// font 9, the one every caller (key-44 options) has active.
 bool frontend_scroll_text_set_4edcf0(driving::Bytes,const FrontendFont&,std::string_view);
 void frontend_scroll_text_move_4edcc0(driving::Bytes,int x,int y);       // +4 / +8
 void frontend_scroll_text_layer_4f1ce0(driving::Bytes,std::uint32_t);    // +0 (42CCB0 layer)
@@ -69,7 +69,12 @@ class FrontendChoiceList {
     const FrontendFontPack& fonts_;
     std::deque<std::array<std::uint8_t,PcFrontendChoiceRowBytes>> rows_;
     std::vector<std::array<std::uint32_t,3>> table_;
+    float bar_scale_{1.f};   // port: the row bars' width scale (set_bar_widen)
 public:
+    // Port (the widened options windows, enhancements::OptionsWiden): the selection / row bars
+    // stretched by `units` on each side, as the window around them (1:1 at 0).
+    void set_bar_widen(float units){bar_scale_=1.f+2.f*units/BarWidthUnits;}
+    static constexpr float BarWidthUnits=325.f;   // the row bar sprite's width (5CBF10 rows 1 / 2), 640x480 units
     FrontendChoiceList(driving::Bytes,FrontendUiResources&,const FrontendFontPack&);
     ~FrontendChoiceList();
     FrontendChoiceList(const FrontendChoiceList&)=delete;

@@ -1,6 +1,7 @@
 #pragma once
 #include "system/exe_image.hpp"
 #include "frontend_profiles.hpp"
+#include "extra_vehicle.hpp"
 #include <array>
 #include <cstdint>
 namespace outrun::platform {
@@ -36,19 +37,23 @@ inline constexpr std::array<std::int8_t,30> VehicleDefaultColours{{
     1,2,0,4,4,0,0,0,1,1,0,0,0,0,0,1,2,0,4,4,0,0,0,1,1,0,0,0,0,0}};
 alignas(16) inline std::int16_t VehicleColourUnlocks[30][8]{}; OR2_EXE_COPY(VehicleColourUnlocks,0x68EAC8u,0x1E0u);
 inline bool vehicle_resource_46bbe0(unsigned model,unsigned& resource){
+    if(model==ScudF40Model){resource=ScudF40Resource;return true;}
     if(model>=VehicleResourceIds.size())return false;
     resource=VehicleResourceIds[model];return true;
 }
-inline bool vehicle_unlocked_4c8f90(const PcLicense& profile,unsigned menu_index){
+inline bool vehicle_unlocked_4c8f90(const PcLicense& profile,unsigned menu_index,bool extra_available=false){
+    if(menu_index==ScudF40MenuIndex)return extra_available;
     if(menu_index>=VehicleMenuUnlocks.size())return false;
     if(menu_index<2)return true;
     const auto bit=unsigned(VehicleMenuUnlocks[menu_index]);
     return (profile[0x28+bit/8]&(1u<<(bit%8)))!=0;
 }
-inline bool vehicle_colour_unlocked_4c8fc0(const PcLicense& profile,unsigned menu_index,unsigned colour){
+inline bool vehicle_colour_unlocked_4c8fc0(const PcLicense& profile,unsigned menu_index,unsigned colour,bool extra_available=false){
+    if(menu_index==ScudF40MenuIndex)return extra_available&&colour==0u;
     if(menu_index>=30||colour>=8)return false;
     const auto bit=VehicleColourUnlocks[menu_index][colour];
     if(bit<0)return bit==-1;
     return (profile[0x28+unsigned(bit)/8]&(1u<<(unsigned(bit)%8)))!=0;
 }
+inline unsigned vehicle_menu_model(unsigned index){return index==ScudF40MenuIndex?ScudF40Model:VehicleMenuModels.at(index);}
 }

@@ -1,4 +1,5 @@
 #include "platform/mission_manager.hpp"
+#include "enhancements/hud_widescreen.hpp"
 #include <cmath>
 #include <cstring>
 namespace outrun::platform {
@@ -237,8 +238,7 @@ void mission_manager_construct_ui_465160(MissionManagerState& m,FrontendUiResour
 }
 bool mission_project_495d90(MissionRaceServices& r,bool flag,float& x,float& y){
     if(r.camera.i8(0x34a)<=1){x=234.0f;y=108.0f;return true;}
-    if(!r.matrices){r.missing=0x495df7;return false;}
-    auto& st=*r.matrices;
+    auto& st=r.matrices;
     driving::CourseProbe v{r.model_offset_5e0ac8[0],r.model_offset_5e0ac8[1],r.model_offset_5e0ac8[2]};
     if(flag)v.x=v.x-0.699999988079071f;
     driving::pc_matrix_push_load(st,r.car.sub(0xb0,64));                   // 409F90
@@ -251,7 +251,7 @@ bool mission_project_495d90(MissionRaceServices& r,bool flag,float& x,float& y){
     if(1.1920928955078125e-07f>std::fabs(z))v={0,0,0};                        // fcomip: exact compare
     else{const float w=1.0f/(0.0f-z);const float wx=w*a0;const float wy=w*a1;v={wx*t.x,t.y*wy,z};}
     driving::pc_matrix_pop(st);                                             // 40A010
-    x=v.x;y=0.0f-v.y;return true;
+    x=enhancements::hud_projected_x(v.x);y=0.0f-v.y;return true;   // port: x on the 16:9 2D layer
 }
 bool mission_marker_495e90(MissionManagerState& m,const MissionManagerServices& s,MissionRaceServices& r){
     Race q{m,s,r};
@@ -334,6 +334,7 @@ bool mission_manager_control_496a30(MissionManagerState& m,MissionManagerService
     if(r.car.size()<0xdc0){r.missing=0x496a95;return false;}
     auto& car=r.car;
     if(m.countdown_836390!=0u){
+        enhancements::HudSidesScope right(enhancements::HudSides::Right);      // port: 16:9 speech bubbles (496AC7..496C6A)
         const auto cd=m.countdown_836390;
         if(cd==0x168u){
             if(!q.configure(m.ui_836590,0x2b0020,~0u,~0u,9,3,170.0f,20.0f,1.0f,4.0f,1.0f)||!q.motion(m.ui_836590))return false;
@@ -405,7 +406,7 @@ bool mission_manager_control_496a30(MissionManagerState& m,MissionManagerService
         break;}
     default:break;                                // 4, 5 and others: 49701D
     }
-    // 49701D protected test (cmp [780258],4): variant != 4 continues at 49702A.
+    // 49701D: cmp [780258],4: variant != 4 continues at 49702A.
     if(t==6u||t==1u){
         Bytes rc{nullptr,0};bool present{};if(!q.rival(rc,present))return false;
         auto v=std::int32_t(m.v83638c);

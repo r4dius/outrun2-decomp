@@ -162,7 +162,7 @@ bool coli_get_forward_polygon_number(const CourseCollisionTables& t,std::int32_t
         const auto n=count(t,8);
         if(static_cast<std::uint32_t>(i)>=static_cast<std::uint32_t>(n)-1u)return false;
         if(length(t,i+1)!=static_cast<std::int32_t>(here)+1)return false;
-        step=1; // Original .rld 0x103c0dc reads pinned literal 0x1039f00 == 1.
+        step=1; // 43E04F: mov ebx,1
     }
     if(!t.polygons_present)return false;
     const auto target=i+step;

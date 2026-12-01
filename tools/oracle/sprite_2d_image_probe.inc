@@ -9,7 +9,6 @@ if(only=="sprite_2d_image_probe"){
     // +0 stack word of sprite records excepted), heads, 956BF4, 95B220.
     using namespace outrun::platform;
     const bool inject=argc>6&&std::string(argv[6])=="inject-mismatch";
-    map_original_arithmetic_bridge(file);                  // 42D280's bridge 448102 reads [1039E80]
     for(std::uint32_t page=0x62f000u;page<0x98d000u;page+=0x1000u)mprotect(reinterpret_cast<void*>(page),4096,PROT_READ|PROT_WRITE);
     map_at(Pc2dNodeBase,0x30000,PROT_READ|PROT_WRITE);
     constexpr std::uint32_t Headers=0x3a820000u,TexArray=0x3a830000u,PoolPtr=0x3a831000u;

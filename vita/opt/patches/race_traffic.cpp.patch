@@ -1,0 +1,89 @@
+--- a/src/platform/race_traffic.cpp
++++ b/src/platform/race_traffic.cpp
+@@ -1,3 +1,4 @@
++#include "platform/vita_call_zones.hpp"   // Vita R18e: profiling zones (no behaviour change)
+ #include "platform/race_traffic.hpp"
+ #include "enhancements/frame_rate.hpp"
+ #include "enhancements/object_motion.hpp"
+@@ -1379,15 +1380,15 @@
+             else if(!(call(0x4b00e0u,{})&0xffu))racers_=false;
+         }
+         if(racers_){
+-            if(u8(0x802e08u)&1u)appear_47cf00();
+-            else{ranks_477510();order_477c90();}
+-            leader_477e00();
+-        }
+-        traffic_47eba0();
+-        pass_4791b0();
+-        lod_479500();
+-        gap_479580();
+-        chain_46e460();
++            if(u8(0x802e08u)&1u){OR2_PERF_ZONE("traffic 47EC00: 47CF00 appear");appear_47cf00();}
++            else{OR2_PERF_ZONE("traffic 47EC00: 477510 + 477C90 ranks");ranks_477510();order_477c90();}
++            {OR2_PERF_ZONE("traffic 47EC00: 477E00 leader");leader_477e00();}
++        }
++        {OR2_PERF_ZONE("traffic 47EC00: 47EBA0");traffic_47eba0();}
++        {OR2_PERF_ZONE("traffic 47EC00: 4791B0 pass");pass_4791b0();}
++        {OR2_PERF_ZONE("traffic 47EC00: 479500 lod");lod_479500();}
++        {OR2_PERF_ZONE("traffic 47EC00: 479580 gap");gap_479580();}
++        {OR2_PERF_ZONE("traffic 47EC00: 46E460 chain");chain_46e460();}
+     }
+     // 47CF00: catch-up on even frames (47CA40 walks out from the player's rank).
+     void appear_47cf00(){
+@@ -3772,7 +3773,7 @@
+         }
+         if(u8(w+8)&1u)return;
+         p32(w+0xc,u32(w+0xc)&0xffff7fffu);
+-        save_prev_4755c0(w);
++        {OR2_PERF_ZONE("traffic 47E780: 4755C0 save");save_prev_4755c0(w);}
+         p32(w+0xc5c,u32(w+0xc5c)&0xffffffcfu);
+         if(u32(0x78026cu)==0x10u&&std::uint8_t(call(0x456d60u,{}))>1u)lan_record_455150(w);
+         {
+@@ -3792,10 +3793,11 @@
+             return;
+         }
+         call(0x4a4010u,{w});
+-        ai_47e6c0(w);
++        {OR2_PERF_ZONE("traffic 47E780: 47E6C0 ai");ai_47e6c0(w);}
+         if((call(0x4b00d0u,{})&0xffu)&&i32(w)<i32(0x680ad4u)+8)
+             pf(w+0x1c4,driving::x87_float(callf(0x4b01a0u,{u32(w+0x1c4),u8(w+0xc36)})));
+-        if(!move_47bc00(w)){p32(w+0xc5c,u32(w+0xc5c)|0x11u);return;}
++        bool moved;{OR2_PERF_ZONE("traffic 47E780: 47BC00 move");moved=move_47bc00(w);}
++        if(!moved){p32(w+0xc5c,u32(w+0xc5c)|0x11u);return;}
+         const std::uint32_t mr=model_4866c0(i8(w+0x11));
+         {
+             const X87 t=fild_u32(u32(w+0x1f4))/X87(f32(0x5b3e08u+u32(w+0x324)*0x14u));
+@@ -3810,14 +3812,15 @@
+         p16(w+0x40,u16(w+0x40)+std::uint16_t(cvtt(smul(sdiv(f32(w+0x1c4),f32(mr+8)),K(0x6282c0u)))));
+         p16(w+0x44,u16(w+0x44)+std::uint16_t(cvtt(smul(sdiv(f32(w+0x1c4),f32(mr+8)),K(0x6282c0u)))));
+         call(0x4a25f0u,{w});
+-        if(u32(u32(u32(model_4866c0(i8(w+0x11))))+4))shadow_470360(w);
++        if(u32(u32(u32(model_4866c0(i8(w+0x11))))+4)){OR2_PERF_ZONE("traffic 47E780: 470360 shadow");shadow_470360(w);}
+         p32(w+0x1f4,ftol(x(w+0x1c4)*X87(K(0x5a460cu))));
+-        inside_470570(w);
+-        driving::calc_disp_steering_angle_46eb40(m.bytes(w,0x10f0));
+-        body_470760(w);
++        {OR2_PERF_ZONE("traffic 47E780: 470570 inside");inside_470570(w);}
++        {OR2_PERF_ZONE("traffic 47E780: 46EB40 steering");driving::calc_disp_steering_angle_46eb40(m.bytes(w,0x10f0));}
++        {OR2_PERF_ZONE("traffic 47E780: 470760 body");body_470760(w);}
+         call(0x4a2400u,{w});call(0x4a2650u,{w});call(0x4a2910u,{w});call(0x4a2130u,{w});call(0x4a2ee0u,{w});
+         if(u8(w+4)&1u)call(0x4a45f0u,{w});
+         if(!(u32(0x78026cu)==0x10u&&u32(0x780258u)==4u&&!(u8(w+4)&1u))){
++            OR2_PERF_ZONE("traffic 47E780: matrix 40A0D0");
+             push_unit();
+             rotate_y(word_radians(i16(w+0x2e)));rotate_x(word_radians(i16(w+0x2c)));rotate_z(word_radians(i16(w+0x30)));
+             get_40a0d0(w+0x70);
+@@ -6028,9 +6031,10 @@
+             if(u32(w+0x5c)!=u32(pl+0x5c))return 1;
+             if(!u32(w+0x5c)&&std::int32_t(i16(w+0x64))>=end_43d470(0))return 1;
+         }
+-        if(!target_47b600(w,E(4),E(0x28),E(0x14)))return 0;
+-        steer_475040(w,E(0x28),E(0x14));
+-        land_47ba30(w,E(4));
++        bool found;{OR2_PERF_ZONE("traffic 47BC00: 47B600 target");found=target_47b600(w,E(4),E(0x28),E(0x14));}
++        if(!found)return 0;
++        {OR2_PERF_ZONE("traffic 47BC00: 475040 steer");steer_475040(w,E(0x28),E(0x14));}
++        {OR2_PERF_ZONE("traffic 47BC00: 47BA30 land");land_47ba30(w,E(4));}
+         return 1;
+     }
+ #include "platform/race_traffic_heart.inc"

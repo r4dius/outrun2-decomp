@@ -58,6 +58,10 @@ struct MacRenderer { void* impl{}; };
 void mac_renderer_set_video(MacRenderer&,unsigned width,unsigned height,bool widescreen,unsigned msaa,bool fxaa);
 // The 2D layer starts (PC 42D710): the 3D scene's MSAA resolve or FXAA.
 void mac_renderer_scene_to_frame(MacRenderer&);
+// UPSCALING MetalFX (Options > Settings): whether this GPU has MetalFX spatial upscaling, and the
+// scene's reduction ratio (output / render size; 0: off), applied from the next frame.
+bool mac_renderer_metalfx_available(const MacRenderer&);
+void mac_renderer_set_metalfx(MacRenderer&,float ratio);
 // Borrowed pool must outlive the renderer. Binding copies authored timing into
 // the native controller pool; rendering consumes its instances, not a menu index.
 bool mac_renderer_attach_frontend_sprites(MacRenderer& renderer,platform::FrontendSprites& sprites);
@@ -91,7 +95,7 @@ bool mac_renderer_set_frontend_overlay(MacRenderer& renderer,std::uint32_t token
 // after the frame clear and before the frontend/UI command lists. The device
 // is nullptr when it could not be created (mac_renderer_pc_error says why).
 platform::PcD3D9Device* mac_renderer_pc_device(MacRenderer& renderer);
-bool mac_renderer_set_pc_scene(MacRenderer& renderer,std::function<void(platform::PcD3D9Device&)> scene);
+bool mac_renderer_set_pc_scene(MacRenderer& renderer,std::function<void()> scene);
 std::string mac_renderer_pc_error(const MacRenderer& renderer);
 bool mac_renderer_draw(MacRenderer& renderer);
 MacRendererStats mac_renderer_stats(const MacRenderer& renderer);

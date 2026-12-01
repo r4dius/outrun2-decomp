@@ -1,9 +1,9 @@
 #include "setup_display.hpp"
-#include "d3d11_display.hpp"
+#include "render/d3d11/d3d11_display.hpp"
 #include <string>
 namespace outrun::xbox_runtime {
 struct SetupDisplay::Impl {
-    D3D11Display display;
+    render::D3D11Display display;
 };
 SetupDisplay::SetupDisplay()=default;
 SetupDisplay::~SetupDisplay(){close();}

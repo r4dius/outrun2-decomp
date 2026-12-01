@@ -108,6 +108,15 @@ struct RaceManagerWorld {
     // Written by the manager, owned elsewhere.
     std::uint8_t flag_84490c{};
 
+    // A runtime binding can resolve the records on an actual cache miss.
+    // Route accessors and cached stage lookups do not read this table on PC.
+    const std::uint8_t* (*resolve_stage_records)(void*,std::size_t){};
+    void* stage_records_context{};
+    // A stored route needs the selected course's branches only when one of
+    // the original gates is active and the stored choice is still undecided.
+    void (*resolve_route_branches)(void*,RaceManagerWorld&){};
+    void* route_branches_context{};
+
     RaceEventWork work(std::uint32_t id) const;         // throws on id>=32 or null
     std::uint8_t open(std::uint32_t id) const;
 };
@@ -122,7 +131,7 @@ struct RaceManagerServices {
     virtual void pc_47dc00()=0;                               // 2D race display destroy
     virtual void pc_47ec00()=0;                               // 2D race display control
     virtual std::uint32_t pc_44c2c0()=0;                      // area current stage key [0x7D30AC]
-    virtual std::uint8_t pc_43f860()=0;                       // protected: byte [0x780260]
+    virtual std::uint8_t pc_43f860()=0;                       // byte [0x780260]
     virtual std::uint8_t pc_48b1a0()=0;                       // byte [0x83036D]
     virtual std::uint32_t pc_43f960()=0;                      // [0x78024C] in {2,3}
     virtual std::uint8_t pc_456d60()=0;                       // save byte [0x7DE418]
@@ -132,7 +141,7 @@ struct RaceManagerServices {
     virtual void pc_4f2ac0()=0;                               // score init
     virtual void pc_4f2df0()=0;                               // score control
     virtual void pc_4f2b20(std::int32_t seconds)=0;           // score stage bonus
-    virtual std::uint8_t pc_45a2b0(std::uint8_t car)=0;       // protected rank provider
+    virtual std::uint8_t pc_45a2b0(std::uint8_t car)=0;       // rank provider
     virtual std::uint32_t pc_55a930()=0;                      // thiscall(0x7F9460) network active
     virtual std::uint8_t pc_48b350()=0;                       // [0x656234] < 60
     virtual std::uint32_t pc_46c500()=0;                      // network host check
@@ -147,13 +156,13 @@ struct RaceManagerServices {
     virtual std::uint8_t pc_44b7b0(std::uint32_t arg)=0;      // area/course final-stage test
     virtual std::uint8_t pc_4957f0()=0;                       // byte [0x836374] mission active
     virtual std::uint8_t pc_48b310()=0;                       // byte [0x830394]
-    virtual std::uint8_t pc_495490()=0;                       // protected snippet
+    virtual std::uint8_t pc_495490()=0;                       // [8361B4]
     virtual std::uint32_t pc_44bdd0()=0;                      // area next stage key
     virtual void pc_495b60()=0;                               // ++[0x836378]
     virtual std::uint32_t pc_495b10()=0;
     virtual std::uint32_t pc_495b70()=0;
     virtual std::uint32_t pc_495b30()=0;
-    virtual std::uint8_t pc_4b00d0()=0;                       // protected
+    virtual std::uint8_t pc_4b00d0()=0;                       // [8421C0] != 0
     virtual std::uint32_t pc_4b0190()=0;
     virtual void pc_4b0110(std::uint32_t key,std::uint32_t value)=0;
     virtual void pc_48b3a0()=0;
@@ -164,9 +173,9 @@ struct RaceManagerServices {
     virtual void pc_476760(RaceEventWork work)=0;             // ranking update
     // save: thiscall(0x7DE418) 4568E0(count,&key,flag); may rewrite key.
     virtual std::uint32_t pc_456dc0(std::uint32_t count,std::uint32_t& key,std::uint32_t flag)=0;
-    virtual std::uint16_t pc_49b2d0()=0;                      // protected: word [0x8367BC] start countdown
+    virtual std::uint16_t pc_49b2d0()=0;                      // word [0x8367BC] start countdown
     virtual std::uint32_t pc_456d50()=0;                      // byte [0x7DE784] != 0
-    virtual std::int32_t pc_456d40()=0;                       // protected snippet (save time)
+    virtual std::int32_t pc_456d40()=0;                       // save time
     virtual std::uint32_t pc_456de0(std::int32_t time)=0;     // save: thiscall(0x7DE418) 4569D0
     virtual std::uint16_t pc_43d470(std::uint32_t course)=0;  // course end position
     virtual void pc_4aeef0(std::uint32_t a,std::uint32_t level,float ratio)=0;
@@ -207,7 +216,7 @@ void race_check_sector_time_450e10(RaceManagerState&,RaceManagerWorld&,RaceManag
 float race_sector_progress_4506b0(RaceManagerServices&,RaceEventWork e);
 std::uint32_t race_pack_route_4503d0(const RaceManagerState&);
 void race_unpack_route_450490(RaceManagerState&,std::uint32_t packed);
-void race_set_route_451140(RaceManagerState&,RaceManagerWorld&,RaceManagerServices&,std::int32_t level,std::uint32_t value); // protected, measured
+void race_set_route_451140(RaceManagerState&,RaceManagerWorld&,RaceManagerServices&,std::int32_t level,std::uint32_t value); // 45114D
 std::uint32_t race_get_route_451350(RaceManagerState&,RaceManagerWorld&,RaceManagerServices&,std::int32_t level);
 void race_store_route_456cf0(const RaceManagerState&,RaceManagerServices&);
 RaceFrameTime race_frames_to_time_449b30(std::uint32_t frames,float fraction); // CalcFrame2Time
@@ -222,7 +231,7 @@ std::uint32_t race_flag0_44fe70(const RaceManagerState&);
 void race_set_flag2_44fef0(RaceManagerState&,std::uint32_t);
 std::uint32_t race_flag2_44ff10(const RaceManagerState&);
 void race_set_flag1_450110(RaceManagerState&,std::uint32_t);
-std::uint32_t race_flag1_450130(const RaceManagerState&);   // protected snippet, measured
+std::uint32_t race_flag1_450130(const RaceManagerState&);   // ([7D39F0] >> 1) & 1
 void race_set_flag3_450140(RaceManagerState&,std::uint32_t);
 std::uint32_t race_flag3_450160(const RaceManagerState&);
 void race_set_over_state_450230(RaceManagerState&,std::uint32_t);
@@ -237,7 +246,7 @@ std::uint32_t race_route_number_450320(const RaceManagerState&,RaceManagerServic
 std::uint32_t race_event_stage_key_450380(const RaceManagerWorld&,std::uint32_t id);
 std::uint16_t race_event_position_4503a0(const RaceManagerWorld&,std::uint32_t id);
 std::uint32_t race_leader_event_4503c0(const RaceManagerState&);
-std::uint32_t race_stage_key_450560(const RaceManagerState&,std::int32_t level); // protected, measured
+std::uint32_t race_stage_key_450560(const RaceManagerState&,std::int32_t level); // 450560
 std::uint32_t race_stage_frames_450570(const RaceManagerState&);
 std::int32_t race_split_450580(const RaceManagerState&);
 std::int32_t race_sector_ms_450590(const RaceManagerState&);

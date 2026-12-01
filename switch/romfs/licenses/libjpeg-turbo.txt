@@ -1,0 +1,14 @@
+libjpeg-turbo 2.1.2
+https://github.com/libjpeg-turbo/libjpeg-turbo/tree/2.1.2
+
+This software is based in part on the work of the Independent JPEG Group.
+
+The screenshot encoder uses the unmodified libjpeg API library supplied by
+devkitPro portlibs, including its ARM NEON SIMD extensions. The library is
+covered by the Independent JPEG Group license and its SIMD extensions by
+the zlib license. It is provided without warranty. The TurboJPEG API is not
+used by this application.
+
+License terms:
+https://github.com/libjpeg-turbo/libjpeg-turbo/blob/2.1.2/LICENSE.md
+https://github.com/libjpeg-turbo/libjpeg-turbo/blob/2.1.2/README.ijg

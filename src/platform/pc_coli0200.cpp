@@ -68,7 +68,8 @@ bool parse_pc_coli0200(const std::uint8_t* data,std::size_t size,
     };
     const auto n=layout.polygon_count;
     if(!room(0u,2u)||!room(1u,n)||!room(2u,std::uint64_t(n)*64u)||
-       !room(3u,std::uint64_t(n)*48u)||!room(4u,n)||!room(5u,std::uint64_t(n)*2u))
+       !room(3u,std::uint64_t(n)*48u)||!room(4u,n)||!room(5u,std::uint64_t(n)*2u)||
+       !room(7u,std::uint64_t(n)*4u))
         return reject(error,"COLI0200 truncated native table");
 
     // Validate every reachable list once. A grid cell stores a WORD offset,
@@ -175,5 +176,20 @@ driving::Bytes course_collision_grid(const CourseCollisionPack& pack){
     check_open(pack);
     return driving::Bytes(const_cast<std::uint8_t*>(pack.pc_coli0200.data()),pack.pc_coli0200.size())
         .sub(PrefixBytes+HeaderBytes,GridBytes);
+}
+driving::Bytes course_collision_lengths(const CourseCollisionPack& pack){
+    check_open(pack);
+    return driving::Bytes(const_cast<std::uint8_t*>(pack.pc_coli0200.data()),pack.pc_coli0200.size())
+        .sub(PrefixBytes+pack.pc_layout.sections[5],std::size_t(pack.pc_layout.polygon_count)*2u);
+}
+driving::Bytes course_collision_surface_codes(const CourseCollisionPack& pack){
+    check_open(pack);
+    return driving::Bytes(const_cast<std::uint8_t*>(pack.pc_coli0200.data()),pack.pc_coli0200.size())
+        .sub(PrefixBytes+pack.pc_layout.sections[4],pack.pc_layout.polygon_count);
+}
+driving::Bytes course_collision_light_rates(const CourseCollisionPack& pack){
+    check_open(pack);
+    return driving::Bytes(const_cast<std::uint8_t*>(pack.pc_coli0200.data()),pack.pc_coli0200.size())
+        .sub(PrefixBytes+pack.pc_layout.sections[7],std::size_t(pack.pc_layout.polygon_count)*4u);
 }
 } // namespace outrun::platform

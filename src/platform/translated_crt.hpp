@@ -19,6 +19,7 @@ public:
     std::uint32_t realloc(PcRaceMemory&,std::uint32_t a,std::uint32_t n);
     std::uint32_t size_of(std::uint32_t a)const;
     std::uint32_t used()const{return used_bytes_;}
+    const std::vector<std::uint8_t>& bytes()const{return bytes_;}   // its storage (difftest snapshots)
 private:
     std::uint32_t base_,size_,used_bytes_{};
     std::vector<std::uint8_t> bytes_;

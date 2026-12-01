@@ -1,4 +1,5 @@
 #include "platform/scene_owner_49ba80.hpp"
+#include "enhancements/tweaks.hpp"
 namespace outrun::platform {
 std::uint32_t scene_owner_49ba80(std::uint32_t& stage,const SceneOwnerInputs& in,const SceneOwnerCall& call){
     auto c0=[&](std::uint32_t pc){return call(pc,0,{0,0,0});};
@@ -91,6 +92,13 @@ std::uint32_t scene_owner_49ba80(std::uint32_t& stage,const SceneOwnerInputs& in
         if(c0(0x4299a0)==0u)return 0u;
         reg(0x49b3f0,0xba,8);reg(0x49b3f0,0x57,8);reg(0x49b3f0,0x1ef,8);reg(0x49b3f0,0xbb,8);
         reg(0x49b3f0,c1(0x488090,0),8);
+        // Port: hi_def_characters / restore_jp_clarissa: the driver's other sets too, swapped live (race_robots).
+        // Not on the Vita (memory; both options off there): its race loads the EXE's sets only.
+#if OR2_ENHANCEMENTS && !defined(OR2_VITA)
+        for(std::uint32_t k=0;k<3u;++k)if(const auto id=c1(0x488090,0x100u|(k<<4)))reg(0x49b3f0,id,8);
+        enhancements::set_chr_variants_loaded(true,true);
+#endif
+        enhancements::set_chr_variants_loaded(false,false);
         reg(0x49b420,6,0);reg(0x49b420,0x20,0);
         stage=0x17;[[fallthrough]];
     case S23:
@@ -132,7 +140,13 @@ std::uint32_t scene_owner_49ba80(std::uint32_t& stage,const SceneOwnerInputs& in
     case S47:if(!gate())return 0u;eax=variant;stage=0x30;[[fallthrough]];
     case S48:
         if(std::int32_t(variant)<0)return 0u;
-        if(!classified())reg(0x49b3f0,c1(0x488090,1),0);
+        if(!classified()){
+            reg(0x49b3f0,c1(0x488090,1),0);
+#if OR2_ENHANCEMENTS && !defined(OR2_VITA)
+            for(std::uint32_t k=0;k<3u;++k)if(const auto id=c1(0x488090,0x101u|(k<<4)))reg(0x49b3f0,id,0);   // port: the passenger's other sets
+            enhancements::set_chr_variants_loaded(false,true);
+#endif
+        }
         if(in.preset_78024c==1u||in.preset_78024c==3u){reg(0x49b3f0,0xc3,9);reg(0x49b420,0x17,9);}
         else{reg(0x49b3f0,0x12b,9);reg(0x49b420,0x21,9);}
         c2(0x448ad0,0x67,0);

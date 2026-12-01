@@ -18,7 +18,7 @@ if(only=="race_robots_probe"){
     constexpr unsigned fix=base+0x40000u,fix_size=0x30000u;
     constexpr unsigned stubs=base;
     constexpr unsigned SvcStride=0x80u,SvcCap=0x3f0u;
-    map_at(base,0x80000,PROT_READ|PROT_WRITE|PROT_EXEC);map_original_arithmetic_bridge(file);
+    map_at(base,0x80000,PROT_READ|PROT_WRITE|PROT_EXEC);
     {   unsigned restored=0;
         const std::size_t text_file=pe_file_offset(file,0x401000u);
         for(std::uint32_t a=0x401000u;a<0x401000u+0x194881u;a+=0x100u){

@@ -16,13 +16,15 @@
     // then the race records (4F51E0), the counters, the timeouts (host 5163C0 / 5165F0 /
     // 454BB0, guest 515800), the start check (490290 / 4904E0 -> 4541F0), the 0x19 state
     // message to everyone and the players' flushes (4F4D80).
-    void update_490940(std::uint32_t self){
+    // EAX (returned): idle, 490690's with AL = +14 (0), or 490530's; a guest whose host check
+    // failed, the listener event (not 0 / 1) or this player's state; else the new frame count.
+    std::uint32_t update_490940(std::uint32_t self){
         std::uint32_t s=u32(0x7d68acu);
         if(!s||!u8(s+5u)||u8(self+0x14u)||(u32(self+4u)!=0u&&u32(self+4u)!=1u)){
-            method(0x490690u,self,{1u});
-            if(u8(self+0x14u))method(0x490530u,self,{1u});
+            std::uint32_t eax=(method(0x490690u,self,{1u})&0xffffff00u)|u8(self+0x14u);
+            if(u8(self+0x14u))eax=method(0x490530u,self,{1u});
             p32(0x830be8u,0);
-            return;
+            return eax;
         }
         method(0x454060u,s);
         method(0x490690u,self,{0u});
@@ -117,8 +119,9 @@
                 clear_event_48f8e0(ev);p32(ev,7);
                 const std::uint32_t st=u32(u32(u32(0x7d68acu)+0x58u)+8u);
                 p32(self+8u,st==0u?9u:(st!=7u?10u:8u));
+                return st;
             }
-            return;
+            return u32(ev);
         }
         if(net_flags()&2u){
             if((method(0x490290u,0x659930u)&0xffu)||(i32(0x7d68a4u)>i32(0x7d68a8u)&&(method(0x4904e0u,0x659930u)&0xffu)))
@@ -140,6 +143,7 @@
             if(u32(p+0x2a0u)||(u32(p+0x858u)&&i32(p+0x28cu)>7))method(0x4f4d80u,p);
         }
         p32(0x830be8u,u32(0x830be8u)+1u);
+        return u32(0x830be8u);
     }
     // ---- packets: a reader (+0 data, +4 length, +8 capacity, +C position, +10 the sender
     // address: +0 ip, +4 port, +6 id, +8 translated ip) and a writer (vtable 627C48 /
@@ -164,7 +168,7 @@
     }
     // 491840(ecx = reader, from, n): the byte sum of n bytes.
     std::uint32_t checksum_491840(std::uint32_t r,std::uint32_t from,std::uint32_t n){
-        std::uint8_t sum=0;for(std::uint32_t k=0;k<n;++k)sum=std::uint8_t(sum+u8(u32(r)+from+k));return sum;
+        std::uint8_t sum=0;for(std::int32_t k=0;k<std::int32_t(n);++k)sum=std::uint8_t(sum+u8(u32(r)+from+std::uint32_t(k)));return sum;   // 491846: jle (n signed)
     }
     // 4917A0(ecx = address, &ip, port, id, &translated): set.
     void address_4917a0(std::uint32_t a,std::uint32_t ip,std::uint32_t port,std::uint32_t id,std::uint32_t tr){
@@ -176,15 +180,15 @@
     void read_address_491800(std::uint32_t a,std::uint32_t r){read_491860(r,a,4);read_491860(r,a+4u,2);read_491860(r,a+8u,4);}
     // 491A90(ecx = reader, raw, &from, -): a datagram from the socket (raw: the broadcast
     // one) into the reader; a game packet's 2-byte header (the sender id) is replaced by its
-    // length. 1 when one came.
+    // length. 1 when one came; else AL 0 over the socket (-1) or the recvfrom result.
     std::uint32_t receive_491a90(std::uint32_t r,std::uint32_t raw,std::uint32_t from){
         const std::uint32_t sock=open_socket_491990((raw&0xffu)?1u:0u);
-        if(sock==0xffffffffu)return 0;
+        if(sock==0xffffffffu)return 0xffffff00u;
         Frame L(*this,0x20);
         const std::uint32_t sa=L(0),len=L(0x10);
         p32(len,0x10);
         const std::int32_t n=std::int32_t(ws(RecvFrom,{sock,u32(r),u32(r+8u),0,sa,len}));
-        if(n<=0)return 0;
+        if(n<=0)return std::uint32_t(n)&0xffffff00u;
         std::uint32_t id=0;
         if(!(raw&0xffu)){
             const std::uint32_t b=u32(r);
@@ -227,11 +231,13 @@
     // (430770 on 988DC8, read past the length), else (keep = 0) the sender player marked
     // alive and the packet parsed (490030); anything else that asks for an answer (+3 set,
     // not 0x11) gets the 0x11 0 reply.
-    void receive_all_490690(std::uint32_t self,std::uint32_t keep){
+    // EAX (returned): the last 491A90's (the one that found nothing).
+    std::uint32_t receive_all_490690(std::uint32_t self,std::uint32_t keep){
         Frame L(*this,0x880);
         const std::uint32_t R=L(0),A=L(0x30),W=L(0x40),two=L(0x60),buf=L(0x80);
         p32(R,buf);p32(R+4u,0);p32(R+8u,0x800);p32(R+0xcu,0);p16(R+0x14u,0xa1ef);p16(A+4u,0xa1ef);
-        while(method(0x491a90u,R,{0u,A,0u})&0xffu){
+        std::uint32_t eax;
+        while((eax=method(0x491a90u,R,{0u,A,0u}))&0xffu){
             const std::uint32_t s=u32(0x7d68acu);
             if(s==0x988dc8u&&u8(s+5u)&&u8(s+7u)){
                 p32(R+0xcu,2);                                    // past the length
@@ -252,6 +258,7 @@
             {Frame B(*this,0x10);p8(B(0),0x11);write_491900(W,B(0),1);p8(B(0),0);write_491900(W,B(0),1);}
             method(0x491b60u,W,{A,0u,0u});
         }
+        return eax;
     }
     // 490030(ecx = listener, reader, player): a game packet: a 2-byte length, then messages
     // (a type byte; bit 5 / 6: the message size is in the last 1 / 2 bytes of the packet,
@@ -481,9 +488,10 @@
     // 490530(ecx = listener, leaving): the session closes: the others told (4F4CD0 4 from the
     // host, 0 to the host) when leaving, the lobby objects reset, every player removed
     // (454BB0), the session ended (454200), the listener reset.
-    void close_490530(std::uint32_t self,std::uint32_t leaving){
+    // EAX (returned): the listener reset's (its slot 1).
+    std::uint32_t close_490530(std::uint32_t self,std::uint32_t leaving){
         std::uint32_t s=u32(0x7d68acu);
-        if(!s||!u8(s+5u)){vcall(self,4);return;}
+        if(!s||!u8(s+5u))return vcall(self,4);
         if(leaving&0xffu){
             if(u8(s+7u)){
                 for(std::int32_t i=0;i<i32(u32(0x7d68acu)+0x14u);++i){
@@ -504,7 +512,7 @@
         while(u32(s+0x14u)){method(0x454bb0u,s,{u32(s+0x18u)});s=u32(0x7d68acu);}
         p32(s+0x58u,0);p32(u32(0x7d68acu)+0x5cu,0);
         method(0x454200u,u32(0x7d68acu));
-        vcall(self,4);
+        return vcall(self,4);
     }
     // 4F46A0(ecx = player, id): the player's id (+0) and its four info ids (id & ~3 | k at
     // +48 / +D0 / +158 / +1E0); the session's player list sorted again (qsort, 4F4680).
@@ -551,7 +559,9 @@
     void end_session_454200(std::uint32_t s){p32(0x659930u,0);p8(s+5u,0);p8(s+7u,0);p8(s+8u,0);}
     // 4F4CD0(ecx = player, code): (code 5: no message) the 0x11 code message sent six times
     // to the player, which is marked gone (+8 = 7).
-    void goodbye_4f4cd0(std::uint32_t p,std::uint32_t code){
+    // EAX (returned, code != 5): the last send 491B60's (code 5 leaves the caller's EAX: see its case).
+    std::uint32_t goodbye_4f4cd0(std::uint32_t p,std::uint32_t code){
+        std::uint32_t eax=0;
         if(code!=5u){
             Frame L(*this,0x40);
             const std::uint32_t W=L(0),buf=L(0x20),tmp=L(0x30);
@@ -559,9 +569,10 @@
             p32(tmp,2);write_491900(W,tmp,2);
             p8(tmp,0x11);write_491900(W,tmp,1);
             p8(tmp,code);write_491900(W,tmp,1);
-            for(int k=0;k<6;++k)send_491b60(W,p+0x244u,0);
+            for(int k=0;k<6;++k)eax=send_491b60(W,p+0x244u,0);
         }
         p32(p+8u,7);
+        return eax;
     }
     // ---- the host's shared state: five message writers 63AFB0 + k * 0x530 (vtable 491940,
     // +16 changed, +14 the previous length) with their sequence numbers [session + 68 + k*4] ----
@@ -741,27 +752,30 @@
         return 0;
     }
     // 45A280: the race frame of a running session player (state not 0 / 7): 45A0C0.
-    void race_frame_45a280(){
+    // EAX (returned): the value it tested (0, the state), else 45A0C0's.
+    std::uint32_t race_frame_45a280(){
         const std::uint32_t s=u32(0x7d68acu);
-        if(!s||!u32(s+0x58u))return;
+        if(!s||!u32(s+0x58u))return 0;
         const std::uint32_t st=u32(u32(s+0x58u)+8u);
-        if(st==7u||!st)return;
-        race_frame_45a0c0();
+        if(st==7u||!st)return st;
+        return race_frame_45a0c0();
     }
     // 45A0C0: outside the race the entry's times follow the clock (4F5B90 every 4th frame);
     // in the race (mode 0x10 / 0x12) the lost players are dropped (459F60), the entry gets
     // the course word, mission timer and speed byte, the state history (4F5340 into 7DF350
     // every 4th frame) and the progress message (4F5C70 every 32nd); the clock advances.
-    void race_frame_45a0c0(){
+    // EAX (returned): the mode (0x20), the entry offset (slot * 0x6C), 4F5B90's, or in the race
+    // the new clock.
+    std::uint32_t race_frame_45a0c0(){
         const std::uint32_t mode=u32(0x78026cu);
         if(mode!=0x10u&&mode!=0x12u){
-            if(mode==0x20u){p32(0x7f1938u,u32(0x7f1938u)+1u);return;}
+            if(mode==0x20u){p32(0x7f1938u,u32(0x7f1938u)+1u);return mode;}
             const std::uint32_t e=own_entry(),clk=u32(0x7f1938u);
             p32(e+0x2cu,clk);p32(e+0x28u,clk);p32(e+0x58u,clk);
-            if(clk&3u){p32(0x7f1938u,clk+1u);return;}
-            ping_4f5b90();
+            if(clk&3u){p32(0x7f1938u,clk+1u);return u8(0x7dd138u)*0x6cu;}
+            const std::uint32_t eax=ping_4f5b90();
             p32(0x7f1938u,u32(0x7f1938u)+1u);
-            return;
+            return eax;
         }
         drop_lost_459f60(0x7de418u);
         const std::uint32_t car=u32(0x799d18u);
@@ -790,6 +804,7 @@
             clk=u32(0x7f1938u);
         }
         p32(0x7f1938u,clk+1u);
+        return clk+1u;
     }
     // 459F60(ecx = block): each player whose connection dropped (marked +C 1): the lost
     // message (459AA0: 0x3CC / 0x481 by its state), the host's goodbye to it (4F4CD0 0)
@@ -817,9 +832,10 @@
         }
     }
     // 4F5B90: the clock message (0x18 0, the clock 455D40) to the racing players.
-    void ping_4f5b90(){
+    // EAX (returned): the session pointer (0 when none).
+    std::uint32_t ping_4f5b90(){
         const std::uint32_t s=u32(0x7d68acu);
-        if(!s)return;
+        if(!s)return 0;
         Frame L(*this,0x140);
         const std::uint32_t W=L(0),buf=L(0x20);
         p32(W,0x627c48u);p32(W+4u,buf);p32(W+8u,0);p32(W+0xcu,0x100);p32(W+0x10u,0);
@@ -829,6 +845,7 @@
             const std::uint32_t st=u32(p+8u);
             if((st==3u||st==4u)&&racing_4575b0(u16(p)))queue_4f4ed0(p,W);
         }
+        return u32(0x7d68acu);
     }
     // 4F5C70(progress, slot): the progress message (0x18 1, this player's id, the progress,
     // the slot | 0x80 on presets 2 / 3) to the first other player not racing.
@@ -1230,10 +1247,12 @@
         if(u32(0x7d68acu)==0x98a650u){read_491860(m,0x77ff90u,0x14);method(0x434eb0u,0x77ff90u);}
         return 1;
     }
+    // EAX (returned): AL 1 over the read's (the settings end 65A7CC) or 434EB0's (hosting).
     std::uint32_t setup_in_515410(std::uint32_t m){
         read_491860(m,0x65a7a4u,0x28);
-        if(u32(0x7d68acu)==0x98a650u)method(0x434eb0u,0x77ff90u);
-        return 1;
+        std::uint32_t eax=0x65a7a4u+0x28u;
+        if(u32(0x7d68acu)==0x98a650u)eax=method(0x434eb0u,0x77ff90u);
+        return (eax&0xffffff00u)|1u;
     }
     std::uint32_t players_in_515440(std::uint32_t m){
         p32(u32(0x7d68acu)+0x54u,0);
@@ -1292,13 +1311,13 @@
         const std::uint32_t n=u32(m+4u)-u32(m+0xcu);
         read_491860(m,u32(0x850b1cu),n);
         p32(0x850b34u,n>>5);p32(0x850b38u,n>>5);p8(0x850b2cu,1);p32(0x850b30u,u8(L(0)));
-        return 1;
+        return ((u32(0x850b1cu)+n)&0xffffff00u)|1u;   // AL 1 over the second read's (past the records)
     }
     std::uint32_t ready_in_515780(std::uint32_t m){
         Frame L(*this,0x10);
         read_491860(m,L(0),1);
         if(u8(L(0))==u32(0x7d68a4u))p8(0x850b24u,1);
-        return 1;
+        return ((L(0)+1u)&0xffffff00u)|1u;   // AL 1 over the read's (past the byte: an address in this frame)
     }
     // 5157B0(fn, esi = reader, ebx = k): host message k with a newer sequence than ours
     // (while this player has a state) is read by fn; its sequence kept when fn accepts it.
@@ -1806,7 +1825,9 @@
     }
     // 430CB0(eax = listener, edi = reader, &from): a 0x1B answer: a new host (by its ip)
     // appended to the found list (the list restarts on the first answer of a search).
-    void found_430cb0(std::uint32_t self,std::uint32_t r,std::uint32_t from){
+    // EAX (returned): the host count it read (known host, or the list full), else the last 491860
+    // read's (its destination past the byte: an address in this frame).
+    std::uint32_t found_430cb0(std::uint32_t self,std::uint32_t r,std::uint32_t from){
         Frame L(*this,0x20);
         const std::uint32_t A=L(0),tmp=L(0x10);
         p16(A+4u,0xa1ef);
@@ -1814,8 +1835,8 @@
         const std::uint32_t ip=u32(from);
         if(!u8(self+0x18u)){p32(0x659930u,0);p8(self+0x18u,1);}
         const std::int32_t n=i32(0x659930u);
-        for(std::int32_t k=0;k<n;++k)if(u32(0x7dbdd8u+std::uint32_t(k)*0x90u)==ip)return;
-        if(n>=0x19)return;
+        for(std::int32_t k=0;k<n;++k)if(u32(0x7dbdd8u+std::uint32_t(k)*0x90u)==ip)return std::uint32_t(n);
+        if(n>=0x19)return std::uint32_t(n);
         const std::uint32_t e=0x7dbdb8u+std::uint32_t(n)*0x90u;
         p32(0x659930u,std::uint32_t(n+1));
         p32(e+0x20u,ip);
@@ -1826,11 +1847,15 @@
         read_491860(r,e+0x41u,0x11);p8(e+0x51u,0);
         p8(e+0x52u,byte()?1u:0u);
         for(std::uint32_t k=0;k<13u;++k)p32(e+0x54u+k*4u,byte());
+        return tmp+1u;
     }
     // 430B40(ecx = search listener): every 15 frames of its countdown (+14) a 0x1A ask
     // (to +1C, or broadcast), then one answer read (game socket, else the raw one); the
     // countdown's end closes it (an empty list when nothing answered).
-    void search_430b40(std::uint32_t self){
+    // EAX (returned): 0 (no countdown), the last 491A90's, the last read's (an address in this
+    // frame) or 430CB0's; 48F8E0 keeps it.
+    std::uint32_t search_430b40(std::uint32_t self){
+        std::uint32_t eax=0;
         if(u32(self+0x14u)){
             Frame L(*this,0xb00);
             const std::uint32_t tmp=L(0),A=L(4),R=L(0x10),buf=L(0x30),W=L(0x550),wbuf=L(0x570);
@@ -1841,16 +1866,19 @@
                 method(0x491b60u,W,{u32(self+0x1cu)?self+0x1cu:0u,0u,0u});
             }
             p32(R,buf);p32(R+4u,0);p32(R+8u,0x518);p32(R+0xcu,0);p16(R+0x14u,0xa1ef);p16(A+4u,0xa1ef);
-            if((method(0x491a90u,R,{0u,A,0u})&0xffu)||(method(0x491a90u,R,{1u,A,0u})&0xffu)){
+            eax=method(0x491a90u,R,{0u,A,0u});
+            if(!(eax&0xffu))eax=method(0x491a90u,R,{1u,A,0u});
+            if(eax&0xffu){
                 read_491860(R,tmp,2);
-                read_491860(R,tmp,1);
-                if(u8(tmp)==0x1bu)found_430cb0(self,R,A);
+                read_491860(R,tmp,1);eax=tmp+1u;
+                if(u8(tmp)==0x1bu)eax=found_430cb0(self,R,A);
             }
             p32(self+0x14u,u32(self+0x14u)-1u);
-            if(u32(self+0x14u))return;
+            if(u32(self+0x14u))return eax;
             if(!u8(self+0x18u))p32(0x659930u,0);
         }
         clear_event_48f8e0(self+4u);
+        return eax;
     }
     // 430B00(ecx = search listener): reset (no countdown, the target address cleared).
     void search_reset_430b00(std::uint32_t self){
@@ -1875,7 +1903,9 @@
     // player 453DF0 at the address 7D689C:[7D6898]); 6: wait for this player's state (7:
     // done) for 0x258 frames, then on the LAN menu (owner page 7) the next found host is
     // tried (48FF00 0x21) or the list is done (0x22); elsewhere the menu event 830BF0 = 7 / 9.
-    void join_frame_491cd0(std::uint32_t self){
+    // EAX (returned): 4917A0's 1 (state 5), state - 6 (others), the session's player (refused),
+    // the event state or the wait count, 442EF0's, or 48FF00's (its case, through call).
+    std::uint32_t join_frame_491cd0(std::uint32_t self){
         const std::uint32_t st=u32(self+0x14u);
         if(st==5u){
             vslot(u32(0x7d68acu),7,{0u});
@@ -1883,28 +1913,30 @@
             p32(u32(0x7d68acu)+0x5cu,h);
             address_4917a0(u32(u32(0x7d68acu)+0x5cu)+0x244u,0x7d689cu,u16(0x7d6898u),0,0);
             p32(self+0x14u,6);p32(self+0x18u,0);
-            return;
+            return 1u;
         }
-        if(st!=6u)return;
+        if(st!=6u)return st-6u;
         const std::uint32_t me=u32(u32(0x7d68acu)+0x58u);
-        if(me&&u32(me+8u)){p32(self+0x14u,7);clear_event_48f8e0(self+4u);return;}
+        if(me&&u32(me+8u)){p32(self+0x14u,7);clear_event_48f8e0(self+4u);return me;}
         const std::uint32_t ev=u32(0x830bf0u);
+        std::uint32_t eax=ev;
         if(ev==0u||ev==1u){
             p32(self+0x18u,u32(self+0x18u)+1u);
-            if(i32(self+0x18u)<=0x258)return;
-            if(method(0x442ef0u,call(0x4035f0u))==7u&&!u32(0x68c81cu)){
+            if(i32(self+0x18u)<=0x258)return u32(self+0x18u);
+            eax=method(0x442ef0u,call(0x4035f0u));
+            if(eax==7u&&!u32(0x68c81cu)){
                 p32(self+0x14u,0);clear_event_48f8e0(self+4u);
                 std::int32_t k=i32(0x659934u)+1;
                 const std::int32_t n=i32(0x659930u);
                 while(k<n&&!u32(0x7dbddcu+std::uint32_t(k)*0x90u))++k;
                 p32(0x659934u,std::uint32_t(k));
-                if(k<n){p32(0x659938u,std::uint32_t(n));p32(0x65993cu,std::uint32_t(k));lobby_state_48ff00(0x21);}
-                else{p32(0x659938u,0);p32(0x65993cu,0);lobby_state_48ff00(0x22);}
-                return;
+                if(k<n){p32(0x659938u,std::uint32_t(n));p32(0x65993cu,std::uint32_t(k));return call(0x48ff00u,{0x21u},0x659930u);}
+                p32(0x659938u,0);p32(0x65993cu,0);return call(0x48ff00u,{0x22u},0x659930u);
             }
             clear_event_48f8e0(0x830bf0u);p32(0x830bf0u,7);p32(0x830bf4u,9);
         }
         p32(self+0x14u,0);clear_event_48f8e0(self+4u);
+        return eax;
     }
     // 431BA0(dst, src, n): src copied into dst, cut at n - 1 bytes, terminated.
     void copy_431ba0(std::uint32_t dst,std::uint32_t src,std::uint32_t n){
@@ -1987,15 +2019,110 @@
             if(connected_456ae0(s,k)||std::int32_t(idx)>std::int32_t(k))++n;
         return n;
     }
+    // 459E10(idx): the running rank of player idx by the progress floats (+64 / +68 of each
+    // entry; this player's +68 / +6C), as race_traffic_network.inc.
+    std::uint32_t rank_459e10(std::uint32_t s,std::uint32_t idx){
+        const std::uint32_t r=s+idx*0x6cu;
+        if(u8(r+0x5cu))return rank_459d10(s,idx);
+        const float zero=f32(0x619a34u);
+        float mine=0.0f;
+        if(connected_456ae0(s,idx)){mine=f32(r+0x68u);if(mine==zero)mine=f32(r+0x6cu);}
+        std::uint32_t n=0;
+        for(std::uint32_t k=0;k<u32(s);++k){
+            const std::uint32_t e=s+4u+k*0x6cu;
+            float v=0.0f;
+            if(connected_456ae0(s,k)){v=f32(e+0x64u);if(v==zero)v=f32(e+0x68u);}
+            if(v>mine||u8(e+0x58u)||(v==mine&&std::int32_t(k)<std::int32_t(idx)))++n;
+        }
+        return n;
+    }
+    // 45A2B0(id): the player's rank: the 7DF118 table outside the race (mode 0x10); in a
+    // variant 3 / 4 race 459D10 once every player is done, else 459E10. EAX as the EXE leaves it.
+    std::uint32_t rank_45a2b0(std::uint32_t id){
+        if(u32(0x78026cu)!=0x10u)return (id&0xffffff00u)|u8(id+0x7df118u);
+        const std::uint32_t v=u32(0x780258u);
+        if(v!=3u&&v!=4u)return v&0xffffff00u;
+        return all_done_456870(0x7de418u)?rank_459d10(0x7de418u,id):rank_459e10(0x7de418u,id);
+    }
     // ---- profile ratings shown in the lobby (the profile 7C23E0: +1DD the per-course
     // grades, 5 per category; +28 the unlock bits) ----------------------------------------
-    // 495930(category): the number of course records (5C1D6C, 0x44 each) of that category's
-    // key ([836370] + category * 8), when the data 836358 is ready (3). The frontend counts
-    // them once (frontend_license_progress_tables): its category_counts, 0 before.
-    std::uint32_t course_count_495930(std::uint32_t cat){
-        const auto& t=c.event_function36.frontend_category_progress;
-        if(!t.categories_ready||cat>=t.category_counts.size())return 0;
-        return t.category_counts[cat];
+    // 495930(category): the number of Races records (category 5C1D6C of the blob 836350, 0x44
+    // each) whose key is the RACE_MAPPING entry [[836370] + category * 8], when the Races load
+    // state [836358] is 3; else 0. Over the module memory as the EXE reads it: [836350..836358] is
+    // the mission manager's loader block, [836370] the RaceAssignment records (the memory setup
+    // maps both onto the native state).
+    std::uint32_t course_count_495930(std::uint32_t cat){   // race_asset_pack.cpp, its 4F1A90 / 4F1BA0 through this module
+        return races_category_count_495930(m,cat,[&](std::uint32_t pc,std::uint32_t name,std::uint32_t loader){return call(pc,{name,loader});});
+    }
+    // ---- the ranking / carousel list helpers of the network screens (online rankings 4D2710, list
+    // +51C; the stage carousels): the frontend's native ports (frontend_rankings.cpp,
+    // frontend_carousel.cpp) over the screen's bytes in this memory, with the frontend's services
+    // (the shared sprite pool the network screens' 465160 / 465860 calls use, fonts, text, profile).
+    // The display output goes to network_widgets like the network screens' other text leaves.
+    FrontendRankingServices list_services(FrontendUiResources& ui){
+        auto& st=c.event_function36;
+        FrontendRankingServices svc{ui,driving::Bytes(st.object.data(),st.object.size()),st.frontend_ui_globals,
+            st.frontend_profiles.active,st.frontend_profiles.common,st.frontend_input,st.title_base_global_6591e4,
+            st.ranking_globals,st.frontend_fonts,st.frontend_text,st.frontend_choice_timer};
+        svc.records_65f0c0=st.frontend_records.records.data();
+        return svc;
+    }
+    // 51B7B0 / 51BE30: the carousel's descriptor table (12-byte {token, first, last}) at its PC
+    // address (the carousel keeps it at +0), `count` records read from this memory.
+    std::vector<FrontendCarouselDescriptor> carousel_table(std::uint32_t at,std::uint32_t count,FrontendCarouselTable& t){
+        std::vector<FrontendCarouselDescriptor> v(count);
+        for(std::uint32_t i=0;i<count;++i)v[i]={u32(at+i*12u),u32(at+i*12u+4u),u32(at+i*12u+8u)};
+        t.records=v.data();t.count=count;t.pc_address=at;return v;
+    }
+    bool frontend_list_call(std::uint32_t pc,std::uint32_t ecx,const std::uint32_t* args,std::size_t n,std::uint32_t& eax){
+        constexpr std::uint32_t ListBytes=0x26ea4u,RecordBytes=0x144cu,CarouselBytes=0x118u;
+        switch(pc){case 0x51b7b0u:case 0x51bc30u:case 0x51bdb0u:case 0x51be30u:case 0x51c050u:case 0x51c440u:case 0x51c600u:
+            case 0x51e080u:case 0x51e140u:case 0x51ec80u:case 0x51f280u:case 0x51edc0u:case 0x4d1c50u:break;default:return false;}
+        auto a=[&](std::size_t k){return k<n?args[k]:0u;};
+        auto& st=c.event_function36;
+        FrontendUiResources ui{st.frontend_sprites};ui.motion_step=st.frontend_ui_motion_step;
+        ui.effect_user=st.frontend_effect_user;ui.effect_4249f0=st.frontend_effect;
+        auto svc=list_services(ui);
+        FrontendCarouselServices carousel{ui,st.frontend_choice_timer};
+        bool ok=true;eax=0;
+        auto display=[&](std::uint32_t list){   // 51EDC0 into network_widgets
+            static thread_local FrontendRankings out;out.glyphs.clear();out.images.clear();out.lines={};
+            ok=frontend_rankings_list_display_51edc0(m.bytes(list,ListBytes),out,svc);
+            auto& w=st.network_widgets;
+            w.glyphs_.insert(w.glyphs_.end(),out.glyphs.begin(),out.glyphs.end());
+            w.images_.insert(w.images_.end(),out.images.begin(),out.images.end());};
+        try{
+            switch(pc){
+            case 0x51b7b0u:{FrontendCarouselTable t{};const auto keep=carousel_table(a(0),a(2),t);
+                ok=frontend_carousel_init_51b7b0(m.bytes(ecx,CarouselBytes),t,a(1),a(2),carousel);break;}
+            case 0x51bc30u:ok=frontend_carousel_release_51bc30(m.bytes(ecx,CarouselBytes),carousel);eax=1u;break;   // mov al,1 (465250 leaves the rest 0)
+            case 0x51bdb0u:{   // EAX: the index when it is in [0, +AC], else the selection +B4 it keeps
+                const std::int32_t i=std::int32_t(a(0));
+                eax=(i<=i32(ecx+0xacu)&&i>=0)?a(0):u32(ecx+0xb4u);
+                frontend_carousel_select_51bdb0(m.bytes(ecx,CarouselBytes),i);break;}
+            case 0x51be30u:{   // 51BE30 reads the record +B4*2+1 of its table [+0] without a bound (51BE58..51BE92):
+                // the last entry's resting record lies at +A8 when +A8 - +A4 is odd (5CD7A0 {0, 1}: record 1)
+                FrontendCarouselTable t{};const auto keep=carousel_table(u32(ecx),std::max(u32(ecx+0xa8u),u32(ecx+0xb4u)*2u+2u),t);
+                ok=frontend_carousel_tick_51be30(m.bytes(ecx,CarouselBytes),t,carousel);break;}
+            case 0x51c050u:ok=frontend_rankings_record_construct_51c050(m.bytes(ecx,RecordBytes),svc);eax=ecx;break;
+            case 0x51c440u:ok=frontend_rankings_list_reset_51c440(m.bytes(ecx,ListBytes),std::int32_t(a(0)),std::uint8_t(a(1))!=0u,svc);break;
+            case 0x51c600u:ok=frontend_rankings_list_release_51c600(m.bytes(ecx,ListBytes),svc);eax=u32(ecx);break;   // EAX: the record count +0 its loop reads
+            case 0x51e080u:ok=frontend_rankings_list_construct_51e080(m.bytes(ecx,ListBytes),svc);eax=ecx;break;
+            case 0x51e140u:{std::array<std::int32_t,12> v{};for(std::size_t i=0;i<12u;++i)v[i]=std::int32_t(a(i));
+                ok=frontend_rankings_list_add_51e140(m.bytes(ecx,ListBytes),v,svc);break;}
+            case 0x51ec80u:ok=frontend_rankings_list_tick_51ec80(m.bytes(ecx,ListBytes),svc);break;
+            case 0x51f280u:ok=frontend_rankings_list_fill_51f280(m.bytes(ecx,ListBytes),std::int32_t(a(0)),std::int32_t(a(1)),std::uint8_t(a(2))!=0u,svc);break;
+            case 0x51edc0u:display(ecx);break;
+            case 0x4d1c50u:   // 4D1C50(screen): the list +51C displayed (51EDC0), then the texts +273C8 / +27854 (vtable +C)
+                display(ecx+0x51cu);
+                if(ok){vcall(ecx+0x273c8u,0xcu);eax=vcall_eax(ecx+0x27854u,0xcu);}
+                break;
+            }
+        }catch(const std::out_of_range& e){throw std::runtime_error(std::string("network list helper: ")+e.what());}
+        catch(const std::runtime_error&){throw;}
+        catch(...){char t[64];std::snprintf(t,sizeof t,"network list helper %06X faulted (%06X)",pc,svc.missing?svc.missing:carousel.missing);throw std::runtime_error(t);}
+        if(!ok){char t[64];std::snprintf(t,sizeof t,"network list helper %06X: missing %06X",pc,svc.missing?svc.missing:carousel.missing);throw std::runtime_error(t);}
+        return true;
     }
     // 4E9FD0(stage, course type, profile): the stage's score, the sum of its first
     // [5CE954 + stage * 4] results (nibbles of the profile's word +36E + type * 2: low byte
@@ -2016,14 +2143,7 @@
     // one course without a grade).
     std::uint32_t grade_4e81d0(std::uint32_t cat,std::uint32_t profile){
         const std::uint32_t n=course_count_495930(cat)&0xffu;
-        std::int32_t sum=0;
-        for(std::uint32_t k=0;k<n;++k){
-            const std::uint32_t v=u8(profile+cat*5u+0x1ddu+k);
-            if(v==7u)return 7;
-            sum+=std::int32_t(v);
-        }
-        if(!n)return 7;
-        return std::uint32_t(sum/std::int32_t(n));
+        return license_category_grade_4e81d0([&](std::uint32_t at){return u8(profile+at);},cat,n);   // frontend_profiles.cpp
     }
     // 4E8230(kind, profile): the mean of the 15 stage scores (4E9FD0) of the mission set
     // [84B7E0 + kind * 4], as a grade (sum / 41 - 1; 7 when negative or no set). The sets
@@ -2089,7 +2209,7 @@
         Frame L(*this,0x40);
         for(std::size_t k=0;k<va.size()&&k<16u;++k)p32(L(std::uint32_t(k)*4u),va[k]);
         call(0x580265u,{o+0x4eu,0x400u,fmt,L(0)});
-        p32(o+0x458u,slen(o+0x4eu));
+        p32(o+0x458u,slen(fmt));   // the format's length (the EXE re-reads the fmt argument)
     }
     // 48F2D0(ecx = box, style): the text and the style (48D570 layout) taken.
     void text_style_48f2d0(std::uint32_t o,std::uint32_t st){
@@ -3079,14 +3199,16 @@
         if(st==1u){list_draw_48dda0(o+0x1d80u);screen_draw_4ee090(o);return;}
         if(st==3u){list_draw_48dda0(o+0x1d80u);screen_draw_4ee090(o);menu_draw_4ed3e0(o+0x1d44u);vslot(o+0xa94u,3);}
     }
-    void hosts_close_4c63f0(std::uint32_t o){
+    // EAX (returned): the +A94 object's slot 4 (its reset).
+    std::uint32_t hosts_close_4c63f0(std::uint32_t o){
         screen_close_4ee6c0(o);
         method(0x465250u,o+0x38u);
         p8(o+0xa8cu,0);
         list_clear_48e440(o+0x1d80u);
         menu_clear_4eda60(o+0x1d44u);
-        vslot(o+0xa94u,4);
+        const std::uint32_t eax=vslot(o+0xa94u,4);
         p8(0x84aa00u,0);p8(o+0x21fdu,0);
+        return eax;
     }
     // 4C6670(ecx = screen): leaving: everything cleared, the backdrop out (state 5).
     void hosts_leave_4c6670(std::uint32_t o){
@@ -3232,10 +3354,12 @@
         return (u32(p+0x10u)>>CourseBit[c])&1u;
     }
     // 491280(ecx = setup): the course group (+7) kept to one with an allowed course.
-    void setup_groups_491280(std::uint32_t p){
-        if(u8(p+8u))return;
+    // EAX (returned): AL = the byte it tested over eax_in (the caller's EAX) on the early returns;
+    // else the setup's top byte (+4 & FF000000) with the group flag of that kind in AL.
+    std::uint32_t setup_groups_491280(std::uint32_t p,std::uint32_t eax_in=0){
+        if(u8(p+8u))return (eax_in&0xffffff00u)|u8(p+8u);
         const std::int32_t m=i8(p+7u);
-        if(!m)return;
+        if(!m)return eax_in&0xffffff00u;
         bool e=false,f=false,g=false,late=false;
         for(std::uint32_t c=0;c<0xfu;++c){
             if(!(setup_course_491090(p,c)&0xffu))continue;
@@ -3250,6 +3374,7 @@
         if(top==0x3000000u&&!g)p8(p+7u,2);
         if(top==0x2000000u&&!f)p8(p+7u,1);
         if(top==0x1000000u&&!e)p8(p+7u,0);
+        return top|(top==0x3000000u?(g?1u:0u):top==0x2000000u?(f?1u:0u):top==0x1000000u?(e?1u:0u):0u);
     }
     // 491370(ecx = setup): packed from the globals, the course bits from the profile.
     void setup_pack_491370(std::uint32_t p){
@@ -3455,7 +3580,7 @@
         const std::uint32_t fl=call(0x4035f0u)+4u+0x208u;                                 // 535EF0
         p32(fl,(u32(fl)&0xffffffe7u)|4u);
         p8(o+0x31c5u,0);
-        return 1;
+        return (fl&0xffffff00u)|1u;   // mov al,1 over the flags address
     }
     // 4C7B20(ecx = room, row, lit): a player's row: frame, rank / car sprites, the state
     // number and the name.
@@ -4141,7 +4266,9 @@
         p32(m+0xcu,std::uint32_t(std::int64_t(c*double(lf))));                                    // 582194
         const std::uint32_t t=call(0x5231d0u,{cap*4u});
         p32(m+0x10u,t);
-        for(std::uint32_t k=0;k<cap;++k)p32(t+k*4u,0);
+        const std::uint32_t bytes=u32(m+4u)<<2;   // rep stosd / stosb over [esi+4] << 2 bytes (wraps)
+        for(std::uint32_t k=0;k<(bytes>>2);++k)p32(t+k*4u,0);
+        for(std::uint32_t k=0;k<(bytes&3u);++k)p8(t+(bytes&~3u)+k,0);
     }
     // 525860(ecx = channel, name).
     void channel_525860(std::uint32_t c,std::uint32_t name){

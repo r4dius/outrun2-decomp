@@ -1,0 +1,27 @@
+--- a/src/driving/pc_matrix_stack.cpp
++++ b/src/driving/pc_matrix_stack.cpp
+@@ -16,7 +16,23 @@
+ }
+ // Binary32 fast path of the x87 routines below (pc_x87_f24.hpp): body<F24>,
+ // and body<X87> again when an operation left the binary32 normal range.
+-#if OR2_X87_FAST && !defined(OR2_F24_OFF)
++#if defined(OR2_X87_CHEAP)
++// Vita R18r: plain binary32 arithmetic, the result of OR2_X87_CHEAP's X87 for binary32 operands.
++struct F32 { float v{}; constexpr F32()=default; constexpr F32(float x):v(x){} constexpr F32(int x):v(float(x)){} };
++inline F32 operator*(F32 a,F32 b){return F32(a.v*b.v);}
++inline F32 operator+(F32 a,F32 b){return F32(a.v+b.v);}
++inline F32 operator-(F32 a,F32 b){return F32(a.v-b.v);}
++inline F32 operator/(F32 a,F32 b){return F32(a.v/b.v);}
++inline F32 operator-(F32 a){return F32(-a.v);}
++inline bool operator==(F32 a,F32 b){return a.v==b.v;}
++inline bool operator!=(F32 a,F32 b){return a.v!=b.v;}
++inline bool operator<(F32 a,F32 b){return a.v<b.v;}
++inline bool operator>(F32 a,F32 b){return a.v>b.v;}
++inline bool operator<=(F32 a,F32 b){return a.v<=b.v;}
++inline bool operator>=(F32 a,F32 b){return a.v>=b.v;}
++inline float x87_float(F32 a){return a.v;}
++template<class Body> auto run24(Body&& body){return body(F32{});}
++#elif OR2_X87_FAST && !defined(OR2_F24_OFF)
+ template<class Body> auto run24(Body&& body){f24_bad=0;auto r=body(F24{});if(f24_bad)r=body(X87{});return r;}
+ #else
+ template<class Body> auto run24(Body&& body){return body(X87{});}

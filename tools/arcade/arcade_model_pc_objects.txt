@@ -1,0 +1,6 @@
+# Course section objects drawn from the PC file in place of the arcade's (arcade_model_table.py "order"
+# entries, written "|arcade=pc,..."): the arcade object's index, the PC object drawn instead, with the PC's
+# section lists. For PC geometry the arcade file lacks, picked from the arcade / PC report captures.
+# <PC file, lower case> <arcade object>=<PC object> ...   (an arcade object past the last one: the PC object added)
+stage/tuli/cs_cs_tuli_pmt.sz 11=10/132+133+134 # PC spectators on the approach; arcade slot 11 has no listed nodes
+stage/metr/cs_cs_metr_pmt.sz 9=9/141+142+143 10=10  # r4dius 2026-10-24: the goal fireworks (fireworks_fix draws PC object 10), not in the arcade file: added after its 10 objects

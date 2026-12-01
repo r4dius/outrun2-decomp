@@ -1,5 +1,16 @@
+#include "runtime/frame_profile.hpp"
 #include "system/dev_hooks.hpp"
+#include "system/crc32_ieee.hpp"
+#include "system/port_fault.hpp"
+#include "platform/glue_serial.hpp"
+#include "enhancements/button_icons.hpp"
+#include "enhancements/boot_logos.hpp"
+#include "enhancements/tweaks.hpp"
+#include "enhancements/arcade_models.hpp"
+#include "platform/xbox_course_slot.hpp"
+#include "enhancements/xbox_stages.hpp"
 #include "platform/native_runtime.hpp"
+#include "platform/retail_world_file_cache.hpp"
 #include "enhancements/frame_rate.hpp"
 #include "platform/race_variant_owners.hpp"
 #include "platform/pc_input_devices.hpp"
@@ -7,7 +18,11 @@
 #include "platform/race_end_runtime.hpp"
 #include "platform/race_ghosts_runtime.hpp"
 #include "platform/race_area_runtime.hpp"   // race AREA/SKY owner (road tables)
-#include "platform/race_hud_runtime.hpp"    // 45C470 quest objects (NAVI memory)
+#include "platform/race_hud_runtime.hpp"
+#include "platform/native_race_effects.hpp"
+#include "platform/race_traffic_runtime.hpp"
+#include <cstdlib>
+#include <map>    // 45C470 quest objects (NAVI memory)
 #include "platform/scene_owner_49ba80.hpp"
 #include "platform/pc_address_view.hpp"
 #include "platform/frontend_welcome.hpp"
@@ -15,20 +30,60 @@
 #include "platform/frontend_vehicle_data.hpp"
 #include "platform/frontend_stack.hpp"
 #include "platform/frontend_ui_resources.hpp"
+#include "platform/frontend_keyboard.hpp"
+#include "platform/bulk_fallback.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <exception>
+#include <functional>
 #include <initializer_list>
+#include <stdexcept>
+#include <string>
 #include <limits>
 #include <vector>
 #include "driving/service_hole.hpp"
 namespace outrun::platform {
+NativeRuntimeContext::~NativeRuntimeContext(){
+    native_network_release_context(*this);
+    native_race_variants_release_context(*this);
+}
 // race_traffic_runtime.cpp: an entry of the C2C request manager 7F9460 (variant 5).
 bool native_race_requests_call(NativeRuntimeContext&,driving::PcMatrixStack&,std::uint32_t pc,
                                std::initializer_list<std::uint32_t> args,std::uint32_t& eax,std::uint32_t ecx);
+NativeEventFunction36State::NativeEventFunction36State(){
+    // The PC CRT initializers5950F0/5953C0 construct these two profiles before
+    //448730 reconstructs the active one and4162D0 creates the four-slot bank.
+    frontend_license_reset_4471a0(frontend_profiles.active,frontend_crt_random_580f40(pc_crt_random_state));
+    frontend_license_reset_4471a0(profile_84aa08,frontend_crt_random_580f40(pc_crt_random_state));
+}
+std::uint32_t NativeEventFunction36State::open_select_table_4239c0(const std::vector<std::uint8_t>& bytes){
+    std::uint32_t handle;
+    do{handle=select_table_next_handle++;}while(!handle||select_table_files.count(handle));
+    select_table_files.emplace(handle,SelectTableFile{bytes,0u});
+    ++select_table_open_calls;return handle;
+}
+std::uint32_t NativeEventFunction36State::read_select_table_423cb0(std::uint32_t handle,std::vector<std::uint8_t>& destination){
+    const auto found=select_table_files.find(handle);if(found==select_table_files.end())return 0u;
+    auto& file=found->second;
+    if(file.bytes.size()!=LoaderAssetSelectTableBytes)return 0u;
+    const auto available=file.position<file.bytes.size()?file.bytes.size()-file.position:0u;
+    if(available){
+        if(destination.size()<available)destination.resize(available);
+        std::copy_n(file.bytes.begin()+file.position,available,destination.begin());
+    }
+    file.position+=LoaderAssetSelectTableBytes;
+    ++select_table_read_calls;select_table_bytes=static_cast<std::uint32_t>(available);
+    // 423CB0 returns the requested BYTE count written by 423CF0, not the
+    // element count (0x80). Its synchronous wait does not replace that result.
+    return static_cast<std::uint32_t>(LoaderAssetSelectTableBytes);
+}
+std::uint32_t NativeEventFunction36State::close_select_table_423bd0(std::uint32_t handle){
+    if(!select_table_files.erase(handle))return 0xffffffffu;
+    ++select_table_close_calls;return 0u;
+}
 namespace {
 // The request manager outside a race frame (START): over an identity matrix stack.
 bool requests_call(NativeRuntimeContext& c,std::uint32_t pc,std::initializer_list<std::uint32_t> args,std::uint32_t& eax){
@@ -37,6 +92,23 @@ bool requests_call(NativeRuntimeContext& c,std::uint32_t pc,std::initializer_lis
     for(std::size_t i=0;i<16u;++i)bytes.put32(i*4u,(i%5u)==0u?0x3f800000u:0u);
     driving::PcMatrixStack matrices{bytes,0,0,16};
     return native_race_requests_call(c,matrices,pc,args,eax,0u);
+}
+// A service answered by the original's port (bulk_native.cpp, else its translation) over `m`,
+// where the caller maps the words its native owner holds; `serve` answers the callees that
+// owner keeps natively. False (the reason in `error`) when the port reaches anything else.
+using PortServe=std::function<bool(const PcRaceCall&,std::uint32_t&)>;
+bool native_port_call(PcRaceMemory& m,const PcRaceCall& k,std::uint32_t& eax,std::string& error,
+                      std::uint32_t* crt_random,const PortServe& serve={}){
+    for(std::size_t i=0;i<EmbeddedExeRangeCount;++i)m.map_const(EmbeddedExeRanges[i].base,EmbeddedExeRanges[i].data,EmbeddedExeRanges[i].size);
+    std::array<std::uint8_t,0x400> stack{};driving::PcMatrixStack matrices{driving::Bytes(stack.data(),stack.size()),0,0,16};
+    PcRaceService service;
+    service=[&](const PcRaceCall& q)->std::uint32_t{
+        std::uint32_t r{};if(serve&&serve(q,r))return r;
+        if(bulk_translated(q.pc))return bulk_call(m,service,q,&matrices,crt_random);
+        char why[64];std::snprintf(why,sizeof why,"callee %06X not served",unsigned(q.pc));throw std::runtime_error(why);};
+    // the ports run over the identity tables they mapped: everything after them shadows them
+    try{eax=bulk_call(m,service,k,&matrices,crt_random);return true;}
+    catch(const std::exception& x){OR2_PORT_FAULT();error=x.what();return false;}
 }
 }
 }
@@ -58,7 +130,7 @@ std::uint32_t native_object_db_step_448b90(NativeRuntimeContext& c){
             throw std::runtime_error("object_db_bin.sz size word");
         object_db_build_448b90(d,driving::Bytes(const_cast<std::uint8_t*>(bytes->data())+4,bytes->size()-4u));
         ++d.builds;
-    }catch(const std::exception& e){d.error=e.what();d.slot_7c27f0=0u;d.state_7c27f4=2u;}
+    }catch(const std::exception& e){OR2_PORT_FAULT();d.error=e.what();d.slot_7c27f0=0u;d.state_7c27f4=2u;}
     return 0u;
 }
 namespace {
@@ -66,6 +138,20 @@ constexpr std::array<unsigned char,8> LegacyMagic{{'O','R','2','E','V','T','1',0
 constexpr std::array<unsigned char,8> Magic{{'O','R','2','E','V','T','2',0}};
 constexpr float Scale62812c=0x1.1028d2p-6f;
 std::uint32_t le32(const unsigned char* p){return std::uint32_t(p[0])|(std::uint32_t(p[1])<<8u)|(std::uint32_t(p[2])<<16u)|(std::uint32_t(p[3])<<24u);}
+}
+// +51C embedded slots (446D90): +0 shown, +408 row, row r at +8 + r*0x20: four keys then four texts.
+bool native_frontend_help_bar(const NativeRuntimeContext& c,std::array<std::uint32_t,4>& keys,std::array<std::uint32_t,4>& texts){
+    const auto& o=c.event_function36.object;
+    if(!c.event_function36.initialized||o.size()<0x51cu+0x68cu||!o[0x51cu])return false;
+    const auto row=le32(o.data()+0x51cu+0x408u);if(row>=32u)return false;
+    for(unsigned i=0;i<4u;++i){
+        keys[i]=le32(o.data()+0x51cu+8u+row*0x20u+i*4u);
+        texts[i]=le32(o.data()+0x51cu+8u+row*0x20u+16u+i*4u);
+        if(frontend_help_caption_hidden(texts[i]))keys[i]=~0u;
+    }
+    return true;
+}
+namespace {
 void fail(std::string* e,const char* s){if(e)*e=s;}
 
 const LoaderAssetRecord* runtime_asset(const NativeEventFunction36State& state,
@@ -83,7 +169,7 @@ const LoaderAssetRecord* runtime_asset(const NativeEventFunction36State& state,
 float native_event_timer(void* user,std::uint32_t pc_entry){
     if(!user||pc_entry!=0x004af500u)return 0.0f;
     const auto& c=*static_cast<const NativeRuntimeContext*>(user);
-    return static_cast<float>(c.frame_state.frame_counter_95af0c);
+    return c.race.clock.time_842110;
 }
 
 bool apply_sumo_fe_reset(NativeRuntimeContext& c){
@@ -118,6 +204,29 @@ void native_loader_request(void* user,std::uint32_t pc_entry,
     }
     state.loader_resource_pending=
         state.loader_ready_count==state.loader_request_calls?0u:1u;
+}
+
+// 448730 (boot): the common save 7B17F8 with the default high scores \Common\def_orhiscores.bin.
+// The boot runs it before the frontend; here it waits for the retail store (attached with the PC
+// scene), at the latest when 416380 reads common.dat over it.
+void native_common_defaults_448730(NativeEventFunction36State& state){
+    if(!state.frontend_boot_profile_constructed){
+        frontend_common_defaults_448730(state.frontend_profiles,nullptr,0u);
+        frontend_license_reset_4471a0(state.frontend_profiles.active,
+            frontend_crt_random_580f40(state.pc_crt_random_state));
+        frontend_profiles_test_unlocks_448520(state.frontend_profiles);
+        state.frontend_boot_profile_constructed=true;
+    }
+    if(state.frontend_common_defaults_done||!state.retail_assets)return;
+    std::string error;
+    const auto* hiscores=retail_asset_guest_path(*state.retail_assets,"\\Common\\def_orhiscores.bin",false,&error);   //4239C0 /423CB0
+    if(!hiscores)driving::service_hole("448730 common save","\\Common\\def_orhiscores.bin (the default high scores)");
+    // An asset store may be attached after the native frontend was created.
+    // Do not reconstruct profiles, reseed the CRT, or replace a loaded common.dat.
+    if(hiscores&&!state.frontend_profiles.common_loaded)
+        std::memcpy(state.frontend_profiles.common.data()+4u,hiscores->data(),
+            std::min<std::size_t>(hiscores->size(),state.frontend_profiles.common.size()-4u));
+    state.frontend_common_defaults_done=true;
 }
 
 std::uint32_t native_frontend_bulk_call(void* user,std::uint32_t pc_entry,
@@ -206,15 +315,23 @@ std::uint32_t native_shared_loader_call(void* user,std::uint32_t pc_entry,
             state.shared_ready_count==state.shared_resource_ready.size()?0u:1u;
         return 0u;
     }
-    if(pc_entry==0x0042df90u){
-        if(state.frontend_resource_requests!=0u)
-            return state.frontend_resource_pending==0u&&state.frontend_ready_count==1u?1u:0u;
-        return state.shared_resource_pending==0u&&
-               state.shared_ready_count==state.shared_resource_ready.size()?1u:0u;
+    if(pc_entry==0x0042df90u){   // the port over the slots of the frontend's requests
+        const bool ready=state.frontend_resource_requests!=0u?
+            state.frontend_resource_pending==0u&&state.frontend_ready_count==1u:
+            state.shared_resource_pending==0u&&state.shared_ready_count==state.shared_resource_ready.size();
+        return native_resource_slots_42df90(!ready);
     }
     if(pc_entry==0x00429920u&&count==2u){
         if(args[0]==0x44u&&args[1]==9u)++state.frontend_release_calls;
         else ++state.shared_release_calls;
+        // 429920(bank, mode): the loaded bank taken into the SPRANI table (state 0 -> 1). A bank
+        // 4299C0 freed (the SUMO_FE exit) is bound again from its file here.
+        FrontendSpriteTiming timing{};
+        if(state.runtime&&args[0]>=0x20u&&args[0]<0x4bu&&!state.frontend_sprites.bank_scene(args[0]<<16,timing)){
+            std::string error;
+            if(!native_sprani_bind_bank(*state.runtime,args[0],error))
+                driving::service_hole("429920 shared loader","the SPRANI bank of a menu return");
+        }
         return 0u;
     }
     if(pc_entry==0x00448ab0u){
@@ -258,23 +375,14 @@ std::uint32_t native_shared_loader_call(void* user,std::uint32_t pc_entry,
     if(pc_entry==0x004239c0u&&count==2u){
         const auto* asset=runtime_asset(state,LoaderAssetSelectTableId,0u);
         if(!asset)return 0u;
-        ++state.select_table_open_calls;
-        return 0x71000001u;
+        return state.open_select_table_4239c0(asset->bytes);
     }
     if(pc_entry==0x00423cb0u&&count==4u&&args[0]==0x00844a08u&&
-       args[1]==0xb0u&&args[2]==0x80u&&args[3]==0x71000001u){
-        const auto* asset=runtime_asset(state,LoaderAssetSelectTableId,0u);
-        if(asset&&asset->bytes.size()==LoaderAssetSelectTableBytes){
-            ++state.select_table_read_calls;
-            state.select_table_bytes=static_cast<std::uint32_t>(asset->bytes.size());
-            state.car_select.select_table_844a08=asset->bytes; // 844A08 = common/sel_dl_edit0.tgt
-            return 0x80u;
-        }
-        return 0u;
+       args[1]==0xb0u&&args[2]==0x80u){
+        return state.read_select_table_423cb0(args[3],state.car_select.select_table_844a08);
     }
-    if(pc_entry==0x00423bd0u&&count==1u&&args[0]==0x71000001u){
-        ++state.select_table_close_calls;
-        return 0u;
+    if(pc_entry==0x00423bd0u&&count==1u){
+        return state.close_select_table_423bd0(args[0]);
     }
     if(pc_entry==0x00496170u||pc_entry==0x004e85e0u){
         ++state.frontend_init_calls;
@@ -310,15 +418,23 @@ std::uint32_t native_shared_loader_call(void* user,std::uint32_t pc_entry,
         mission.view=PcAddressView{};
         mission.view.add(NativeRacesBlobBase,mission.races_relocated.data(),mission.races_relocated.size());
         mission.view.add_exe();mission.view_ready=true;
-        manager.loader_836350=NativeRacesBlobBase;
-        manager.buffer_836354=NativeRacesBlobBase;
+        {std::uint32_t relocs=0;std::memcpy(&relocs,mission.races_relocated.data()+4,4);
+         manager.loader_836350=NativeRacesBlobBase+8u+relocs*8u;}   // 4F12A0: [836350] = the category index (after the relocations)
+        manager.buffer_836354=NativeRacesBlobBase;                     // [836354] = the file
         manager.status_836358=3u;
         return 1u;
     }
     if(pc_entry==0x004e8620u){
         ++state.frontend_bulk_polls;
-        return driving::frontend_bulk_loader_4e8620(
-            state.frontend_bulk_loader,{&state,native_frontend_bulk_call})?1u:0u;
+        const bool ready=driving::frontend_bulk_loader_4e8620(
+            state.frontend_bulk_loader,{&state,native_frontend_bulk_call});
+        // The next consumer can run in this update. Publish the derived
+        // lookup with the loaded tables, before a menu can latch a fault.
+        if(ready&&state.runtime)
+            (void)frontend_license_progress_tables(state.runtime->start_mode.scene_owner_race_assets,
+                state.runtime->start_mode.scene_owner_assignment_assets,state.frontend_course_tables,
+                state.runtime->mode_state.current,state.frontend_category_progress);
+        return ready?1u:0u;
     }
     if(pc_entry==0x00448980u)return state.loader_resource_pending==0u?1u:0u;
     // ---- robot motion tables (course-prog): begin ----
@@ -328,6 +444,21 @@ std::uint32_t native_shared_loader_call(void* user,std::uint32_t pc_entry,
     return 0u;
 }
 
+// The rankings screens' network calls (the online record table 65F0C0 and its requests).
+bool rankings_network(void* user,std::uint32_t pc,std::uint32_t ecx,const std::uint32_t* args,std::size_t n,std::uint32_t& eax){
+    auto& state=*static_cast<NativeEventFunction36State*>(user);
+    if(!state.runtime)return false;
+    // 4459F0: the owner's notice page (its method, not the network module's).
+    if(pc==0x4459f0u)return native_frontend_owner_call(*state.runtime,pc,ecx,args,n,eax);
+    // 465EB0: a text table entry for a network call, copied into 492690's buffer (65D00C + 0x400).
+    if(pc==0x465eb0u){
+        const auto* t=state.frontend_text&&n?state.frontend_text->get(args[0]):nullptr;
+        if(!t||!native_network_mapped())return false;
+        constexpr std::uint32_t Buffer=0x65d00cu+0x400u;
+        native_network_put_string(Buffer,t->size()>0x3ffu?t->substr(0,0x3ffu):*t);
+        eax=Buffer;return true;}
+    return native_network_invoke(*state.runtime,pc,ecx,std::vector<std::uint32_t>(args,args+n),&eax);
+}
 // Parent key 36 (4CB300 family): slots 0 destroy, 4 init, 8 control,
 // 12 display, 16 suspend. Faults latch with their PC address.
 std::uint32_t native_rankings_virtual(NativeEventFunction36State& state,std::uint32_t slot){
@@ -338,6 +469,7 @@ std::uint32_t native_rankings_virtual(NativeEventFunction36State& state,std::uin
     FrontendRankingServices svc{ui,driving::Bytes(state.object.data(),state.object.size()),state.frontend_ui_globals,
         state.frontend_profiles.active,state.frontend_profiles.common,state.frontend_input,state.title_base_global_6591e4,
         state.ranking_globals,state.frontend_fonts,state.frontend_text,state.frontend_choice_timer};
+    svc.network_user=&state;svc.network=rankings_network;svc.network_put32=[](void*,std::uint32_t a,std::uint32_t v){native_network_put32(a,v);};svc.records_65f0c0=state.frontend_records.records.data();
     bool ok=false;unsigned result{};
     if(slot==0x4cb300){ok=frontend_rankings_construct_4cb300(child,svc);result=ok;}
     else if(slot==4){ok=frontend_rankings_init_4caf80(child,svc);result=ok;}
@@ -358,6 +490,7 @@ std::uint32_t native_ghosts_virtual(NativeEventFunction36State& state,std::uint3
     FrontendRankingServices svc{ui,driving::Bytes(state.object.data(),state.object.size()),state.frontend_ui_globals,
         state.frontend_profiles.active,state.frontend_profiles.common,state.frontend_input,state.title_base_global_6591e4,
         state.ranking_globals,state.frontend_fonts,state.frontend_text,state.frontend_choice_timer};
+    svc.network_user=&state;svc.network=rankings_network;svc.network_put32=[](void*,std::uint32_t a,std::uint32_t v){native_network_put32(a,v);};svc.records_65f0c0=state.frontend_records.records.data();
     bool ok=false;unsigned result{};
     if(slot==0x4cebf0){ok=frontend_ghosts_construct_4cebf0(child,svc);result=ok;}
     else if(slot==4){ok=frontend_ghosts_init_4cece0(child,svc);result=ok;}
@@ -378,6 +511,7 @@ std::uint32_t native_courses_virtual(NativeEventFunction36State& state,std::uint
     FrontendRankingServices svc{ui,driving::Bytes(state.object.data(),state.object.size()),state.frontend_ui_globals,
         state.frontend_profiles.active,state.frontend_profiles.common,state.frontend_input,state.title_base_global_6591e4,
         state.ranking_globals,state.frontend_fonts,state.frontend_text,state.frontend_choice_timer};
+    svc.network_user=&state;svc.network=rankings_network;svc.network_put32=[](void*,std::uint32_t a,std::uint32_t v){native_network_put32(a,v);};svc.records_65f0c0=state.frontend_records.records.data();
     bool ok=false;unsigned result{};
     if(slot==0x4d05e0){ok=frontend_courses_construct_4d05e0(child,svc);result=ok;}
     else if(slot==4){ok=frontend_courses_init_4d01a0(child,svc);result=ok;}
@@ -399,6 +533,7 @@ std::uint32_t native_rankings_list_virtual(NativeEventFunction36State& state,std
     FrontendRankingServices svc{ui,driving::Bytes(state.object.data(),state.object.size()),state.frontend_ui_globals,
         state.frontend_profiles.active,state.frontend_profiles.common,state.frontend_input,state.title_base_global_6591e4,
         state.ranking_globals,state.frontend_fonts,state.frontend_text,state.frontend_choice_timer};
+    svc.network_user=&state;svc.network=rankings_network;svc.network_put32=[](void*,std::uint32_t a,std::uint32_t v){native_network_put32(a,v);};svc.records_65f0c0=state.frontend_records.records.data();
     svc.records_65f0c0=state.frontend_records.records.data();
     if(state.runtime){auto& sp=native_race_end(*state.runtime).state.sp_tables;svc.sp_tables_84df40=sp.data();svc.sp_tables_size=sp.size();}
     bool ok=false;unsigned result{};
@@ -420,6 +555,7 @@ std::uint32_t native_rankings_menu_virtual(NativeEventFunction36State& state,boo
     FrontendRankingServices svc{ui,driving::Bytes(state.object.data(),state.object.size()),state.frontend_ui_globals,
         state.frontend_profiles.active,state.frontend_profiles.common,state.frontend_input,state.title_base_global_6591e4,
         state.ranking_globals,state.frontend_fonts,state.frontend_text,state.frontend_choice_timer};
+    svc.network_user=&state;svc.network=rankings_network;svc.network_put32=[](void*,std::uint32_t a,std::uint32_t v){native_network_put32(a,v);};svc.records_65f0c0=state.frontend_records.records.data();
     svc.records_65f0c0=state.frontend_records.records.data();
     if(state.runtime){auto& sp=native_race_end(*state.runtime).state.sp_tables;svc.sp_tables_84df40=sp.data();svc.sp_tables_size=sp.size();}
     bool ok=false;unsigned result{};
@@ -464,7 +600,7 @@ std::uint32_t native_stage12_factory_allocate(void* user,std::uint32_t pc_entry,
     if(bytes==PcLanMenuBytes&&state.frontend_factory_key==8u)return 0x73000016;
     if(state.license_owners&&bytes==PcLicenseChooserBytes)return 0x73000006;
     if(state.license_owners&&bytes==PcLicenseEditorBytes)return 0x73000007;
-    if(bytes==PcCategoryOwnerBytes&&state.frontend_factory_key==0x3a)return 0x73000008;
+    if(bytes==PcCategoryOwnerPcBytes&&state.frontend_factory_key==0x3a)return 0x73000008;   // 442590 allocates the PC size
     if(bytes==PcMissionOwnerBytes&&state.frontend_factory_key==0x3b)return 0x73000009;
     if(bytes==PcRequestOwnerBytes&&state.frontend_factory_key==0x3c)return 0x73000018;
     if(bytes==state.car_select.menu.object.size()&&state.frontend_factory_key==10u&&state.runtime)return 0x7300000a;
@@ -566,8 +702,13 @@ void native_stage12_embedded_u32(void* user,std::uint32_t pc_entry,
 }
 
 // Keys whose screens run in the network layer (reports/decomp/network.md).
-constexpr std::uint32_t NetworkScreenKeys[]{11,12,13,14,15,17,19,25,26,27,28,34,46,61,65,70,71,72,73,74};
+// 22 after the first twenty: the online gate is a network screen (pc_network_gate.inc); offline it
+// never opens. 30: the account / join entry screen (4DFAF0), opened by the gate's Register / Login.
+constexpr std::uint32_t NetworkScreenKeys[]{11,12,13,14,15,17,19,25,26,27,28,34,46,61,65,70,71,72,73,74,22,30,
+    // the other screens of the R069 table, built by their factories in the network layer (pc_network_native.inc)
+    20,29,31,32,33,39,40,41,42,45,47,52,66,68};
 bool native_network_screen_key(std::uint32_t key){for(const auto k:NetworkScreenKeys)if(k==key)return true;return false;}
+void frontend_refuse_key(NativeEventFunction36State& state,std::uint32_t key,std::uint32_t pc_entry);   // below
 std::uint32_t native_network_screen_index(std::uint32_t key){
     for(std::uint32_t i=0;i<std::size(NetworkScreenKeys);++i)if(NetworkScreenKeys[i]==key)return i;return 0;}
 bool native_network_screen_handle(std::uint32_t handle){
@@ -588,7 +729,7 @@ std::uint32_t native_stage12_callback(void* user,std::uint32_t callback_token,
         storage=state.frontend_root_object.data();
         storage_size=state.frontend_root_object.size();
         binding_index=0u;
-    }else if(callback_token==0x00441f90u&&table_index==22u){
+    }else if(callback_token==0x00441f90u&&table_index==22u&&!(state.runtime&&native_network_mapped())){
         ++state.state2_callback_dispatch_calls;
         handle=driving::object_factory_441f90(services);
         storage=state.frontend_gate_object.data();
@@ -661,8 +802,9 @@ std::uint32_t native_stage12_callback(void* user,std::uint32_t callback_token,
         const auto object=native_network_screen_create(*state.runtime,callback_token);
         const auto size=object?native_network_size(object):0u;
         storage=object?native_network_view(object,size):nullptr;
-        if(!storage){state.frontend_last_missing_key=key;return 0u;}
-        storage_size=size;handle=0x73000100u+key;binding_index=22u+native_network_screen_index(key);
+        if(!storage){frontend_refuse_key(state,key,callback_token);return 0u;}
+        storage_size=size;handle=0x73000100u+key;
+        {const std::uint32_t i=native_network_screen_index(key);binding_index=i<20u?22u+i:i<22u?44u+(i-20u):46u+(i-22u);}   // 42 / 43: menus 7 / 8; 22 -> 44, 30 -> 45, then 46..
         state.network_screens[key]=object;
     }else if(callback_token==0x441570&&table_index==6){
         handle=driving::object_factory_441570(services);
@@ -748,7 +890,29 @@ std::uint32_t native_stage12_global_call(void* user,std::uint32_t pc_entry,
             if(count==3u&&args[0]==0u&&args[1]==0x1eu&&args[2]==1u)
                 ++state.stage12_audio_calls;
             return native_music_call(state,pc_entry,args,count);
-        case 0x0048c370u:++state.stage12_scene_init_calls;return 0u;
+        case 0x0048c370u:{
+            // 48C370, its port: 8303D0..8303D2 = 0, three 0xFA000-byte blocks 8303D4 / 8303D8 /
+            // 8303DC (411940's port: its tracking table 8A54D0 and counters 89F6F8, here
+            // scratch), then 48BF20 on the loader 83039C. The blocks (580253) are opaque tokens:
+            // no native code reads them (the native loaders inflate into their own buffers).
+            ++state.stage12_scene_init_calls;
+            PcRaceMemory m;
+            m.map(0x83039cu,state.loader_83039c.data(),state.loader_83039c.size());
+            m.map(0x8303d0u,state.scene_blocks_8303d0.data(),state.scene_blocks_8303d0.size());
+            std::vector<std::uint8_t> tracking(1000u*12u+4u);std::array<std::uint8_t,12> counters{};
+            m.map(0x8a54d0u,tracking.data(),tracking.size());m.map(0x89f6f8u,counters.data(),counters.size());
+            std::uint32_t eax{};std::string error;
+            if(!native_port_call(m,PcRaceCall{0x48c370u},eax,error,&state.pc_crt_random_state,
+                   [&](const PcRaceCall& q,std::uint32_t& r)->bool{
+                       if(q.pc==0x580253u){   // malloc(size): the block's token
+                           ++state.scene_block_allocations;r=0x73000000u+(state.scene_block_allocations&0xfu)*0x100000u;return true;}
+                       if(q.pc==0x48bf20u){
+                           driving::runtime_loader_begin_48bf20(driving::Bytes(state.loader_83039c.data(),state.loader_83039c.size()),
+                                                                {&state,native_loader_request});
+                           ++state.loader_begin_calls;r=q.eax;return true;}
+                       return false;}))
+                {std::fprintf(stderr,"48C370 port: %s\n",error.c_str());driving::service_hole("48C370","its port's memory or callee");}
+            return eax;}
         case 0x004edce0u:
             if(count==2u&&args[0]==0x00659930u&&args[1]==2u)
                 ++state.stage12_manager_reset_calls;
@@ -758,7 +922,7 @@ std::uint32_t native_stage12_global_call(void* user,std::uint32_t pc_entry,
         case 0x00416420u:++state.stage12_optional_calls;
             if(state.license_owners)(void)state.license_owners->save_active();   // licence + common.dat
             return 0u;
-        default:return 0u;
+        default:return native_default_call(state.runtime,"native_stage12_global_call",pc_entry,args,count,0u);
     }
 }
 
@@ -768,6 +932,13 @@ std::uint32_t native_state2_runtime_u32(void* user,std::uint32_t pc_entry,std::u
 std::uint32_t native_state2_ui_resource_call(void* user,std::uint32_t pc_entry,const std::uint32_t* args,std::size_t count);
 void native_state2_ui_finalize(void* user,std::uint32_t pc_entry,driving::Bytes resource);
 driving::PcUiNotifyServices native_state2_ui_services(NativeEventFunction36State& state);
+// 443EB0's globals: [780248] the event pause flag, [780258] the variant, [78025C] the
+// requested mode, [78026C] the mode (the race state 3 pauses / takes the +21C token 0x12).
+driving::PcObjectEventModeInputs native_event_mode_inputs(const NativeEventFunction36State& state){
+    return {state.title_game_flag_780248?*state.title_game_flag_780248:std::uint8_t(0),state.title_variant_780258,
+            state.runtime?state.runtime->mode_state.requested:0u,state.title_game_mode_78026c};
+}
+
 std::uint32_t native_stage12_this_call(void* user,std::uint32_t pc_entry,
                                        driving::Bytes object,std::size_t object_offset,
                                        const std::uint32_t* args,std::size_t count){
@@ -788,7 +959,7 @@ std::uint32_t native_stage12_this_call(void* user,std::uint32_t pc_entry,
         const driving::PcObjectStatePairTable pair_view{pairs.data(),pairs.size()};
         const driving::PcObjectEventCallbackTable callback_view{
             state.callback_table.data(),state.callback_table.size()};
-        const driving::PcObjectEventModeInputs inputs{};
+        const driving::PcObjectEventModeInputs inputs=native_event_mode_inputs(state);
         const driving::PcObjectEventDispatch443eb0Services services{
             &state,native_stage12_embedded_void,native_stage12_embedded_u32,
             native_stage12_callback,native_stage12_dispatch_global};
@@ -875,6 +1046,7 @@ std::uint32_t native_welcome_call(void* user,std::uint32_t pc,
     case 0x401000u:case 0x401030u:case 0x401050u:return native_music_call(state,pc,args,count);
     case 0x4040f0u:if(state.runtime)(void)native_pc_input_profile_4040f0(*state.runtime);return 0u;   // saved device assignments
     case 0x416380u:
+        native_common_defaults_448730(state);   // before common.dat is read over it
         if((state.retail_assets||!state.frontend_save_directory.empty())&&!state.frontend_profiles.queried){
             frontend_profiles_reload_416380(state.frontend_profiles,
                 state.frontend_save_directory.empty()?retail_asset_path(*state.retail_assets,"SaveGame"):
@@ -882,7 +1054,15 @@ std::uint32_t native_welcome_call(void* user,std::uint32_t pc,
             state.frontend_profile_count=state.frontend_profiles.loaded_count;
         }
         return state.frontend_profile_count==0u?21u:1u;
-    default:return 0u; // audio/text effects have no scalar control dependency
+    case 0x4afea0u:{const std::uint32_t old=state.flag_842198;state.flag_842198=std::uint8_t(args[0]);return old;}   // [842198] = arg, the old byte returned
+    // 4C5210's back / Esc: 465EB0(0x4B3) and 492690(0x17, text, -1, 10), the "quit the game?"
+    // message (key 46, 492B90 in the network layer: its yes sets [8A8CAC] = 1, the main loop's
+    // exit 417E10).
+    case 0x465eb0u:case 0x492690u:{
+        std::uint32_t eax=0;
+        if(!rankings_network(&state,pc,0,args,count,eax))driving::service_hole("native_welcome_call","the quit message 465EB0 / 492690 (the network layer)");
+        return eax;}
+    default:return native_default_call(state.runtime,"native_welcome_call",pc,args,count,0u);
     }
 }
 
@@ -985,10 +1165,12 @@ std::uint32_t native_stage12_handle_virtual(void* user,std::uint32_t handle,
             }};
         RankingSelectorGlobals g{state.ranking_globals.ghost_84b0f6,state.ranking_selector_84b20c,state.ranking_notice_63aa6c,
             state.ranking_globals.online_7d68bc!=0};
+        native_notice_63aa6c_load(state);const std::uint32_t notice_before=state.ranking_notice_63aa6c;
         unsigned result{};bool ok=true;
         if(slot==4){ok=ranking_selector_init_4d8ee0(child,svc,g);result=ok;}
         else if(slot==8)ok=ranking_selector_control_4d90a0(child,svc,g,result);
         else if(slot==16||slot==0)ok=ranking_selector_suspend_4d8fd0(child,svc);
+        native_notice_63aa6c_store(state,notice_before);
         if(!ok){state.ranking_selector_fault=state.frontend_ui_missing_pc=svc.missing?svc.missing:0x4d90a0;return 0;}
         return result;
     }
@@ -1028,7 +1210,9 @@ std::uint32_t native_stage12_handle_virtual(void* user,std::uint32_t handle,
         svc.put8=[](void*,std::uint32_t a,std::uint8_t v){native_network_put8(a,v);};
         svc.copy_name=[](void*){for(std::uint32_t i=0;i<0x10u;++i){const auto ch=native_network_u8(0x830c20u+i);native_network_put8(0x830c10u+i,ch);if(!ch)break;}};
         bool ok=false;unsigned result{};
+        native_notice_63aa6c_load(state);const std::uint32_t notice_before=state.ranking_notice_63aa6c;
         if(menu.constructed)ok=network_menu_slot(menu.object.data(),menu.object.size(),key,slot,svc,result);
+        native_notice_63aa6c_store(state,notice_before);
         if(slot==0)menu.constructed=false;
         if(!ok){menu.fault=svc.missing?svc.missing:(key==6?0x4c5bf0:key==7?0x4c5df0:0x4c61a0);state.frontend_ui_missing_pc=menu.fault;return 0;}
         return result;
@@ -1138,6 +1322,13 @@ std::uint32_t native_stage12_handle_virtual(void* user,std::uint32_t handle,
             state.frontend_choice_faults[key-1]=state.frontend_ui_missing_pc;return 0;}
         return result;
     }
+    if(handle!=0u&&handle==state.title_last_handle&&slot==0u){
+        // 4D5C00..4D5C44: the title owner's destructor releases both globals.
+        // 95B250 also belongs to the sound driver; its tick consumes this byte.
+        state.title_game_state_780270=0u;state.title_flag_95b250=0u;
+        if(state.title_widgets)state.title_widgets->reset();
+        return 0u;
+    }
     if(handle!=0u&&handle==state.title_last_handle&&slot==0x04u){
         if(state.title_widgets&&!state.title_widgets->clear())return 0u;
         auto child_init=[](void* user){
@@ -1194,10 +1385,12 @@ std::uint32_t native_stage12_handle_virtual(void* user,std::uint32_t handle,
         const auto owner_call=[](void* user,std::uint32_t pc,std::uint8_t* object,
                                  std::size_t offset,std::uint32_t& value)->bool{
             auto& state=*static_cast<NativeEventFunction36State*>(user);
-            // 4D8C50 in the race state 3 (the pause menu closing): 55A930 = [7F9460+60], the LAN
-            // session manager state (0 offline; 46C270 is only reached with a session).
-            if(pc==0x55a930u){value=state.runtime?state.runtime->start_mode.manager_state_7f94c0:0u;
-                if(value!=0u){state.title_last_missing_service=0x46c270u;return false;}
+            // 4D8C50 in the race state 3 (the pause menu closing): 55A930 = [7F9460+60], the C2C
+            // request manager's state (variant 5; 0 otherwise); when set, 46C270 (481500) stops
+            // the manager's row voice before the pause menu's Retry / Quit.
+            if(pc==0x55a930u){value=state.runtime?state.runtime->start_mode.manager_state_7f94c0:0u;return true;}
+            if(pc==0x46c270u){
+                if(!state.runtime||!requests_call(*state.runtime,0x46c270u,{},value)){state.title_last_missing_service=0x46c270u;return false;}
                 return true;}
             if(state.title_widgets){
                 if(state.title_menu_globals.root_state==3&&state.title_menu_globals.variant==4&&!state.title_manager_resolved){
@@ -1286,10 +1479,15 @@ std::uint32_t native_state2_selector_virtual(void* user,std::uint32_t handle,
                                    state.frontend_gate_object.size());
         const auto owner=driving::Bytes(state.object.data(),state.object.size());
         const auto input_action=state.frontend_gate_input_action;
+        // 4ED250 / 4ED2A0 run (cursor input, no latch, no overlay) and end with the cursor
+        // sound 4249F0(1) when the list has more than one entry (4ED288 / 4ED2EA).
+        const bool moves=(input_action==2u||input_action==4u)&&child.u8(0x17a4u)==0u&&
+            child.u8(0x17b0u)==0u&&!(owner.i32(0x0518u)>0)&&state.frontend_gate_list.count>1u;
         result=driving::frontend_gate_control_4df120(
             child,input_action,child.u8(0x17a4u)==0u,
             owner.i32(0x0518u)>0,0u,&state.frontend_gate_list);
         ++state.frontend_gate_control_calls;
+        if(moves&&state.frontend_effect)(void)state.frontend_effect(state.frontend_effect_user,1u);
         if(input_action==2u||input_action==4u){
             const auto cursor=child.u32(0x38u);
             if(state.frontend_menu_index!=cursor)++state.frontend_menu_navigation;
@@ -1368,8 +1566,13 @@ std::uint32_t native_state2_runtime_u32(void* user,std::uint32_t pc_entry,
     return driving::native_handle_state_564c90(native_frontend_handles(state),handle);
 }
 
+// 441020's activation: 4C50D0 sets the transition byte 84A9FD (read by 4C50A0: the 2D
+// layers below the car preview flush early while it is set).
 void native_state2_transition_activate(void* user){
-    if(user)++static_cast<NativeEventFunction36State*>(user)->state2_transition_activations;
+    if(!user){driving::service_hole("native_state2_transition_activate","user");return;}
+    auto& state=*static_cast<NativeEventFunction36State*>(user);
+    ++state.state2_transition_activations;
+    driving::transition_global_set_active_4c50d0(state.loader_stage12_state.transition_globals);
 }
 
 void native_state2_ui_release(void* user,std::uint32_t pc_entry,
@@ -1403,12 +1606,10 @@ void native_state2_ui_finalize(void* user,std::uint32_t pc_entry,
     if(!ui.finalize(resource))state.frontend_ui_missing_pc=ui.missing_pc;
 }
 
-void native_state2_ui_invalid(void* user,std::uint32_t pc_entry,
-                              driving::Bytes,std::uint32_t){
-    if(!user||pc_entry!=0x01039cc4u)return;
-    ++static_cast<NativeEventFunction36State*>(user)->state2_ui_invalid_calls;
+// Port: hide_online_text without show_outrun_miles: the sign-in box has nothing to show.
+static bool native_hide_online_box(){
+    return enhancements::tweak_on(enhancements::Tweak::HideOnlineText)&&!enhancements::tweak_on(enhancements::Tweak::OutRunMiles);
 }
-
 driving::PcUiNotifyServices native_state2_ui_services(
     NativeEventFunction36State& state){
     driving::PcUiNotifyServices services{};
@@ -1438,6 +1639,17 @@ driving::PcUiNotifyServices native_state2_ui_services(
         const std::string* fmt=st.frontend_text?st.frontend_text->get(text):nullptr;
         if(pc!=0x42cdd0u||!w.font||!fmt){outrun::driving::service_hole("native_state2_ui_services","draw (42CDD0 text)");return;}
         std::string out=*fmt;   // printf: %s takes the 830C20 name (7D68BC set), %d the argument
+        // Port: show_outrun_miles (tweaks.hpp, OutRun2006Tweaks ShowOutRunMilesOnMenu): "Not Signed In" (474) - OutRun Miles n.
+        // hide_online_text (OutRun2006Tweaks HideOnlineSigninText): no 474 / 476 line, the miles alone if shown
+        // (the box is not opened without them, 443110 below).
+        const bool hide=(text==0x474u||text==0x476u)&&enhancements::tweak_on(enhancements::Tweak::HideOnlineText);
+        if(hide)out.clear();
+        if((text==0x474u||hide)&&enhancements::tweak_on(enhancements::Tweak::OutRunMiles))
+            if(const auto* label=st.frontend_text->get(0x21du);label&&st.frontend_profiles.active.size()>=0x28u){
+                float miles;std::memcpy(&miles,st.frontend_profiles.active.data()+0x24,4);
+                out+=(out.empty()?"":" - ")+*label+" "+std::to_string(std::int64_t(miles));
+            }
+        if(hide&&out.empty())return;
         if(const auto at=out.find("%s");at!=std::string::npos)out.replace(at,2,g.alternate?native_network_string(arg):std::string());
         else if(const auto d=out.find("%d");d!=std::string::npos)out.replace(d,2,std::to_string(std::int32_t(arg)));
         w.style.mode=g.mode;w.style.color=g.color;
@@ -1460,20 +1672,19 @@ void native_state2_ui_open(void* user,std::uint32_t pc_entry,
     services.ui_services=ui_services;
     services.commit_services={&state,native_state2_ui_resource_call,
                               native_state2_ui_finalize};
-    services.invalid_user=&state;
-    services.invalid_tail=native_state2_ui_invalid;
     if(driving::object_runtime_ui_open_known_4447d0(
            object,key,object,{&state,nullptr,nullptr,native_state2_runtime_u32},services)){
         ++state.state2_ui_valid_calls;
         ++state.state2_ui_configure_calls;
         state.state2_ui_last_token=object.u32(0x0cf4u);
         state.frontend_menu_token=state.state2_ui_last_token;
-    }
+    }else ++state.state2_ui_invalid_calls;
 }
 
 // SUMO_FE commit 444350 services (49E4A0 state 2, owner result 5).
 // 4EEC80 decodes the packed root +0x20C selection into the START globals;
 // 495930/4958A0 read Races.bin through the RACE_MAPPING table (836370).
+std::uint32_t stage_resource_43d950(std::uint32_t stage,bool branch,bool second);   // below (48B550), in this anonymous namespace
 void native_commit_prepare(void* user,std::uint32_t pc_entry,driving::Bytes object,std::size_t offset){
     auto& st=*static_cast<NativeEventFunction36State*>(user);
     if(!st.runtime||pc_entry!=0x4eec80u||offset>object.size())return;
@@ -1487,7 +1698,7 @@ void native_commit_prepare(void* user,std::uint32_t pc_entry,driving::Bytes obje
         if(!s.scene_owner_race_assets||!s.scene_owner_assignment_assets)return 0u;
         const auto& races=*s.scene_owner_race_assets;const auto& map=*s.scene_owner_assignment_assets;
         if(category>=map.menu_count||category>=map.menu_race_keys.size())return 0u;
-        return race_count_with_key_495930(races,map.menu_race_keys[category]);
+        return races_view_count_495930(races,map,static_cast<NativeRuntimeContext*>(u)->mission.manager.status_836358,category);
     };
     services.select_entry=[](void* u,std::uint32_t category,std::uint32_t index){  // 4958A0
         auto& s=static_cast<NativeRuntimeContext*>(u)->start_mode;
@@ -1497,9 +1708,36 @@ void native_commit_prepare(void* user,std::uint32_t pc_entry,driving::Bytes obje
         s.scene_owner_race_sub_key=index;s.scene_owner_race_key_known=true;
     };
     driving::runtime_prepare_4eec80(object.sub(offset,object.size()-offset),ps,services);
+    {   // Port: holly_course_2 (tweaks.hpp, OutRun2006Tweaks EnableHollyCourse2, its 4EEB54 / 4EEC0B hooks):
+        // selector 7 (4EEB50 refuses it) sets up as Holly (6) with the MIX_PSP course data (64F040[2]).
+        const auto packed=object.sub(offset,object.size()-offset).u32(0x208u);
+        if(enhancements::tweak_on(enhancements::Tweak::HollyCourse2)&&((packed>>2u)&7u)==0u&&((packed>>5u)&7u)==0u&&((packed>>8u)&7u)==7u&&
+           driving::runtime_route_config_4eeb50(6u,(packed>>12u)&0x3fu,(packed>>18u)&7u,ps,services))
+            ps.event_config_7f94c4[0]=2u;
+    }
     if(const auto v=dev_hooks().force_variant){   // host test hook: a Time Attack course code goes to 836174 for the other variants
         if(ps.route_state_780258==7u&&*v!=7u)ps.alternate_code_836174=ps.output_code_656234;
         ps.route_state_780258=*v;}
+    {   // Port: debug_course on an OutRun 2 Xbox bonus section (enhancements/xbox_stages.hpp): raced in
+        // its host course's slot in Time Attack, a whole bonus course in an OutRun race (variants 0..2)
+        // (platform/xbox_course_slot.hpp); any other race has the hosts' own courses.
+        // The OutRun and Time Attack course carousels' bonus entries (frontend_rankings.cpp) choose a whole
+        // course the same way (Time Attack: on the whole course codes, primary mode 2 / 3).
+        const int debug=enhancements::tweak_debug_course();
+        const bool section=debug>=enhancements::DebugCourseXboxFirst&&debug<enhancements::DebugCourseXboxCourseFirst;
+        const int course=debug>=enhancements::DebugCourseXboxCourseFirst?debug-enhancements::DebugCourseXboxCourseFirst:enhancements::xbox_course_choice();
+        if(course>=0&&(ps.route_state_780258<=2u||(ps.route_state_780258==7u&&ps.primary_mode_78024c>=2u)))
+            (void)xbox_course_slot_course(c,course);   // none served when it cannot be
+        else (void)xbox_course_slot_apply(c,section&&ps.route_state_780258==7u?1u<<(debug-enhancements::DebugCourseXboxFirst):0u);
+    }
+    if(int stage=enhancements::tweak_debug_course();stage>=0&&stage<enhancements::DebugCourseXboxCourseFirst&&ps.route_state_780258==7u){
+        // Port: debug_course (tweaks.hpp): the Time Attack code (656234, read by 48B550) of that stage,
+        // the menu's stage i of 43D950's left (OutRun 2: code i, mode 1) or right table (SP: 15 + i, mode 0).
+        if(stage>=enhancements::DebugCourseXboxFirst)stage=xbox_course_slot_host(stage-enhancements::DebugCourseXboxFirst);
+        const bool sp=stage>=15;
+        for(std::uint32_t i=0;i<15u;++i)if(stage_resource_43d950(i,sp,false)==std::uint32_t(stage)){
+            ps.output_code_656234=sp?15u+i:i;ps.output_flag_830395=0u;ps.primary_mode_78024c=sp?0u:1u;}
+    }
     start.course_preset=ps.primary_mode_78024c;c.game_mode.game_variant=ps.route_state_780258;
     start.selection_active_836374=ps.selection_active_836374!=0u;
     start.frontend_prepare=ps;++start.frontend_prepare_calls;
@@ -1515,17 +1753,17 @@ void native_commit_global(void* user,std::uint32_t pc_entry,std::uint32_t a0,std
 std::uint32_t native_commit_virtual(void* user,std::uint32_t handle,std::uint32_t slot,std::uint32_t,bool has){
     // 4443E4: +0x10 suspend, then +0 (1) deleting destructor of each indexed child.
     if(slot==0x10u)return native_stage12_handle_virtual(user,handle,0x10u);
-    if(slot==0u&&has&&(handle==0x73000006u||handle==0x73000007u))return native_stage12_handle_virtual(user,handle,0u);
+    if(slot==0u&&has)return native_stage12_handle_virtual(user,handle,0u);
     return 0u;
 }
 
-// 441200 on a frontend handle: suspend (+10), delete (+0) for the two
-// embedded overlays, then the object's byte-state pop.
+// 441200 returns for a null handle. Every live child is suspended (+10),
+// destroyed (+0, deleting flag 1), then removed from the byte-state stack.
 void native_frontend_release_441200(void* user,std::uint32_t handle){
+    if(handle==0u)return;
     auto& st=*static_cast<NativeEventFunction36State*>(user);
     native_stage12_handle_virtual(user,handle,0x10u);
-    if(handle==0x73000006||handle==0x73000007)
-        native_stage12_handle_virtual(user,handle,0u);
+    native_stage12_handle_virtual(user,handle,0u);
     const driving::PcObjectChildServices child{&st,[](void* u,std::uint32_t pc,std::uint32_t off){
         auto& s=*static_cast<NativeEventFunction36State*>(u);
         if(pc!=0x4464f0u||off>s.object.size()){outrun::driving::service_hole("native_frontend_release_441200","child call");return;}
@@ -1533,6 +1771,16 @@ void native_frontend_release_441200(void* user,std::uint32_t handle){
     driving::object_pop_byte_state_440e60(driving::Bytes(st.object.data(),st.object.size()),child);
 }
 bool native_network_screen_key(std::uint32_t key);
+// The screen keys whose factory (native_stage12_callback) the port builds: a push (4450A0) or an
+// overlay (4442A0 -> 443FA0) of another key stays where it is and is reported (frontend_last_missing_key).
+bool native_frontend_key_constructible(const NativeEventFunction36State& state,std::uint32_t key){
+    switch(key){
+    case 0u:case 1u:case 2u:case 4u:case 6u:case 7u:case 8u:case 10u:case 16u:case 22u:case 36u:case 37u:case 38u:case 43u:case 44u:
+    case 48u:case 49u:case 50u:case 51u:case 53u:case 57u:case 0x3au:case 0x3bu:case 0x3cu:return true;
+    case 21u:case 24u:return state.license_owners!=nullptr;
+    default:return native_network_screen_key(key);
+    }
+}
 // The owner screen stack (443EB0 create, slots, 441200 release, 564C90 key, 4432B0 / 4447D0 / 444880 UI).
 FrontendStackServices native_frontend_stack(NativeEventFunction36State& state){
     FrontendStackServices stack{};stack.user=&state;
@@ -1548,6 +1796,10 @@ FrontendStackServices native_frontend_stack(NativeEventFunction36State& state){
     stack.invoke=native_stage12_handle_virtual;
     stack.key=[](void* user,std::uint32_t handle){
         return driving::native_handle_state_564c90(native_frontend_handles(
+            *static_cast<NativeEventFunction36State*>(user)),handle);
+    };
+    stack.target=[](void* user,std::uint32_t handle){
+        return driving::native_handle_key_48f4e0(native_frontend_handles(
             *static_cast<NativeEventFunction36State*>(user)),handle);
     };
     stack.release=native_frontend_release_441200;
@@ -1589,6 +1841,7 @@ bool frontend_owner_call_impl(NativeRuntimeContext& c,std::uint32_t pc,std::uint
     auto& st=c.event_function36;
     auto owner=driving::Bytes(st.object.data(),st.object.size());
     const auto stack=native_frontend_stack(st);
+    const std::uint32_t eax_in=eax;   // EAX at the call: kept by the methods that do not write it (48F4D0)
     eax=0;
     // 465160 resources (0xA0 bytes) and screen bases of the network module's screens.
     if(pc>=0x465160u&&pc<=0x4659f0u){
@@ -1605,6 +1858,24 @@ bool frontend_owner_call_impl(NativeRuntimeContext& c,std::uint32_t pc,std::uint
         if(!ok)st.frontend_ui_missing_pc=ui.missing_pc?ui.missing_pc:pc;
         eax=value;return ok;
     }
+    // 4464F0(ECX = the owner's +51C list): its +408 counter counted down to 0 (the LAN lobby
+    // 4C7770 calls it when a game is made). EAX: the counter it read, or the decremented value.
+    if(pc==0x4464f0u&&ecx>=NetworkOwnerBase&&ecx-NetworkOwnerBase+0x40cu<=owner.size()){
+        const std::size_t at=ecx-NetworkOwnerBase+0x408u;
+        eax=owner.u32(at);if(eax){--eax;owner.put32(at,eax);}
+        return true;
+    }
+    // 440EB0 / 440EC0 (add ecx,51C; jmp 4464B0 / 4464D0) and 4464B0 / 4464D0 on the owner's +51C list:
+    // the slot word [+18 / +8 + ((signed char)a0 + [+408] * 8) * 4] (the network screens' session
+    // buttons, e.g. the Time Attack stage board 4D2820 while signed in).
+    if((pc==0x440eb0u||pc==0x440ec0u||pc==0x4464b0u||pc==0x4464d0u)&&n>=1&&ecx>=NetworkOwnerBase){
+        const std::size_t list=ecx-NetworkOwnerBase+(pc<0x441000u?0x51cu:0u);
+        if(list+0x40cu>owner.size())return false;
+        const std::int64_t slot=std::int64_t(std::int8_t(std::uint8_t(a[0])))+std::int64_t(owner.u32(list+0x408u))*8;
+        const std::int64_t at=std::int64_t(list)+((pc==0x440eb0u||pc==0x4464b0u)?0x18:8)+slot*4;
+        if(at<0||std::size_t(at)+4u>owner.size())return false;
+        eax=owner.u32(std::size_t(at));return true;
+    }
     // The owner's embedded UI objects (440EA0 -> +51C, the 446xxx methods on +51C)
     // through the native command set.
     if(ecx>=NetworkOwnerBase&&ecx<NetworkOwnerBase+owner.size()&&(pc==0x440ea0u||pc==0x442ac0u||(pc>=0x446a80u&&pc<=0x4470f0u))){
@@ -1615,11 +1886,47 @@ bool frontend_owner_call_impl(NativeRuntimeContext& c,std::uint32_t pc,std::uint
         if(ok)st.frontend_ui_missing_pc=before;
         return ok;
     }
+    // The on-screen keyboard (468E40 object, 0x70C bytes) of the network screens (screen 30's +74):
+    // 468880 init, 469130 tick, 468F20 suspend, 469030 finish(accept), 468C00 move(direction),
+    // 4687C0 position(x, y), natively over the network memory (frontend_keyboard.cpp). Its input is
+    // 48F5F0 on its own base, its sound 4249F0, its focus (95AF38) the state's flag.
+    if(pc==0x468880u||pc==0x469130u||pc==0x468f20u||pc==0x469030u||pc==0x468c00u||pc==0x4687c0u){
+        auto* o=native_network_view(ecx,PcKeyboardBytes);
+        if(!o)return false;
+        const auto b=driving::Bytes(o,PcKeyboardBytes);
+        FrontendUiResources ui{st.frontend_sprites};ui.motion_step=st.frontend_ui_motion_step;ui.effect_user=st.frontend_effect_user;ui.effect_4249f0=st.frontend_effect;
+        struct Ctx{NativeEventFunction36State& st;FrontendUiResources& ui;driving::Bytes root;} ctx{st,ui,owner};
+        FrontendKeyboardServices k{};k.user=&ctx;k.selected=st.network_keyboard_selected;k.focused=st.network_keyboard_focused;
+        k.input=[](void* p,driving::Bytes kb,std::int32_t& input){auto& x=*static_cast<Ctx*>(p);
+            struct Feedback{FrontendUiResources& ui;driving::Bytes root;} fb{x.ui,x.root};
+            std::uint32_t action{};
+            const bool ok=frontend_input_action_48f5f0(kb.data(),0x34,x.st.frontend_input,-1,x.st.title_base_global_6591e4,&fb,
+                [](void* q,unsigned key,int arg){auto& f=*static_cast<Feedback*>(q);return f.ui.input_feedback(f.root,key,arg);},action);
+            if(std::getenv("OR2_NET_SCREENS")&&action!=12u)std::fprintf(stderr,"[screen] keyboard input action %u cell %u\n",action,x.st.network_keyboard_selected);
+            input=std::int32_t(action);return ok;};
+        k.sound=[](void* p,std::uint32_t id){auto& x=*static_cast<Ctx*>(p);
+            return x.ui.effect_4249f0?x.ui.effect_4249f0(x.ui.effect_user,id):(driving::service_hole("network keyboard","4249F0 sound"),false);};
+        k.focus=[](void* p,bool acquire){auto& x=*static_cast<Ctx*>(p);
+            if(acquire&&x.st.network_keyboard_focused)return false;
+            x.st.network_keyboard_focused=acquire;return true;};
+        bool ok=false;
+        switch(pc){
+        case 0x468880u:ok=keyboard_init_468880(b,ui,k);eax=ok;break;
+        case 0x469130u:{std::uint32_t r{};ok=keyboard_tick_469130(b,ui,k,r);eax=r;break;}
+        case 0x468f20u:ok=keyboard_suspend_468f20(b,ui,k);break;
+        case 0x469030u:ok=n>=1&&keyboard_finish_469030(b,ui,k,std::uint8_t(a[0])!=0);break;
+        case 0x468c00u:ok=n>=1&&keyboard_move_468c00(b,ui,k,a[0]);break;
+        default:{if(n<2)return false;float x,y;std::memcpy(&x,a,4);std::memcpy(&y,a+1,4);ok=keyboard_position_4687c0(b,ui,x,y);break;}
+        }
+        st.network_keyboard_selected=k.selected;
+        if(ui.missing_pc)st.frontend_ui_missing_pc=ui.missing_pc;
+        return ok&&!ui.missing_pc;
+    }
     if(pc==0x48f480u||pc==0x48f4d0u||pc==0x48f5f0u){
         auto* o=native_network_view(ecx,0x34);
         if(!o)return false;
         if(pc==0x48f480u)return title_base_construct_48f480(o,0x34,st.title_base_global_6591e4);
-        if(pc==0x48f4d0u){driving::Bytes(o,0x34).put32(0,0x5c18c8u);return true;}
+        if(pc==0x48f4d0u){driving::Bytes(o,0x34).put32(0,0x5c18c8u);eax=eax_in;return true;}   // EAX left as it was
         FrontendUiResources ui{st.frontend_sprites};ui.motion_step=st.frontend_ui_motion_step;ui.effect_user=st.frontend_effect_user;ui.effect_4249f0=st.frontend_effect;
         struct Feedback{FrontendUiResources& ui;driving::Bytes root;} fb{ui,owner};
         std::uint32_t action{};
@@ -1757,7 +2064,7 @@ bool frontend_owner_call_impl(NativeRuntimeContext& c,std::uint32_t pc,std::uint
         const auto s=native_network_format(a[0],a+1,n?n-1:0);
         if(std::getenv("OR2_NET_TEXT")){static unsigned k=0;if((k++%200u)==0u)std::fprintf(stderr,"[nettext] '%s' at %d,%d colour %08X mode %u clip %d..%d scale %.2f\n",s.c_str(),
             w.cursor.x,w.cursor.y,w.style.color,w.style.mode,w.style.clip_left,w.style.clip_right,double(w.style.scale_x));}
-        if(!frontend_text_draw(*w.font,w.style,w.cursor,s,w.glyphs_))return false;
+        if(!frontend_text_draw_advance(*w.font,w.style,w.cursor,s,w.glyphs_))return false;
         w.style.flags=1u;return true;}
     case 0x4294c0u:{                                        // 4294C0(token, &w, &h): half the root component size; -1 without a scene
         FrontendSpriteTiming sc{};
@@ -1765,16 +2072,33 @@ bool frontend_owner_call_impl(NativeRuntimeContext& c,std::uint32_t pc,std::uint
         const float w=float(std::int16_t(sc.width))*0.5f,h=float(std::int16_t(sc.height))*0.5f;
         std::uint32_t wb,hb;std::memcpy(&wb,&w,4);std::memcpy(&hb,&h,4);
         native_network_put32(a[1],wb);native_network_put32(a[2],hb);return true;}
+    case 0x48eec0u:eax=ecx+0x4eu;return true;                // 48EEC0 (text widget ECX): lea eax,[ecx+4E], its text
+    case 0x4287b0u:{                                        // 4287B0(handle, &matrix): the sprite's 4x4 matrix (pool +0x30)
+        if(n<2)return false;
+        if(a[0]>=FrontendSprites::Count)return true;          // a free / -1 handle: the PC writes nothing
+        const auto* p=native_network_view(a[1],64u);if(!p)return false;
+        std::array<float,16> mat{};std::memcpy(mat.data(),p,64);
+        return st.frontend_sprites.set_matrix(a[0],mat);}
     case 0x4249f0u:                                         // the frontend sound effect (id)
-        return n>=1&&st.frontend_effect&&st.frontend_effect(st.frontend_effect_user,a[0]);
+        if(n<1)return false;
+        // 4249F0 -> 42F0D0 without an audio device: handled E_FAIL.
+        // A cold frontend can still consume the button and continue.
+        if(!st.frontend_effect){eax=0x80004005u;return true;}
+        return st.frontend_effect(st.frontend_effect_user,a[0]);
     case 0x42d280u:                                         // image (token, x, y, frame, layer, colour), as the title widgets
         if(n<6)return false;
-        st.network_widgets.images_.push_back({0x42d280,0,a[0],a[5],std::int32_t(a[1]),std::int32_t(a[2]),std::int32_t(a[3]),0,0,float(std::int32_t(a[4]))});
+        {float layer;std::memcpy(&layer,&a[4],4);                // 42D280's 5th argument is a float (the layer)
+        st.network_widgets.images_.push_back({0x42d280,0,a[0],a[5],std::int32_t(a[1]),std::int32_t(a[2]),std::int32_t(a[3]),0,0,layer});}
         return true;
     case 0x42d300u:{                                        // image (mode, token, x, y, width, height, frame, layer, colour)
         if(n<9)return false;
         auto f=[&](unsigned k){float v;std::memcpy(&v,&a[k],4);return v;};
         st.network_widgets.images_.push_back({0x42d300,a[0],a[1],a[8],std::int32_t(a[2]),std::int32_t(a[3]),std::int32_t(a[6]),f(4),f(5),f(7)});
+        return true;}
+    case 0x429530u:{                                        // sprite icon (token, x, y, layer, frame): 428A10 under T(x, y)
+        if(n<5)return false;
+        float x,y;std::memcpy(&x,&a[1],4);std::memcpy(&y,&a[2],4);
+        st.network_widgets.icons_.push_back({a[0],x,y,int(a[3]),int(a[4])});
         return true;}
     case 0x442f20u:if(n<2)return false;driving::object_store_depth_pair_442f20(owner,std::uint8_t(a[0]),std::uint8_t(a[1]));return true;
     case 0x429810u:if(n<1)return false;st.title_pause_flag_95b214=a[0];return true;
@@ -1782,6 +2106,11 @@ bool frontend_owner_call_impl(NativeRuntimeContext& c,std::uint32_t pc,std::uint
     case 0x441260u:                                         // the network is busy (reads the network globals)
         native_network_globals_in(st);
         eax=driving::runtime_ready_441260(owner,st.frontend_runtime_globals,native_state2_runtime_services(st));return true;
+    case 0x441200u:if(n<1)return false;stack.release(&st,a[0]);return true;
+    case 0x4430b0u:frontend_close_overlays_4430b0(owner,stack);return true;
+    case 0x443fa0u:if(n<1)return false;frontend_open_overlay_443fa0(owner,a[0],stack);return true;
+    case 0x444f40u:frontend_pop_444f40(owner,stack);return true;
+    case 0x445310u:if(n<2)return false;frontend_reopen_overlay_445310(owner,a[0],stack);return true;
     case 0x441300u:{                                        // close the overlay when it is `key` (0x53: any)
         if(n<1)return false;
         const auto current=owner.u32(0x488)&&owner.u8(0x48c)?stack.key(&st,owner.u32(0x488)):0x53u;
@@ -1808,13 +2137,23 @@ bool frontend_owner_call_impl(NativeRuntimeContext& c,std::uint32_t pc,std::uint
     }
     return false;
 }
+// A screen push / overlay whose key the port cannot build: refused (the PC history stays as it
+// is), kept in frontend_last_missing_* and reported as a hole (the menu would be a dead end).
+void frontend_refuse_key(NativeEventFunction36State& state,std::uint32_t key,std::uint32_t pc_entry){
+    state.frontend_last_missing_key=key;state.frontend_last_missing_action=pc_entry;
+    static std::array<bool,0x80> told{};
+    if(key<told.size()&&!told[key]){told[key]=true;std::fprintf(stderr,"[service] frontend: screen key %u (action %06X) has no factory: the push is refused (network layer %s)\n",unsigned(key),unsigned(pc_entry),native_network_mapped()?"up":"down");}
+    driving::service_hole("frontend screen push (4450A0 / 443FA0 / 444FE0)","a factory for the screen key");
+}
 void native_state2_owner_action(void* user,std::uint32_t pc_entry,
                                 driving::Bytes owner,std::int32_t selected_kind,
                                 std::uint32_t variant){
     if(!user)return;
     auto& state=*static_cast<NativeEventFunction36State*>(user);
     const FrontendStackServices stack=native_frontend_stack(state);
-    if(pc_entry==0x4442a0u&&selected_kind>=0&&selected_kind<=3){
+    if(pc_entry==0x445310u){
+        frontend_reopen_overlay_445310(owner,std::uint32_t(selected_kind),stack);
+    }else if(pc_entry==0x4442a0u&&selected_kind>=0&&selected_kind<=3){
         // 4442A0 obtains the target (+4) from the selected owner, then
         // 443FA0 opens a flagged overlay. It does not push the primary stack.
         const auto source=selected_kind==0?owner.u32(0x280u+owner.u32(0x484u)*4u):
@@ -1823,8 +2162,8 @@ void native_state2_owner_action(void* user,std::uint32_t pc_entry,
         if(!binding)return;
         const auto key=driving::Bytes(binding->object,binding->size).u32(4);
         // 443FA0 overlays: key 24 (license editor) and key 16 (transmission).
-        if(!((key==24&&state.license_owners)||(key==16&&state.runtime)||native_network_screen_key(key))){
-            state.frontend_last_missing_key=key;state.frontend_last_missing_action=pc_entry;return;
+        if(!native_frontend_key_constructible(state,key)){   // 443FA0 takes any screen key
+            frontend_refuse_key(state,key,pc_entry);return;
         }
         frontend_close_overlays_4430b0(owner,stack);
         const auto created=stack.create(&state,key);
@@ -1864,9 +2203,8 @@ void native_state2_owner_action(void* user,std::uint32_t pc_entry,
         const auto key=driving::Bytes(binding->object,binding->size).u32(4u);
         // Unimplemented constructors must not mutate the PC history every
         // frame or pretend that the requested screen has opened.
-        if(key!=0u&&key!=1u&&key!=2u&&key!=4u&&key!=6u&&key!=8u&&!native_network_screen_key(key)&&key!=10u&&key!=16u&&key!=22u&&key!=36u&&key!=37u&&key!=38u&&key!=43u&&key!=44u&&key!=48u&&key!=49u&&key!=50u&&key!=51u&&key!=53u&&key!=57u&&key!=0x3au&&key!=0x3bu&&key!=0x3cu&&
-           !((key==21u||key==24u)&&state.license_owners)){
-            state.frontend_last_missing_key=key;state.frontend_last_missing_action=pc_entry;return;
+        if(!native_frontend_key_constructible(state,key)){
+            frontend_refuse_key(state,key,pc_entry);return;
         }
         if(selected_kind==3){stack.release(&state,source);driving::compact_u32_list_441410(owner.sub(0x498u,0x84u),0u);}
         if(frontend_push_444fe0(owner,key,stack)){
@@ -1900,15 +2238,34 @@ void native_state2_owner_action(void* user,std::uint32_t pc_entry,
     }else state.frontend_last_missing_action=pc_entry;
 }
 
+// 446F30(owner +51C, selector, flag) from the gates 445810 / 444470: the help-bar button of
+// the pressed key (Start 1, R 0x4000, L 0x8000) refreshes its slot and plays the SE, as
+// 440ED0 does for the menu keys (FrontendUiResources::input_feedback = 440ED0 -> 446F30).
 void native_state2_gate_configure(void* user,driving::Bytes,
-                                  std::uint32_t,std::uint8_t){
-    if(user)++static_cast<NativeEventFunction36State*>(user)->state2_gate_configure_calls;
+                                  std::uint32_t selector,std::uint8_t flag){
+    if(!user){driving::service_hole("native_state2_gate_configure","user");return;}
+    auto& state=*static_cast<NativeEventFunction36State*>(user);
+    ++state.state2_gate_configure_calls;
+    FrontendUiResources ui{state.frontend_sprites};ui.motion_step=state.frontend_ui_motion_step;
+    ui.effect_user=state.frontend_effect_user;ui.effect_4249f0=state.frontend_effect;
+    if(!ui.input_feedback(driving::Bytes(state.object.data(),state.object.size()),selector,std::int8_t(flag)))
+        state.frontend_ui_missing_pc=ui.missing_pc;
 }
 
+// 444FE0(owner, key) from the gates: push the screen (445810: R pressed opens key 0x15;
+// 4459F0's direct action key 0x2E), as the owner actions do.
 void native_state2_gate_action(void* user,std::uint32_t pc_entry,
-                               driving::Bytes,std::uint32_t){
-    if(!user||pc_entry!=0x00444fe0u)return;
-    ++static_cast<NativeEventFunction36State*>(user)->state2_gate_action_calls;
+                               driving::Bytes owner,std::uint32_t key){
+    if(!user||pc_entry!=0x00444fe0u){driving::service_hole("native_state2_gate_action","444FE0 only");return;}
+    auto& state=*static_cast<NativeEventFunction36State*>(user);
+    ++state.state2_gate_action_calls;
+    if(!native_frontend_key_constructible(state,key)){
+        frontend_refuse_key(state,key,pc_entry);return;
+    }
+    if(frontend_push_444fe0(owner,key,native_frontend_stack(state))){
+        ++state.frontend_stack_pushes;
+        state.frontend_last_missing_key=~0u;state.frontend_last_missing_action=0u;
+    }
 }
 
 // 445A50's message: sprintf(buffer, text 0x340 / 0x341, the slot's name) then the network
@@ -1962,6 +2319,16 @@ void native_network_globals_in(NativeEventFunction36State& state){
     g.started_d1=native_network_u8(0x7d68d1u);g.reset_word_659930=native_network_u32(0x659930u);
     state.frontend_transition_flags.request_7d68cb=native_network_u8(0x7d68cbu);
     state.frontend_transition_flags.active_7d68d0=native_network_u8(0x7d68d0u);
+    // [7D68BC] signed in to the online service (set by the sign-in 438860.. state 7 -> 8), [7D68D2]:
+    // the frontend's copies (441370's "Signed In: %s" / "Not Signed In", the queue gate, the boards)
+    const std::uint8_t online=native_network_u8(0x7d68bcu);
+    state.frontend_ui_globals.alternate=online;state.frontend_queue.alternate_7d68bc=online;
+    // 445A50's other gates read the same network words (they were never fed, 2026-10-17: the queue
+    // ran where the PC waits for the lobby / a joined game / a pending message).
+    {auto& q=state.frontend_queue;
+     q.gate_7d68d2=native_network_u8(0x7d68d2u);q.request_7d68cb=native_network_u8(0x7d68cbu);
+     q.busy_98a5f4=native_network_u8(0x98a5f4u);q.gate_988f44=native_network_u32(0x988f44u);q.active_989318=native_network_u32(0x989318u);}
+    state.ranking_globals.online_7d68bc=online;state.ranking_globals.online_7d68d2=native_network_u8(0x7d68d2u);
 }
 void native_network_globals_out(NativeEventFunction36State& state){
     if(!native_network_mapped())return;
@@ -1977,7 +2344,7 @@ void native_event36_state2_call(NativeEventFunction36State& state,
     const driving::PcObjectStatePairTable pair_view{pairs.data(),pairs.size()};
     const driving::PcObjectEventCallbackTable callback_view{
         state.callback_table.data(),state.callback_table.size()};
-    const driving::PcObjectEventModeInputs event_inputs{};
+    const driving::PcObjectEventModeInputs event_inputs=native_event_mode_inputs(state);
     const auto dispatch_services=native_state2_dispatch_services(state);
     const auto runtime_services=native_state2_runtime_services(state);
     const driving::PcObjectOpenCallbackServices open_services{
@@ -2000,10 +2367,14 @@ void native_event36_state2_call(NativeEventFunction36State& state,
                 FrontendUiResources ui{state.frontend_sprites};
                 ui.motion_step=state.frontend_ui_motion_step;
                 ui.effect_user=state.frontend_effect_user;ui.effect_4249f0=state.frontend_effect;
+                // Port: hide_online_text (tweaks.hpp, OutRun2006Tweaks HideOnlineSigninText, its 443256 jump):
+                // the 4400D3 box (44327C / 443286) stays closed, unless show_outrun_miles still needs it.
                 const driving::PcObjectUiOpenServices open{&ui,
-                    [](void* p,std::uint32_t,std::uint32_t pc,driving::Bytes o,std::size_t off){
+                    [](void* p,std::uint32_t site,std::uint32_t pc,driving::Bytes o,std::size_t off){
+                        if(site==0x443286u&&native_hide_online_box())return;
                         std::uint32_t r{};(void)static_cast<FrontendUiResources*>(p)->call(pc,o.sub(off,0xa0u),nullptr,0,r);},
-                    [](void* p,std::uint32_t,std::uint32_t pc,driving::Bytes o,std::size_t off,const std::array<std::uint32_t,11>& a){
+                    [](void* p,std::uint32_t site,std::uint32_t pc,driving::Bytes o,std::size_t off,const std::array<std::uint32_t,11>& a){
+                        if(site==0x44327cu&&native_hide_online_box())return;
                         std::uint32_t r{};(void)static_cast<FrontendUiResources*>(p)->call(pc,o.sub(off,0xa0u),a.data(),a.size(),r);}};
                 driving::object_ui_state_update_443110(
                     object,state.frontend_ui_globals,native_state2_ui_services(state),open);
@@ -2033,6 +2404,23 @@ void native_event36_state2_call(NativeEventFunction36State& state,
             inputs.alternate_7d68bc=state.frontend_queue.alternate_7d68bc;
             if(state.runtime)inputs.system_handle_67f614=std::uint32_t(state.runtime->start_mode.start_system_handle_67f614);   // 4999C0
             inputs.menu_state_7d38f0=state.runtime?race_over_state_450240(state.runtime->race.manager.state):0u;   // race manager binding: 7D38F0
+            // 4536F0(1 / 0x20 / 0x10): Start, R (the help bar's LICENSE: key 0x15) and L (SIGN-IN:
+            // key 0x16 / 0x21) of player 0 this frame; [78026C] the mode, [780258] the variant.
+            inputs.player0_feature_mask=state.frontend_input.feature_mask;
+            // The root gate owns the two global shortcuts. Its legacy
+            // shoulder bits also back the corresponding active face slots.
+            if(state.runtime&&(inputs.player0_feature_mask&0xc000u)&&
+               enhancements::button_family()!=enhancements::ButtonFamily::None){
+                std::array<std::uint32_t,4> keys{},texts{};
+                if(native_frontend_help_bar(*state.runtime,keys,texts)){
+                    for(const auto key:keys){
+                        if(key==0x8000u&&(inputs.player0_feature_mask&key))inputs.player0_feature_mask|=0x10u;
+                        if(key==0x4000u&&(inputs.player0_feature_mask&key))inputs.player0_feature_mask|=0x20u;
+                    }
+                }
+            }
+            if(state.runtime){inputs.game_mode_78026c=state.runtime->mode_state.current;
+                              inputs.route_state_780258=state.runtime->game_mode.game_variant;}
             const driving::PcRuntimeGate445810Services gate_services{
                 &state,native_state2_gate_configure,native_state2_gate_action};
             driving::object_runtime_gate_445810(
@@ -2048,7 +2436,7 @@ void native_event36_state2_call(NativeEventFunction36State& state,
             driving::object_runtime_transition_444530(
                 object,state.frontend_transition_flags,state.frontend_runtime_globals,
                 handles,pair_view,callback_view,event_inputs,dispatch_services,
-                runtime_services,open_services);
+                runtime_services,open_services,pc_entry==0x00444650u);
             native_network_globals_out(state);
             return;
         case 0x00445a50u:
@@ -2084,12 +2472,9 @@ void native_event36_owner_call(void* user,std::uint32_t pc_entry,
         const driving::PcObjectStatePairTable pair_view{pairs.data(),pairs.size()};
         const driving::PcObjectEventCallbackTable callback_view{
             state.callback_table.data(),state.callback_table.size()};
-        const driving::PcRuntimeGate444470Inputs inputs{
-            state.title_game_mode_78026c,0u,state.runtime?std::uint32_t(state.runtime->start_mode.start_system_handle_67f614):0xffffffffu,   // 4999C0
-            state.runtime?race_over_state_450240(state.runtime->race.manager.state):0u,state.title_player0_feature_mask};   // race manager binding: 7D38F0
+        const auto inputs=native_frontend_gate_inputs(state);
         // 443EB0 inside 443FA0: the race (78026C = 16) gets the +21C token 0x12 (mode 18).
-        const driving::PcObjectEventModeInputs mode_inputs{
-            state.title_game_flag_780248?*state.title_game_flag_780248:std::uint8_t(0),state.title_variant_780258,0u,state.title_game_mode_78026c};
+        const driving::PcObjectEventModeInputs mode_inputs=native_event_mode_inputs(state);
         driving::object_runtime_gate_444470(
             object,object,native_frontend_handles(state),inputs,pair_view,
             callback_view,mode_inputs,native_state2_dispatch_services(state),
@@ -2103,6 +2488,31 @@ void native_event36_owner_call(void* user,std::uint32_t pc_entry,
         return;
     }
     if(object_offset!=0u)return;
+    // 445555..4455DE, stages 0..2 of the first frontend entry ([6319A1] = 1 at boot, 442C20 /
+    // 49E490 start the owner at stage 0 then): the SPLASH bank 0x47 is requested (42DEB0 /
+    // 429920 (0x47, 2), here bound at once), the splash sprite 470000 (layer 0, mode 1) is
+    // created into [631B38] (4176D0's [95AF3C] = 0 and 4AFEA0's [842198] = 1 have no reader
+    // in the EXE: the bytes are only written there); stage 12 waits
+    // for it to finish (428880 == 3) and releases it, then clears [6319A1].
+    if(object.u32(0u)<=2u){
+        const std::uint32_t none[]{0u,0u};
+        if(object.u32(0u)==0u){
+            (void)native_frontend_commands(state,0x447000u,object,0x51cu,none,2u);
+            object.put32(0u,1u);return;
+        }
+        if(object.u32(0u)==1u){
+            (void)native_frontend_commands(state,0x447000u,object,0x51cu,none,2u);
+            std::string err;
+            if(!state.runtime||!native_sprani_bind_bank(*state.runtime,0x47u,err)){
+                driving::service_hole("445579 SPLASH","the SPLASH bank 0x47 (42DEB0 / 429920)");
+                state.global_mode_6319a1=0u;object.put32(0u,3u);   // the owner carries on without the splash
+            }else object.put32(0u,2u);
+            return;
+        }
+        state.loader_stage12_state.optional_resource_631b38=
+            state.frontend_sprites.create(0x470000u,0u,1u,-1,-1,false,state.title_pause_flag_95b214);
+        object.put32(0u,3u);
+    }
     if(object.u32(0u)==3u){
         const driving::PcRuntimeLoaderServices48bf20 loader_services{
             &state,native_loader_request};
@@ -2129,10 +2539,11 @@ void native_event36_owner_call(void* user,std::uint32_t pc_entry,
         return;
     }
     if(object.u32(0u)>=6u&&object.u32(0u)<=11u){
-        if(driving::object_runtime_loader_stages6_to11_445627(
-               object,{&state,native_shared_loader_call}))
-            ++state.loader_stage12_passes;
-        return;
+        if(!driving::object_runtime_loader_stages6_to11_445627(
+               object,{&state,native_shared_loader_call}))return;
+        ++state.loader_stage12_passes;
+        // 4456E4 falls into 4456EA; a completed load initializes the frontend
+        // in this update, while an outstanding resource still returns above.
     }
     if(object.u32(0u)==12u){
         ++state.loader_stage12_body_calls;
@@ -2176,7 +2587,8 @@ void native_frontend_menu_update(NativeRuntimeContext& context){
     // frame, so dropping the edge here makes A appear dead even though key22
     // becomes valid immediately afterwards. Queue only A/B; directional input
     // remains edge-driven and is never replayed later.
-    if(!state.frontend_menu_committed&&state.frontend_pending_input_action==0xffffffffu){
+    // Not during the boot splash: the PC reads no button there (enhancements/boot_logos.hpp).
+    if(!state.frontend_menu_committed&&state.frontend_pending_input_action==0xffffffffu&&!enhancements::boot_splash_on_screen(context)){
         if(input.menu_confirm)state.frontend_pending_input_action=0u;
         else if(input.menu_cancel)state.frontend_pending_input_action=1u;
     }
@@ -2283,7 +2695,34 @@ void native_game_load_course(NativeGameModeState& game,std::uint32_t course_mode
     bridge.state=&game.course_runtime;
     bridge.matrices=&matrices;
     bridge.services=driving::course_provider_services_r077(provider);
-    const bool invoked=driving::runtime_course_load_44da00(
+    // Port: a whole OutRun 2 Xbox bonus course is served (platform/xbox_course_slot.hpp): its records.
+    if(xbox_course_slot_records_active())bridge.services.lookup_records=xbox_course_slot_records;
+    bool capture_course=false;
+    bool invoked=false;
+#if defined(OR2_HOST_HOOKS)
+    {
+#else
+    if constexpr(DevSwitches){
+#endif
+        // Private visual-reference runs: 44D720's authored forced-stage path.
+        // 0..14 are OR2 pyramid places; 15..29 are SP places. Production builds
+        // compile this branch out; no stage geometry or lighting is changed.
+        if(const char* stage=std::getenv("OR2_HOST_CAPTURE_STAGE")){
+            const auto index=std::strtoul(stage,nullptr,10);
+            if(index<30u){
+                driving::PcCourseApplyRequest44d720 request{};
+                request.data_name=index<15u?"csc_data_2":"csc_data_cvt";
+                request.category_name=index<15u?"csc_data_2_course":"csc_data_cvt_course";
+                request.loader={true,0};request.required=1u;
+                request.selected_key=std::uint32_t(index%15u);request.force_selected=true;
+                invoked=driving::runtime_apply_course_data_44d720(request,bridge.tables,
+                    game.course_runtime,matrices,bridge.services);
+                bridge.loader.phase=invoked?3:0;game.course_load.force_sync_7d2d8c=1u;
+                capture_course=true;
+            }
+        }
+    }
+    if(!capture_course)invoked=driving::runtime_course_load_44da00(
         course_mode,alternate,game.course_load,
         driving::runtime_course_load_services_r077(bridge));
     game.course_bytes=static_cast<std::uint32_t>(provider.size);
@@ -2312,8 +2751,10 @@ bool native_game_load_request_course(NativeRuntimeContext& c){
     const auto& cfg=c.start_mode.frontend_prepare.event_config_7f94c4;
     if(cfg[0]>=16u)return false;
     auto& block=native_race_traffic(c).requests_7f9460;
+    if(std::int32_t(le32(block.data()+0x98u))>=3){   // loaded: 44D720 only clears 635F2C / 635F30 at phase 3
+        game.course_runtime.stage_key_635f2c=-1;game.course_runtime.stage_value_635f30=-1;return true;}
     ++game.course_load_calls;
-    game.course_load={};game.course_runtime={};
+    game.course_load={};   // 44D720 rewrites what it loads; 7D30A8, the 635F2C cache and the rest stay (no reset in the EXE)
     game.course_work.assign(std::max<std::size_t>(game.course_assets->course_blob.size(),0x10000u),0u);
     game.course_matrix_stack.fill(0u);
     driving::Bytes matrix_bytes(game.course_matrix_stack.data(),game.course_matrix_stack.size());
@@ -2329,7 +2770,6 @@ bool native_game_load_request_course(NativeRuntimeContext& c){
     request.loader_mode=1u;request.required=0u;
     const bool ok=driving::runtime_apply_course_data_44d720(request,driving::course_descriptor_tables_r078(game.course_assets->descriptors),
         game.course_runtime,matrices,driving::course_provider_services_r077(provider));
-    std::fprintf(stderr,"[dbg] reqcourse ok=%d loaded=%d phase=%d sel=%d prim=%x cfg=%u/%u/%u size=%zu\n",int(ok),int(provider.loaded),int(request.loader.phase),int(game.course_runtime.selected_copy_active),le32(game.course_runtime.selected_7d30a8.data()+0x14u),cfg[0],cfg[1],cfg[2],provider.size);
     if(ok&&request.loader.phase<3){const std::uint32_t three=3u;std::memcpy(block.data()+0x98u,&three,4);}
     game.course_bytes=static_cast<std::uint32_t>(provider.size);game.course_provider_loaded=provider.loaded;
     game.course_matrix_ready=game.course_runtime.selected_copy_active&&
@@ -2393,7 +2833,7 @@ bool native_course_load_named(NativeRuntimeContext& c,const char* data,const cha
     auto& game=c.game_mode;
     if(!game.course_assets)return false;
     ++game.course_load_calls;
-    game.course_load={};game.course_runtime={};
+    game.course_load={};   // 48B592..48B5A8 store 635F38 / 7D33B0 / 635F34 then run 44D720: no course runtime reset
     if(resource>=0){                                                         // 48B592 / 48B598 / 48B5A8
         game.course_runtime.resource_source_635f38=0u;game.course_runtime.fallback_gate_7d33b0=0u;
         game.course_runtime.resource_type_635f34=std::uint32_t(resource);
@@ -2410,6 +2850,9 @@ bool native_course_load_named(NativeRuntimeContext& c,const char* data,const cha
     bridge.tables=driving::course_descriptor_tables_r078(game.course_assets->descriptors);
     bridge.state=&game.course_runtime;bridge.matrices=&matrices;
     bridge.services=driving::course_provider_services_r077(provider);
+    // Port: Time Attack loads named goal/course scripts through this second
+    // bridge, so whole Xbox courses need the same record source as OutRun.
+    if(xbox_course_slot_records_active())bridge.services.lookup_records=xbox_course_slot_records;
     bridge.loader={true,std::int32_t(phase)};
     // The PC read is asynchronous (arg 10 = 0); the native read completes in this call.
     const bool ok=driving::runtime_course_apply_bridge_r077(&bridge,data,category,1u)!=0u;
@@ -2425,6 +2868,9 @@ namespace {
 void native_start_mode_init(NativeRuntimeContext& context){
     auto& start=context.start_mode;
     start.active=true;
+    // 49DB25: 44B7A0, the final-stage flag [7D33D0] = 0 (44B7B0 and the goal code set it to 1 on a
+    // stage without a fork; nothing else clears it, so a race reached after a final stage kept it).
+    native_race_area(context).area.block[0x7d33d0u-PcRaceAreaState::BlockBase]=0u;
     start.stage=0u;
     start.resource_id=0u;
     start.resource_bytes=0u;
@@ -2441,8 +2887,7 @@ void native_start_mode_init(NativeRuntimeContext& context){
     // loading screen, the 459210 / 4F5360 / 4F53B0 / 4557F0 / 4F5150 start synchronisation).
     start.use_versus_resource=native_network_u32(0x8369c0u)!=0u;
     start.manager_state_7f94c0=0u;
-    start.render_mode_754b0c=0u;
-    start.first_race_flags_7d3a10=0u;
+    start.fog_enabled_7d3a10.fill(0u);
     // 836374 is not touched by START_Init 49DB20: it keeps the value the
     // SUMO_FE commit (4EEC80 -> 4957D0) or the mission manager left.
     start.game_flag_780248=0u;
@@ -2454,6 +2899,7 @@ void native_start_mode_init(NativeRuntimeContext& context){
     start.scene_owner_sprite_bytes=0u;
     start.scene_owner_resource_ids={};
     start.scene_owner_resource_modes={};
+    start.scene_owner_resource_reads={};
     start.scene_owner_resource_count=0u;
     start.scene_owner_resource_bytes=0u;
     start.scene_owner_release_count=0u;
@@ -2469,6 +2915,7 @@ void native_start_mode_init(NativeRuntimeContext& context){
     start.scene_owner_stage23_dynamic_id=0u;
     start.scene_owner_motion_requests=0u;
     start.scene_owner_motion_bytes=0u;
+    start.scene_owner_motion_reads.clear();
     start.scene_owner_stage48_reset_driver=0u;
     start.scene_owner_stage48_character_id=0u;
     start.scene_owner_stage48_motion_group=0u;
@@ -2522,13 +2969,12 @@ void native_start_mode_init(NativeRuntimeContext& context){
     start.scene_owner_target_states={};
     start.scene_owner_target_requests=0u;
     start.scene_owner_target_path.clear();
-    start.scene_owner_table68={};
-    start.scene_owner_table6c={};
-    start.scene_owner_table68_token=0u;
-    start.scene_owner_table6c_token=0u;
+    // 84BD08 / 84BF60 (table68 / table6c) and their flags [84CE68] / [84CE6C] are not cleared here:
+    // START_Init runs 4EFB50(0) (below), which keeps table68 while [84CE68] is set and else writes
+    // 4EF800's default row; it does not touch table6c. Only 4EF860 / 4EF850 clear the flags: 44E590
+    // (a stage change in the race) and the scene owner's stage 16 (49C40F, outside 4999A0 / 4962A0
+    // games), so a Time Attack or type-4 mission START keeps the tables of the race before it.
     start.scene_owner_stage17_table_bytes=0u;
-    start.scene_owner_table68_ready=false;
-    start.scene_owner_table6c_ready=false;
     start.scene_owner_selected64_token=0u;
     start.scene_owner_loader_reset_44fcc0=0u;
     start.scene_owner_stage17_resource_id=0u;
@@ -2546,6 +2992,11 @@ void native_start_mode_init(NativeRuntimeContext& context){
     start.scene_owner_stage63_sound_ids={};
     start.scene_owner_stage63_sound_checks=0u;
     start.scene_owner_complete_returns=0u;
+    // 49DCBD..49DCC9: memset(8367C0, 0, 0x2C) (rep stosd, 11 dwords): no robot model flagged for this START yet (49B870
+    // flags them, 499BA0 reads them, 499BB0 releases them at the race end).
+    start.scene_owner_models_8367c0.fill(0);
+    // 49DC78: 4EFB50(0): [84CE68] clear -> 4EF800 (the default appear row in 84BD08), [84CE68] = 1.
+    if(!start.scene_owner_table68_ready)native_table68_defaults_4ef800(start);
     // 49DBEA..49DC36: the player car events [680AD4] and the traffic events [680AD8] (0x18
     // together): 8 / 0x10 with the ranking word 80FB14, 6 / 0x12 in variant 4 (LAN), else
     // 4 / 0x14. The racer setup 47CF40 (traffic init) overrides them when racers exist.
@@ -2558,8 +3009,7 @@ void native_start_mode_init(NativeRuntimeContext& context){
     start.network_player_count_7df10f=0u;
     start.network_manager_7df34c_present=false;
     start.route_aux_roots_84d6cc={};
-    start.route_suppress_830394=0u;
-    start.route_gate_8361b4=0u;
+    // [8361B4] is written only by 495745 / 4957A0 (variant 8 owner, set_gate_8361b4): START keeps it.
     start.start_ready_4557f0_checks=0u;
     start.start_bootstrap_440380_calls=0u;
     start.start_bootstrap_event8_setups=0u;
@@ -2612,15 +3062,26 @@ void native_start_mode_init(NativeRuntimeContext& context){
                                     context.event_descriptors,context.event_functions);
         ++start.event_open_count;
     }
-    // 49DB79..49DBDF (a SUMO_FE game, [780260]): 46C2B0(variant == 5) sets the C2C request
-    // manager's +60 (7F94C0, 55A930); when set, 46C2D0(-1) (variant 5, 482B90) resets it.
+    // 49DB79..49DBDF (a SUMO_FE game, [780260]): the "Loading / PLEASE WAIT" screen, the
+    // SPRANI 480000 (428440(480000, 3, 0x28, 0x3B) into [67F614], released by 4999F0 when
+    // START ends); 4EF420 clears the OutRun Miles words 84BCF4 / 84BCF8; 5051C0(1) unless
+    // LAN (variant 4); 46C2B0(variant == 5) sets the C2C request manager's +60 (7F94C0,
+    // 55A930); when set, 46C2D0(-1) (variant 5, 482B90) resets it. Not a SUMO_FE game:
+    // 5051C0(0).
     if(start.frontend_prepare.game_flag_780260){
+        {auto& pool=context.event_function36.frontend_sprites;FrontendSpriteTiming timing{};std::string error;
+         if(!pool.bank_scene(0x480000u,timing)&&!native_sprani_bind_bank(context,0x48u,error))
+             driving::service_hole("49DB84 START_Init","the SPRANI bank 0x48 (Loading)");
+         else start.start_system_handle_67f614=std::int32_t(pool.create(0x480000u,3u,0u,0x28,0x3b,true));}
+        {auto& miles=native_race_end(context).state.miles;
+         std::memset(miles.data()+(0x84bcf4u-PcRaceEndState::MilesBase),0,8);}
+        if(variant!=4u)context.event_function36.car_select.flag_8514a0=1u;
         start.manager_state_7f94c0=variant==5u?1u:0u;
         if(start.manager_state_7f94c0){
             std::uint32_t eax{};
             if(!requests_call(context,0x46c2d0u,{0xffffffffu},eax)){start.last_missing_service=0x46c2d0u;start.active=false;return;}
         }
-    }
+    }else context.event_function36.car_select.flag_8514a0=0u;
     context.game_mode.start_countdown=0x168;
     // 49DC5E: 44C0B0 copies the selected course record 7D2DE0 over the
     // current one 7D30A8 (0x1E dwords): a RETRY (mode 30) starts again from
@@ -2641,6 +3102,10 @@ void native_start_mode_control(NativeRuntimeContext& context,
     ++start.control_calls;
     const auto call=[&](std::uint32_t pc,std::initializer_list<std::uint32_t> args,
                         std::uint32_t& result)->bool{
+        // stutter log "ev3003:<pc>": each START service (a 3.8 s stage-5 frame on the Switch, 11-21)
+        const std::uint64_t t0=outrun::runtime::frame_profile_hitches()?OR2_PROFILE_TICK():0u;
+        struct Timed{std::uint32_t pc;std::uint64_t t0;~Timed(){if(t0)outrun::runtime::hitch_frame().add(
+            outrun::runtime::profile_key(outrun::runtime::ProfileEvent,3003u,pc),OR2_PROFILE_TICK()-t0);}}timed{pc,t0};
         if(services.start_call&&services.start_call(
                services.user,pc,args.begin(),args.size(),result))return true;
         start.last_missing_service=pc;
@@ -2648,7 +3113,7 @@ void native_start_mode_control(NativeRuntimeContext& context,
         return false;
     };
     std::uint32_t result{};
-    // The PC falls through stages 0, 1 and 2 within one control call.  A
+    // The PC falls through stages 0, 1 and 2 within one control call (stage 2 then ends it).  A
     // missing owned file or an unported readiness service stops here rather
     // than manufacturing a transition to GAME.
     if(start.stage==0u){
@@ -2717,6 +3182,7 @@ void native_start_mode_control(NativeRuntimeContext& context,
             }
         }
         start.stage=3u;
+        return;   // 49DE56 / 49DE60: [8367A8] = 3, then jmp 49E2DB (the end): stage 3 runs on the next control tick
     }
     if(start.stage==3u){
         // PC 0x49DE65 reads the loading-scene byte at 0x7DE418.  For the
@@ -2922,162 +3388,12 @@ void native_start_mode_control(NativeRuntimeContext& context,
 void native_start_mode_exit(NativeRuntimeContext& context){
     ++context.start_mode.exit_calls;
     context.start_mode.active=false;
+    // 499D80: [780258] == 4 (LAN) runs 44C020 again: the time table 7D2E98 of preset [78024C].
+    if(context.game_mode.game_variant==4u)
+        race_time_table_44c020(context.start_mode.course_preset,native_race_area(context).area.block.data()+(0x7d2e98u-PcRaceAreaState::BlockBase));
 }
 
 
-bool initialize_direct_gameplay(NativeGameModeState& game,const CourseWorldRuntime& source){
-    game.gameplay_ready=false;
-    game.gameplay_world_from_start=false;
-    game.gameplay_direct_fallback=false;
-    game.gameplay_frames=0u;
-    game.gameplay_ground_queries=0u;
-    game.gameplay_ground_hits=0u;
-    game.gameplay_ground_rejects=0u;
-    game.gameplay_sweep_poses=0u;
-    game.gameplay_spawn_attempts=0u;
-    game.gameplay_last_quad=0u;
-    game.gameplay_yaw=0.0f;
-    game.gameplay_speed=0.0f;
-    game.gameplay_steering_normalized=0.0f;
-    game.gameplay_yaw_step=0.0f;
-    game.gameplay_steering_peak=0.0f;
-    game.gameplay_yaw_step_peak=0.0f;
-    game.gameplay_chase_height=3.3f;
-    game.gameplay_pose_filter=VehiclePoseFilterState{};
-    game.gameplay_vehicle=PcVehicleControlState{};
-    game.gameplay_vehicle_output=PcVehicleControlOutput{};
-    if(!game.driving_data||!source.query_ready())return false;
-    game.gameplay_world=source;
-    // Legacy direct-course diagnostic only, not the original event constructor.
-    if(!configure_pc_vehicle_control(game.gameplay_vehicle,*game.driving_data,DrivingPackV1LegacyCarId,0))return false;
-    if(!game.gameplay_world.lane_loaded(0u))return false;
-    const auto& lane=game.gameplay_world.lane(0u);
-    const auto count=std::min<std::size_t>(lane.pc_layout.primary_polygon_count,lane.quads.size());
-    constexpr std::array<float,4> Yaws{{0.0f,1.57079632679f,-1.57079632679f,3.14159265359f}};
-    VehicleRoadContactFrame contacts{};
-    bool found=false;
-    for(std::size_t i=0u;i<count&&!found;++i){
-        const auto& q=lane.quads[i];
-        for(float yaw:Yaws){
-            ++game.gameplay_spawn_attempts;
-            std::array<float,3> pos{{q.center_xz[0],q.vertices[0][1]+0.5f,q.center_xz[1]}};
-            if(!sample_vehicle_road_contacts(game.gameplay_world,pos,yaw,contacts)||contacts.hit_count!=4u)
-                continue;
-            game.gameplay_position=pos;
-            game.gameplay_position[1]=contacts.ground_height+0.02f;
-            game.gameplay_ground_normal=contacts.normal;
-            game.gameplay_yaw=yaw;
-            game.gameplay_spawn_quad=contacts.primary_quad;
-            game.gameplay_last_quad=contacts.primary_quad;
-            found=true;
-            break;
-        }
-    }
-    if(!found)return false;
-    if(!initialize_vehicle_pose_filter(game.gameplay_pose_filter,contacts.ground_height,contacts.normal))return false;
-    set_pc_vehicle_road_contacts(game.gameplay_vehicle,contacts);
-    set_pc_vehicle_world_pose(game.gameplay_vehicle,game.gameplay_position,game.gameplay_yaw,true);
-    game.gameplay_vehicle_output=pc_vehicle_control_output(game.gameplay_vehicle);
-    const float sx=std::sin(game.gameplay_yaw),cz=std::cos(game.gameplay_yaw);
-    const float fx=sx,fz=-cz;
-    const auto& up=game.gameplay_ground_normal;
-    game.gameplay_camera_eye={{
-        game.gameplay_position[0]-fx*7.0f+up[0]*game.gameplay_chase_height,
-        game.gameplay_position[1]+up[1]*game.gameplay_chase_height,
-        game.gameplay_position[2]-fz*7.0f+up[2]*game.gameplay_chase_height,
-    }};
-    game.gameplay_camera_target={{
-        game.gameplay_position[0]+fx*10.0f+up[0]*0.9f,
-        game.gameplay_position[1]+up[1]*0.9f,
-        game.gameplay_position[2]+fz*10.0f+up[2]*0.9f,
-    }};
-    game.gameplay_direct_fallback=true;
-    game.gameplay_ready=true;
-    return true;
-}
-
-void step_native_gameplay(NativeRuntimeContext& context){
-    auto& game=context.game_mode;
-    if(!game.gameplay_ready)return;
-    const auto& in=context.input_state;
-    const float old_yaw=game.gameplay_yaw;
-    const auto old_position=game.gameplay_position;
-    game.gameplay_vehicle_output=step_pc_vehicle_control(game.gameplay_vehicle,
-        {in.steering,in.accelerator,in.brake,in.shift_up,in.shift_down});
-    game.gameplay_speed=game.gameplay_vehicle_output.linear_speed;
-    game.gameplay_steering_normalized=normalized_pc_vehicle_steering(game.gameplay_vehicle_output);
-    game.gameplay_yaw_step=pc_vehicle_yaw_step(game.gameplay_vehicle_output);
-    game.gameplay_steering_peak=std::max(game.gameplay_steering_peak,
-        std::fabs(game.gameplay_steering_normalized));
-    game.gameplay_yaw_step_peak=std::max(game.gameplay_yaw_step_peak,
-        std::fabs(game.gameplay_yaw_step));
-    if(game.gameplay_vehicle_output.chassis_active){
-        game.gameplay_position=game.gameplay_vehicle_output.body_position;
-        game.gameplay_yaw=game.gameplay_vehicle_output.body_yaw;
-        // The synthetic yaw metric remains an observability field only once
-        // ActionForce2 owns the actual world orientation.
-        game.gameplay_yaw_step=game.gameplay_yaw-old_yaw;
-    }else{
-        game.gameplay_yaw+=game.gameplay_yaw_step;
-        const float fx=std::sin(game.gameplay_yaw),fz=-std::cos(game.gameplay_yaw);
-        game.gameplay_position[0]+=fx*game.gameplay_speed;
-        game.gameplay_position[2]+=fz*game.gameplay_speed;
-    }
-    game.gameplay_chase_height=std::clamp(
-        game.gameplay_chase_height+float(in.right_stick_y)/32768.0f*0.025f,2.0f,8.0f);
-    VehicleRoadContactFrame contacts{};
-    VehicleRoadSweepStats sweep{};
-    if(sample_vehicle_road_contacts_swept(game.gameplay_world,old_position,old_yaw,
-                                          game.gameplay_position,game.gameplay_yaw,
-                                          contacts,sweep)){
-        game.gameplay_ground_queries+=sweep.wheel_queries;
-        game.gameplay_ground_hits+=sweep.wheel_hits;
-        game.gameplay_ground_rejects+=sweep.wheel_queries-sweep.wheel_hits;
-        game.gameplay_sweep_poses+=sweep.sampled_poses;
-        game.gameplay_last_quad=contacts.primary_quad;
-        if(update_vehicle_pose_filter(game.gameplay_pose_filter,contacts.ground_height,contacts.normal)){
-            game.gameplay_position[1]=game.gameplay_pose_filter.ground_height+0.02f;
-            game.gameplay_ground_normal=game.gameplay_pose_filter.normal;
-            if(game.gameplay_vehicle_output.chassis_active)
-                set_pc_vehicle_world_position(game.gameplay_vehicle,game.gameplay_position);
-            set_pc_vehicle_road_contacts(game.gameplay_vehicle,contacts);
-            game.gameplay_vehicle_output=pc_vehicle_control_output(game.gameplay_vehicle);
-        }else{
-            game.gameplay_position=old_position;
-            game.gameplay_yaw=old_yaw;
-            if(game.gameplay_vehicle_output.chassis_active)
-                set_pc_vehicle_world_pose(game.gameplay_vehicle,old_position,old_yaw,false);
-            reject_pc_vehicle_motion(game.gameplay_vehicle);
-            game.gameplay_vehicle_output=pc_vehicle_control_output(game.gameplay_vehicle);
-            game.gameplay_speed=game.gameplay_vehicle_output.linear_speed;
-        }
-    }else{
-        game.gameplay_ground_queries+=sweep.wheel_queries;
-        game.gameplay_ground_hits+=sweep.wheel_hits;
-        game.gameplay_ground_rejects+=sweep.wheel_queries-sweep.wheel_hits;
-        game.gameplay_sweep_poses+=sweep.sampled_poses;
-        game.gameplay_position=old_position;
-        game.gameplay_yaw=old_yaw;
-        if(game.gameplay_vehicle_output.chassis_active)
-            set_pc_vehicle_world_pose(game.gameplay_vehicle,old_position,old_yaw,false);
-        reject_pc_vehicle_motion(game.gameplay_vehicle);
-        game.gameplay_vehicle_output=pc_vehicle_control_output(game.gameplay_vehicle);
-        game.gameplay_speed=game.gameplay_vehicle_output.linear_speed;
-    }
-    const float cfx=std::sin(game.gameplay_yaw),cfz=-std::cos(game.gameplay_yaw);
-    const auto& up=game.gameplay_ground_normal;
-    game.gameplay_camera_eye={{
-        game.gameplay_position[0]-cfx*7.0f+up[0]*game.gameplay_chase_height,
-        game.gameplay_position[1]+up[1]*game.gameplay_chase_height,
-        game.gameplay_position[2]-cfz*7.0f+up[2]*game.gameplay_chase_height,
-    }};
-    game.gameplay_camera_target={{
-        game.gameplay_position[0]+cfx*10.0f+up[0]*0.9f,
-        game.gameplay_position[1]+up[1]*0.9f,
-        game.gameplay_position[2]+cfz*10.0f+up[2]*0.9f,
-    }};
-    ++game.gameplay_frames;
-}
 
 void native_game_mode_init(NativeRuntimeContext& context){
     auto& game=context.game_mode;
@@ -3101,34 +3417,36 @@ void native_game_mode_init(NativeRuntimeContext& context){
         }
     }else ++game.empty_440d90_calls;
 
-    // PC 0x499E0D..0x499E42.  The global effect and timing reset are retained
-    // as explicit, observable boundaries until their owning systems land.
+    // PC 0x499E0D: [780258] neither 6 nor 4: 4249F0(0x82), the sound effect 0x82 (42F0D0; banks
+    // HC / ORC / HAM_MIS_COMMON), on every entry, the return from the pause included.
     if(game.game_variant!=4u&&game.game_variant!=6u){
         ++game.global_effect_calls;
         game.global_effect_last=0x82u;
+        if(context.race.sound.effect)(void)context.race.sound.effect(0x82u);
+        else driving::service_hole("native_game_mode_init","race.sound.effect (4249F0)");
     }
+    // 0x499E29: 417F80 ([8A8CC4] = 0, a slow-frame count nothing reads) and the empty 49A650.
     if(game.previous_mode!=17u&&game.previous_mode!=18u)
         ++game.timing_reset_calls;
     // Back from the pause (18) or 17: the PC init ends here (0x499E47); the race, its
     // course and world stay as they were.
     if(game.previous_mode==17u||game.previous_mode==18u)return;
 
-    // The diagnostic SUMO_FE -> GAME path still loads here.  The original
-    // START -> GAME path reuses the course established in START stage 0.
-    if(game.previous_mode!=13u||game.course_load_success==0u)
+    // START already established the course, including the direct records
+    // selected by the C2C mission event. That path does not increment the
+    // diagnostic course-load counters: using them here replaces the mission
+    // route after its scene and collision owners have already been loaded.
+    // The only diagnostic shortcut is SUMO_FE -> GAME. RESTART (15)
+    // merely resumes its events in the original and also retains the route.
+    if(game.previous_mode==32u)
         native_game_load_course(game);
 
-    // The natural START path owns a selected/transformed course world, but its
-    // exact original grid spawn is not reconstructed yet. Keep it fail-closed.
-    // The explicit SUMO_FE -> GAME diagnostic may use the attached BEAC world
-    // and a deterministic road-supported spawn so GAME itself can be tested.
+    // The race itself is the original event code (car, robots, course owners).
     game.gameplay_ready=false;
     game.gameplay_world_from_start=false;
     game.gameplay_direct_fallback=false;
     if(game.previous_mode==13u&&context.start_mode.scene_owner_course_world.query_ready())
         game.gameplay_world_from_start=true;
-    else if(game.gameplay_fallback_world_ready)
-        (void)initialize_direct_gameplay(game,game.gameplay_fallback_world);
 }
 
 // PC 0x49C840 (GAME control): start countdown 8367BC, time-out 836CEC,
@@ -3178,6 +3496,11 @@ void native_game_mode_exit(NativeRuntimeContext& context){
     auto& game=context.game_mode;
     ++game.exit_calls;
     game.active=false;
+    // 499E50: next mode [78025C] outside 0x11..0x12, [780258] outside 3..4 and the start
+    // countdown [8367BC] <= 0: 428600, every SPRANI instance of the pool freed.
+    const auto next=context.mode_state.requested;
+    if((next<0x11u||next>0x12u)&&(game.game_variant<3u||game.game_variant>4u)&&game.start_countdown<=0)
+        context.event_function36.frontend_sprites.clear_allocations();
 }
 }
 
@@ -3205,6 +3528,15 @@ bool native_start_owned_resource_ready(const NativeRuntimeContext& context,
         frontend.shared_ready_count==frontend.shared_resource_ready.size():
         frontend.frontend_resource_pending==0u;
 }
+std::uint32_t native_resource_slots_42df90(bool loading){
+    std::array<std::uint8_t,0x957a6cu-0x956d88u> slots{};   // 956D88: 0x2C each, the state at +14
+    for(std::size_t o=0x14u;o+4u<=slots.size();o+=0x2cu)slots[o]=3u;
+    if(loading)slots[0x14u]=1u;
+    PcRaceMemory m;m.map(0x956d88u,slots.data(),slots.size());
+    std::uint32_t eax{};std::string error;
+    if(native_port_call(m,PcRaceCall{0x42df90u},eax,error,nullptr))return eax;
+    std::fprintf(stderr,"42DF90 port: %s\n",error.c_str());driving::service_hole("42DF90","its port over the slots");return 0u;
+}
 
 namespace {
 // FXT 0x5C6B88, indexed by the 0x48B140 course/car selection byte. The
@@ -3218,27 +3550,49 @@ constexpr std::array<std::uint32_t,30> SceneMeterIds{{
 bool scene_owner_request(NativeRuntimeContext& context,std::uint32_t id,
                          std::uint32_t mode){
     auto& start=context.start_mode;
-    const auto* asset=runtime_asset(context.event_function36,id,mode);
-    if(!asset||asset->bytes.empty()||
-       start.scene_owner_resource_count>=start.scene_owner_resource_ids.size()){
-        start.scene_owner_missing_service=0x0049b390u;
-        return false;
+    const auto i=start.scene_owner_resource_count;
+    if(i>=start.scene_owner_resource_ids.size())return false;
+    auto& frontend=context.event_function36;
+    if(frontend.retail_assets)start.scene_owner_resource_reads[i]=retail_asset_loader_read_async(*frontend.retail_assets,id,mode);
+    if(!start.scene_owner_resource_reads[i]){
+        const auto* asset=runtime_asset(frontend,id,mode);
+        if(!asset||asset->bytes.empty())return false;
+        start.scene_owner_resource_bytes+=static_cast<std::uint32_t>(asset->bytes.size());
     }
-    const auto i=start.scene_owner_resource_count++;
+    ++start.scene_owner_resource_count;
     start.scene_owner_resource_ids[i]=id;
     start.scene_owner_resource_modes[i]=mode;
-    start.scene_owner_resource_bytes+=static_cast<std::uint32_t>(asset->bytes.size());
     return true;
 }
 
-bool scene_owner_resources_ready(const NativeRuntimeContext& context){
-    const auto& start=context.start_mode;
-    if((!context.event_function36.loader_assets&&!context.event_function36.retail_assets)||
-       start.scene_owner_resource_count==0u)return false;
+bool scene_owner_resources_ready(NativeRuntimeContext& context){
+    auto& start=context.start_mode;
+    auto& frontend=context.event_function36;
+    if(start.scene_owner_resource_count==0u)return false;
     for(std::size_t i=0;i<start.scene_owner_resource_count;++i){
-        const auto* asset=runtime_asset(context.event_function36,start.scene_owner_resource_ids[i],
-                                                  start.scene_owner_resource_modes[i]);
-        if(!asset||asset->bytes.empty())return false;
+        const auto id=start.scene_owner_resource_ids[i],mode=start.scene_owner_resource_modes[i];
+        auto& read=start.scene_owner_resource_reads[i];
+        if(!read){
+            const auto* asset=runtime_asset(frontend,id,mode);
+            if(!asset||asset->bytes.empty())return false;
+            continue;
+        }
+        if(!read->done)return false;
+        if(read->models_generation!=enhancements::arcade_models_generation()){
+            if(auto current=retail_asset_loader_read_async(*frontend.retail_assets,id,mode)){
+                read=std::move(current);
+                return false;
+            }
+        }
+        const auto* asset=retail_asset_publish_loader_read(*frontend.retail_assets,id,mode,*read);
+        if(!asset)asset=runtime_asset(frontend,id,mode);
+        if(!asset||asset->bytes.empty()){
+            start.scene_owner_fault=start.scene_owner_missing_service=0x0042deb0u;
+            start.scene_owner_fault_reason="retail resource "+std::to_string(id)+"/"+std::to_string(mode)+" unavailable";
+            return false;
+        }
+        start.scene_owner_resource_bytes+=static_cast<std::uint32_t>(asset->bytes.size());
+        read.reset();
     }
     return true;
 }
@@ -3264,27 +3618,18 @@ bool motion_group_descriptor_valid(const LoaderAssetRecord& table,
     return true;
 }
 // Same check with the group's own name/count read from the 4F2020 table.
-bool scene_owner_motion_group_ready(const NativeRuntimeContext& context,
-                                    std::uint32_t group,const char* name,
-                                    std::uint32_t count,std::uint32_t& bytes);
-bool scene_owner_motion_group_ready_table(const NativeRuntimeContext& context,
-                                          std::uint32_t group,std::uint32_t& bytes){
+bool scene_owner_install_motion_group(NativeRuntimeContext& context,std::uint32_t group,std::uint32_t mode){
     const auto* table=runtime_asset(context.event_function36,LoaderAssetMotionTableId,0u);
     if(!table||table->bytes.size()!=15360u||group*16u+16u>table->bytes.size())return false;
     const auto& b=table->bytes;const auto name=le32(b.data()+group*16u);
     if(name>=b.size()||!std::memchr(b.data()+name,0,b.size()-name))return false;
-    const std::string text(reinterpret_cast<const char*>(b.data()+name));
-    return scene_owner_motion_group_ready(context,group,text.c_str(),le32(b.data()+group*16u+8u),bytes);
-}
-bool scene_owner_motion_group_ready(const NativeRuntimeContext& context,
-                                    std::uint32_t group,const char* name,
-                                    std::uint32_t count,std::uint32_t& bytes){
-    const auto* table=runtime_asset(context.event_function36,LoaderAssetMotionTableId,0u);
     const auto* data=runtime_asset(context.event_function36,loader_motion_group_id(group),0u);
-    if(!table||!data||!motion_group_descriptor_valid(*table,group,name,count)||
+    if(!data||!motion_group_descriptor_valid(*table,group,reinterpret_cast<const char*>(b.data()+name),le32(b.data()+group*16u+8u))||
        data->bytes.size()<8u||data->bytes.size()>1024u*1024u||
        le32(data->bytes.data())!=data->bytes.size()-4u)return false;
-    bytes=static_cast<std::uint32_t>(data->bytes.size());
+    if(!native_rob_motion_group_request_4f2020(context,group,mode,&data->bytes))return false;
+    auto& start=context.start_mode;
+    ++start.scene_owner_motion_requests;start.scene_owner_motion_bytes+=static_cast<std::uint32_t>(data->bytes.size());
     return true;
 }
 }
@@ -3386,12 +3731,31 @@ bool native_course_world_id_44dbb0(const NativeRuntimeContext& c,std::uint32_t n
 bool native_mission_type4_4962a0(const NativeRuntimeContext& c){return scene_owner_mission_type4_4962a0(c);}
 // ---- race manager binding: end ----
 namespace {
-bool scene_owner_mission_type4_4962a0(const NativeRuntimeContext& c){
-    const auto& start=c.start_mode;
-    if(!start.selection_active_836374||c.mission.manager.record_83637c<0||!start.scene_owner_race_assets)return false;
-    std::uint32_t type{};
-    return race_record_type(*start.scene_owner_race_assets,start.scene_owner_race_key,start.scene_owner_race_sub_key,type)&&type==4u;
+// 4962A0 / 4962D0: [836374] && [83637C] && [[83637C]+20] == 4 / 6 (the selected mission record's type).
+// [83637C] is the record 4965A0 selected (record_83637c, its index), not the current 67E6A4 / 67E6A8
+// keys: 495A60 moves 67E6A8 on to the next race of the chain while [83637C] keeps the race just run
+// until 4964D0 clears it.
+// A LAN race (495A10) points [83637C] at its session settings 84A9B0 instead: +20 is read there.
+bool scene_owner_mission_type_4962xx(const NativeRuntimeContext& c,std::uint32_t wanted){
+    const auto& start=c.start_mode;const auto& manager=c.mission.manager;
+    if(!start.selection_active_836374)return false;
+    std::uint32_t type;
+    if(manager.network_record_83637c){
+        if(!c.race_end)return false;
+        const auto& block=c.race_end->state.arcade_84a208;
+        const std::uint32_t at=manager.network_record_83637c-0x84a208u;
+        if(manager.network_record_83637c<0x84a208u||std::size_t(at)+0x24u>block.size())return false;
+        std::memcpy(&type,block.data()+at+0x20u,4);
+        return type==wanted;
+    }
+    if(manager.record_83637c<0||!start.scene_owner_race_assets)return false;
+    constexpr std::size_t RecordBytes=0x44u;                       // Races.bin record stride (4965A0)
+    const auto& races=*start.scene_owner_race_assets;const auto index=std::uint32_t(manager.record_83637c);
+    if(index>=races.race_count||races.races_offset+std::size_t(index+1u)*RecordBytes>races.bytes.size())return false;
+    std::memcpy(&type,races.bytes.data()+races.races_offset+std::size_t(index)*RecordBytes+0x20u,4);
+    return type==wanted;
 }
+bool scene_owner_mission_type4_4962a0(const NativeRuntimeContext& c){return scene_owner_mission_type_4962xx(c,4u);}
 }
 
 std::uint32_t native_scene_owner_collision_43dba0(NativeRuntimeContext&,std::uint32_t,std::uint32_t);
@@ -3416,20 +3780,40 @@ std::uint32_t scene_owner_fault_at(NativeStartModeState& start,std::uint32_t at,
     return 1u;
 }
 struct WorldFile {const std::vector<std::uint8_t>* bytes{};std::string path;std::uint32_t crc{};};
-std::uint32_t world_crc32(const std::uint8_t* p,std::size_t n){
-    std::uint32_t c=0xffffffffu;
-    for(std::size_t i=0;i<n;++i){c^=p[i];for(int k=0;k<8;++k)c=(c>>1)^(0xedb88320u&(0u-(c&1u)));}
-    return ~c;
-}
+// Port: the file is read and inflated in the background (retail_asset_guest_path_async,
+// synchronous on the host runners); true with out.bytes null while it is in flight
+// (the callers' 44F880 poll answers "busy"). The CRC of each cached file is computed once.
 bool world_file(NativeRuntimeContext& c,std::uint32_t token,WorldFile& out){
     const auto* p=exe_view().at(token,1);if(!p)return false;
     std::string path;for(std::uint32_t i=0;i<200u;++i){std::uint8_t ch;if(!exe_view().u8(token+i,ch))return false;if(!ch)break;path.push_back(char(ch));}
     auto* retail=c.event_function36.retail_assets;if(!retail||path.empty())return false;
-    std::string error;
     const bool sz=path.size()>3u&&(path.compare(path.size()-3u,3u,".sz")==0||path.compare(path.size()-3u,3u,".SZ")==0);
-    const auto* bytes=retail_asset_guest_path(*retail,path,sz,&error);
+    out.path=path;
+    if(!retail->world_file_cache)retail->world_file_cache=std::make_shared<RetailWorldFileCache>();
+    auto& cache=*retail->world_file_cache;
+    const std::string read_key=(sz?"I:":"R:")+path;
+    const auto* bytes=retail_asset_cached(*retail,path,sz);
+    if(bytes)cache.reads.erase(read_key);
+    if(!bytes){
+        auto it=cache.reads.find(read_key);
+        if(it==cache.reads.end())it=cache.reads.emplace(read_key,retail_asset_guest_path_async(*retail,path,sz)).first;
+        if(!it->second->done)return true;
+        const auto read=it->second;cache.reads.erase(it);
+        bytes=retail_asset_cache_read(*retail,*read);
+    }
     if(!bytes||bytes->empty())return false;
-    out.bytes=bytes;out.path=path;out.crc=world_crc32(bytes->data(),bytes->size());return true;
+    // (by the cached file and the MODELS generation: a MODELS switch rewrites a model file's cached
+    // bytes in place, retail_asset_replace_model_files; a CRC kept across it named the other version)
+    const auto generation=enhancements::arcade_models_generation();
+    auto crc=cache.checksums.find(bytes);
+    if(crc==cache.checksums.end()||crc->second.models_generation!=generation){
+        const std::uint64_t t=OR2_PROFILE_TICK();   // stutter log: "ev2002:43dba1" the CRC
+        crc=cache.checksums.insert_or_assign(bytes,RetailWorldFileCache::Checksum{
+            generation,system::crc32_ieee(bytes->data(),bytes->size())}).first;
+        if(outrun::runtime::frame_profile_hitches())
+            outrun::runtime::hitch_frame().add(outrun::runtime::profile_key(outrun::runtime::ProfileEvent,2002u,0x43dba1u),OR2_PROFILE_TICK()-t);
+    }
+    out.bytes=bytes;out.crc=crc->second.value;return true;
 }
 std::uint32_t selected_index(const NativeRuntimeContext& c){return le32(c.game_mode.course_runtime.selected_7d30a8.data()+0x1cu);}
 }
@@ -3439,11 +3823,16 @@ std::uint32_t selected_index(const NativeRuntimeContext& c){return le32(c.game_m
 std::uint32_t native_scene_owner_collision_43dba0(NativeRuntimeContext& c,std::uint32_t path,std::uint32_t lane){
     auto& start=c.start_mode;
     if(lane>3u)return scene_owner_fault_at(start,0x43dba0u,"collision lane outside 0..3");
+    // Port: Time Attack's alternate roots must start with the Xbox junction,
+    // rather than the donor PC fork. AREA refreshes them with each new lane 1.
+    if(lane>=2u&&xbox_course_slot_records_active())
+        path=exe_image_u32(selected_secondary(c)+0x0Cu);
     auto& state=start.scene_owner_collision_lane_state[lane];
     if(state==2u)return 0u;
     WorldFile file;
     if(!world_file(c,path,file))return scene_owner_fault_at(start,0x43dba0u,"collision file missing");
     if(state==0u){state=1u;++start.scene_owner_collision_requests;start.scene_owner_missing_service=0x0044f880u;return 1u;}
+    if(!file.bytes)return 1u;                                  // still read in the background
     const auto index=selected_index(c);
     start.scene_owner_world_descriptor_index=index;start.scene_owner_world_ids_ready=true;
     const CourseWorldSourceIdentity identity{index,lane<2u?selected_primary(c):selected_secondary(c),path,file.crc};
@@ -3452,15 +3841,31 @@ std::uint32_t native_scene_owner_collision_43dba0(NativeRuntimeContext& c,std::u
     std::memcpy(primary.data(),selected.matrix_7d2da0.data(),64u);
     std::memcpy(secondary.data(),selected.matrix_7d3190.data(),64u);
     auto& world=start.scene_owner_course_world;
-    if(!world.admit_lane(lane,file.bytes->data(),file.bytes->size(),identity,&start.scene_owner_collision_error)||
-       !world.set_transform(0u,primary,&start.scene_owner_collision_error)||
+    const std::uint64_t admit0=OR2_PROFILE_TICK();   // stutter log: "ev2002:43dba2" the collision admission
+    struct AdmitTime{std::uint64_t t;~AdmitTime(){if(outrun::runtime::frame_profile_hitches())
+        outrun::runtime::hitch_frame().add(outrun::runtime::profile_key(outrun::runtime::ProfileEvent,2002u,0x43dba2u),OR2_PROFILE_TICK()-t);}}admit_time{admit0};
+    if(!world.admit_lane(lane,file.bytes->data(),file.bytes->size(),identity,&start.scene_owner_collision_error))
+        return scene_owner_fault_at(start,0x43dba0u,"collision root rejected");
+    if(lane==1u&&xbox_course_slot_records_active()){
+        // The PC can keep its identical fork alternatives for the whole race;
+        // Xbox's left/right one-way pieces differ. Never retain the first one.
+        for(unsigned alternate=2;alternate<4;++alternate){
+            if(!world.admit_lane(alternate,file.bytes->data(),file.bytes->size(),identity,&start.scene_owner_collision_error))
+                return scene_owner_fault_at(start,0x43dba0u,"Xbox junction alternative rejected");
+            start.scene_owner_collision_lane_state[alternate]=2u;
+        }
+    }
+    if(!world.set_transform(0u,primary,&start.scene_owner_collision_error)||
        !world.set_transform(1u,secondary,&start.scene_owner_collision_error))
         return scene_owner_fault_at(start,0x43dba0u,"collision root rejected");
     state=2u;start.scene_owner_collision_state=2u;start.scene_owner_collision_bytes+=std::uint32_t(file.bytes->size());
     return 0u;
 }
-// 44A080: clears the three environment slots.
+// 44A080: clears the three environment slots and the list words, among them the sun lists
+// 7D26A8..7D26B0 (449FA0) the car select points at its table 844A08: left set, the course
+// kept the car-select lighting instead of its own environment.
 std::uint32_t native_scene_owner_environment_reset_44a080(NativeRuntimeContext& c){
+    c.event_function36.car_select.sun_lists_7d26a8.fill(0);
     auto& start=c.start_mode;
     ++start.scene_owner_world_reset_count;
     start.scene_owner_environment_states={};start.scene_owner_environment.reset();
@@ -3482,6 +3887,7 @@ std::uint32_t native_scene_owner_environment_44aa80(NativeRuntimeContext& c,std:
         if(!world_file(c,token,file))return scene_owner_fault_at(start,0x44a0f0u,"environment file missing");
         if(state==0u){state=1u;++start.scene_owner_environment_requests;start.scene_owner_missing_service=0x0044f880u;return 1u;}
         if(state==1u){
+            if(!file.bytes)return 1u;                              // still read in the background
             const CourseWorldSourceIdentity identity{index,selected_primary(c),token,file.crc};
             if(!start.scene_owner_environment.admit_lane(std::uint32_t(lane),file.bytes->data(),file.bytes->size(),
                    identity,&start.scene_owner_environment_error))
@@ -3516,6 +3922,7 @@ std::uint32_t native_scene_owner_geometry_44c310(NativeRuntimeContext& c,std::ui
     WorldFile file;
     if(!world_file(c,token,file))return scene_owner_fault_at(start,0x44c310u,"geometry file missing");
     if(state==0u){state=1u;++start.scene_owner_course_object_requests;start.scene_owner_missing_service=0x0044f880u;return 1u;}
+    if(!file.bytes)return 1u;                                  // still read in the background
     const auto& raw=*file.bytes;
     if(raw.size()<=4u||le32(raw.data())!=raw.size()-4u)return scene_owner_fault_at(start,0x44fc60u,"geometry allocation size prefix mismatch");
     bytes=raw;identity={selected_index(c),selected_primary(c),token,file.crc};
@@ -3531,6 +3938,7 @@ std::uint32_t native_scene_owner_object_4f10d0(NativeRuntimeContext& c,std::uint
     WorldFile file;
     if(!world_file(c,token,file))return scene_owner_fault_at(start,0x4f10d0u,"stage object file missing");
     if(state==0u){state=1u;++start.scene_owner_object_requests;start.scene_owner_missing_service=0x0044f880u;return 1u;}
+    if(!file.bytes)return 1u;                                  // still read in the background
     const auto& raw=*file.bytes;
     if(raw.size()<=4u||le32(raw.data())!=raw.size()-4u)return scene_owner_fault_at(start,0x44fc60u,"stage object size prefix mismatch");
     start.scene_owner_object_files[0]=raw;
@@ -3538,7 +3946,7 @@ std::uint32_t native_scene_owner_object_4f10d0(NativeRuntimeContext& c,std::uint
     state=2u;++start.scene_owner_object_ready;start.scene_owner_object_bytes+=std::uint32_t(raw.size());
     return 0u;
 }
-// 4F0430(path, lane): state 84CE7C+lane*4 (measured bridge 4F0437:
+// 4F0430(path, lane): state 84CE7C+lane*4 (4F0437:
 // mov eax,[edi*4+84CE7C]); 44FD80 request (mode 7 for lane 0), 44F880 poll,
 // 44FC60 into 84D6C0+lane*4, then every 8-byte table entry and the ten
 // pointer fields (+4,+C,..,+4C) of its record are relocated by the buffer
@@ -3555,6 +3963,7 @@ std::uint32_t native_scene_owner_object_4f0430(NativeRuntimeContext& c,std::uint
     }
     if(state!=1u)return 0u;
     WorldFile file;if(!world_file(c,token,file))return scene_owner_fault_at(start,0x4f0430u,"course object table file missing");
+    if(!file.bytes)return 1u;                                  // still read in the background
     const auto& raw=*file.bytes;
     if(raw.size()<=4u||le32(raw.data())!=raw.size()-4u)return scene_owner_fault_at(start,0x44fc60u,"course object table size prefix mismatch");
     const std::uint8_t* base=raw.data()+4;const std::size_t size=raw.size()-4u;
@@ -3697,8 +4106,13 @@ std::uint32_t native_scene_owner_service(NativeRuntimeContext& context,std::uint
     };
     auto waiting=[&](std::uint32_t at,std::uint32_t busy)->std::uint32_t{start.scene_owner_missing_service=at;return busy;};
     const auto& frontend=context.event_function36;
+    auto port=[&](PcRaceMemory& m,const PcRaceCall& k,const PortServe& serve={})->std::uint32_t{
+        std::uint32_t r{};std::string error;
+        if(native_port_call(m,k,r,error,&context.event_function36.pc_crt_random_state,serve))return r;
+        if(start.scene_owner_fault_reason.empty())start.scene_owner_fault_reason=error;
+        return fault(k.pc);};
     switch(pc){
-    case 0x440d90u:++start.scene_owner_marker_440d90;return 0u;          // empty profiling marker
+    case 0x440d90u:++start.scene_owner_marker_440d90;return eax;        // empty profiling marker: EAX kept
     case 0x48b140u:return start.course_choice_655b59&0xffu;
     case 0x48b180u:return frontend.car_select.transmission_830374;
     case 0x48b1a0u:return start.vehicle_variant_83036d;
@@ -3729,8 +4143,11 @@ std::uint32_t native_scene_owner_service(NativeRuntimeContext& context,std::uint
         const auto& license=frontend.frontend_profiles.active;
         const std::uint32_t pick=le32(license.data()+0x20u);                          // [7C2400]
         static constexpr std::uint32_t list[6]{0u,1u,2u,4u,3u,5u};
+        // Port: 0x100 | k << 4 | who: the k-th other character set the options can pick (0: none),
+        // which the scene owner loads too (enhancements tweak_chrset_variants).
+        const bool driver=(a[0]&1u)==0u;
         std::uint32_t index;
-        if(a[0]==0u){
+        if(driver){
             if(context.mode_state.current==3u)index=12u;
             else if(!console)index=11u;
             else{if(pick>=6u||!exe_view().u32(0x6549b0u+list[pick]*4u,index))return fault(pc);}
@@ -3749,6 +4166,15 @@ std::uint32_t native_scene_owner_service(NativeRuntimeContext& context,std::uint
             }
             if(!exe_view().u32(0x6549c8u+slot*4u,index))return fault(pc);
         }
+        if(a[0]&0x100u){
+            const auto primary=enhancements::tweak_chrset(index,driver);std::uint32_t k=(a[0]>>4)&15u;
+            for(const auto v:enhancements::tweak_chrset_variants(index,driver))if(v!=primary){
+                if(k--)continue;
+                std::uint32_t id;if(!exe_view().u32(0x654868u+v*16u,id))return fault(pc);
+                return id;}
+            return 0u;
+        }
+        index=enhancements::tweak_chrset(index,driver);                            // Port: hi_def_characters
         std::uint32_t id;if(!exe_view().u32(0x654868u+index*16u,id))return fault(pc);
         return id;
     }
@@ -3761,55 +4187,124 @@ std::uint32_t native_scene_owner_service(NativeRuntimeContext& context,std::uint
             return fault(0x42deb0u);
         }
         return 0u;
-    case 0x49b3c0u:start.scene_owner_list_8367f8.push_back(eax);++start.scene_owner_release_count;return 0u;   // 429920
+    case 0x49b3c0u:{   // 429920(id, arg): the SPRANI bank requested (bound at once, as the AREA's 429920)
+        start.scene_owner_list_8367f8.push_back(eax);++start.scene_owner_release_count;
+        std::string error;
+        if(!native_sprani_bind_bank(context,eax,error)){
+            if(start.scene_owner_fault_reason.empty())start.scene_owner_fault_reason="SPRANI bank "+std::to_string(eax)+": "+error;
+            return fault(0x429920u);
+        }
+        return 0u;}
     case 0x49b3f0u:
         start.scene_owner_list_836850.push_back(eax);
         if(a[0]==0u){++start.scene_owner_rearm_448ad0;return 0u;}                   // 448AD0(id,0) rearms a resident entry
-        if(!runtime_asset(context.event_function36,eax,a[0])&&eax<0x223u){
+        if(scene_owner_request(context,eax,a[0]))return 0u;
+        if(eax<0x223u){
             // 448AD0 model manager: path 633558[id], read from the retail tree.
             std::uint32_t token{};std::string path;
             if(exe_view().u32(0x633558u+eax*4u,token)&&token)
                 for(std::uint32_t i=0;i<200u;++i){std::uint8_t ch;if(!exe_view().u8(token+i,ch)||!ch)break;path.push_back(char(ch));}
             auto* retail=context.event_function36.retail_assets;std::string error;
-            if(retail&&!path.empty()&&retail_asset_guest_path(*retail,path,false,&error)){
+            // Port (race intro spikes, 2026-11-05): with background reads the file is only looked for;
+            // the read here (kept where reads are synchronous) read the whole model on the game thread
+            // and, with the arcade models, converted and compressed it again: 60 to 75 ms for
+            // CARS/obj_othcar_pmt.sz as the race car is shown, for a path only recorded.
+            if(retail&&!path.empty()&&(retail_asset_background_synchronous()?retail_asset_guest_path(*retail,path,false,&error)!=nullptr:
+                                                                            retail_asset_exists(*retail,path))){
+                // Port: the race area reads it (inflated) as it starts, ~50 frames later, and waited there
+                // for the reads queued before it (60 ms at the area start, 2026-11-06): read ahead from here.
+                if(!retail_asset_background_synchronous())retail_asset_read_ahead(*retail,path,true);
                 start.scene_owner_model_paths.push_back(path);return 0u;
             }
         }
-        if(!scene_owner_request(context,eax,a[0])){
-            if(start.scene_owner_fault_reason.empty())start.scene_owner_fault_reason="retail resource "+std::to_string(eax)+"/"+std::to_string(a[0])+" unavailable";
-            return fault(0x448ad0u);
-        }
-        return 0u;
+        if(start.scene_owner_fault_reason.empty())start.scene_owner_fault_reason="retail resource "+std::to_string(eax)+"/"+std::to_string(a[0])+" unavailable";
+        return fault(0x448ad0u);
     case 0x49b420u:{
         start.scene_owner_list_836720.push_back(eax);
-        std::uint32_t bytes{};
-        if(!scene_owner_motion_group_ready_table(context,eax,bytes))return fault(0x4f2020u);
-        if(!native_rob_motion_group_request_4f2020(context,eax,a[0])){
+        if(auto* retail=frontend.retail_assets){
+            if(auto read=retail_asset_loader_read_async(*retail,loader_motion_group_id(eax),0u)){
+                start.scene_owner_motion_reads.push_back({eax,a[0],std::move(read)});
+                return 0u;
+            }
+        }
+        if(!scene_owner_install_motion_group(context,eax,a[0])){
             if(start.scene_owner_fault_reason.empty())start.scene_owner_fault_reason=context.race.robots.motion_tables.error;
             return fault(0x4f2060u);
         }
-        ++start.scene_owner_motion_requests;start.scene_owner_motion_bytes+=bytes;
         return 0u;
     }
-    case 0x448ad0u:++start.scene_owner_rearm_448ad0;return 0u;
+    // 448AD0(id, mode) called by the owner itself: only stage 48's 448AD0(0x67, 0), the course
+    // objects \COMMON\obj_course_obj_bk_palm_pmt.sz armed again (7C2800 entry: status 0, mode 0)
+    // when idle. Natively the id joins START's requests, which the AREA owner prefetches and
+    // counts as resident (race_area_runtime start_resident / prefetch_start_banks).
+    case 0x448ad0u:
+        ++start.scene_owner_rearm_448ad0;
+        if(a[0]<0x223u&&std::find(start.scene_owner_requests_448ad0.begin(),start.scene_owner_requests_448ad0.end(),a[0])==start.scene_owner_requests_448ad0.end())
+            start.scene_owner_requests_448ad0.push_back(a[0]);
+        return 0u;
     // Readiness gates (1 = ready).
-    case 0x42df90u:case 0x4299a0u:
-        if(!native_start_owned_resource_ready(context,pc)||!scene_owner_resources_ready(context))return waiting(pc,0u);
-        return 1u;
+    case 0x42df90u:case 0x4299a0u:{
+        const bool ready=native_start_owned_resource_ready(context,pc)&&scene_owner_resources_ready(context);
+        if(pc==0x42df90u&&native_resource_slots_42df90(!ready))return 1u;   // the port over the resource slots
+        if(pc==0x4299a0u&&ready)return 1u;
+        return waiting(pc,0u);}
     case 0x448980u:{
         const auto pending=frontend.loader_resource_pending|frontend.shared_resource_pending|
             frontend.frontend_resource_pending|frontend.frontend_bulk_pending;
         if(!driving::runtime_resource_ready_448980(pending)||!scene_owner_resources_ready(context))return waiting(pc,0u);
         return 1u;
     }
-    case 0x4f21b0u:return 1u;                                      // motion groups are read synchronously (49B420)
+    case 0x4f21b0u:{   // 4F21B0, its port ([84DE64] != 1: the RobMotion scheduler not loading) over the native block
+        for(auto& motion:start.scene_owner_motion_reads){
+            if(!motion.read)continue;
+            if(!motion.read->done)return waiting(pc,0u);
+            retail_asset_publish_loader_read(*frontend.retail_assets,loader_motion_group_id(motion.group),0u,*motion.read);
+            if(!scene_owner_install_motion_group(context,motion.group,motion.mode)){
+                if(start.scene_owner_fault_reason.empty())start.scene_owner_fault_reason=context.race.robots.motion_tables.error;
+                return fault(0x4f2060u);
+            }
+            motion.read.reset();
+        }
+        start.scene_owner_motion_reads.clear();
+        PcRaceMemory m;context.race.robots.motion_tables.state.map(m);
+        return port(m,PcRaceCall{pc});}
     case 0x4276b0u:
         start.scene_owner_audio_command=0u;start.scene_owner_audio_phase=0u;++start.scene_owner_audio_resets;
         context.pc_sound.unload_all_4276b0();return 0u;
     case 0x427700u:++start.scene_owner_sound_checks;return context.pc_sound.request_427700(a[0]);
     // Loader-slot and lane resets.
-    case 0x44fce0u:case 0x44fcc0u:++start.scene_owner_loader_reset_44fcc0;return 0u;   // no asynchronous slot is pending natively
-    case 0x43db00u:++start.scene_owner_collision_releases;return 0u;
+    case 0x44fce0u:case 0x44fcc0u:{
+        // 44FB60 (no area loader slot 7D34D0..7D3650 busy), then 44FCC0: [7D34C4] = arg, [7D34A8] = 0 /
+        // 44FCE0: [7D34C0] = arg; the ports over the AREA memory. With no AREA owner (dropped by
+        // 44FD00) its .bss is zero and the next owner starts empty: a non-zero arg would be lost.
+        // The slot table 7D34D0..7D3650 is a guest view of the native slots (word0 +0, state +4).
+        ++start.scene_owner_loader_reset_44fcc0;
+        std::array<std::uint8_t,0x7d3650u-0x7d34a8u> empty_area{};PcRaceMemory m;
+        if(!context.race_area){if(a[0]!=0u)return fault(pc);m.map(0x7d34a8u,empty_area.data(),empty_area.size());}
+        else{
+            for(const auto& r:native_race_area_memory(context,nullptr,true).regions()){
+                if(r.writable)m.map(r.base,r.data,r.size);else m.map_const(r.base,r.data,r.size);}
+            driving::Bytes view(empty_area.data()+(RaceAreaSlotBase-0x7d34a8u),RaceAreaSlotCount*0x30u);
+            for(std::uint32_t i=0;i<RaceAreaSlotCount;++i){
+                view.put32(i*0x30u,context.race_area->slots[i].pc.word0);view.put32(i*0x30u+4u,context.race_area->slots[i].pc.state);}
+            m.map_const(RaceAreaSlotBase,empty_area.data()+(RaceAreaSlotBase-0x7d34a8u),RaceAreaSlotCount*0x30u);
+        }
+        PcRaceCall k{pc};k.argc=1;k.args[0]=a[0];
+        if(pc==0x44fcc0u)return port(m,k);
+        const std::uint32_t idle=port(m,PcRaceCall{0x44fb60u});
+        if(idle&&!start.scene_owner_fault)m.put32(0x7d34c0u,a[0]);
+        return idle;}
+    case 0x43db00u:   // 43DB00(i): the collision set i released (course-prog: CourseWorldRuntime::release_lane),
+        // read again by the next 43DBA0(path, i); 43CC20(i)'s per-player set cache 7801A8.. is the
+        // world's prediction, reset with the lane. EAX: 43CC20's, i.
+        ++start.scene_owner_collision_releases;
+        if(a[0]>3u)return fault(pc);
+        start.scene_owner_course_world.release_lane(a[0]);start.scene_owner_collision_lane_state[a[0]]=0u;
+        // 43CC20 resets the player's history even when this lane was already empty.
+        {auto& prediction=context.event_function36.car_select.race_prediction;
+        for(unsigned i=0;i<15u;++i)prediction.recent[i]=a[0];
+        prediction.cursor=0u;prediction.easy=a[0];}
+        return a[0];
     case 0x49a650u:return 0u;   // 49A650: ret (the empty event callback)
     case 0x47f110u:return 0u;                                                          // xor eax,eax; ret
     case 0x452e30u:{   // 452E30(variant, preset): [7D6768] = book[(variant + (preset+2)*12)*4] (the average time)
@@ -3838,6 +4333,7 @@ std::uint32_t native_scene_owner_service(NativeRuntimeContext& context,std::uint
             if(start.scene_owner_fault_reason.empty())start.scene_owner_fault_reason=g.error;return fault(g.fault);}
         return 0u;
     case 0x4686c0u:   // ghost load (467340 slot 1, 416830)
+        if(xbox_course_slot_any())return 0u;   // Port: an Xbox bonus course has no ghost of its own (platform/xbox_course_slot.hpp)
         if(!native_ghost_load_4686c0(context)){auto& g=native_race_ghosts(context);
             if(start.scene_owner_fault_reason.empty())start.scene_owner_fault_reason=g.error;return fault(g.fault);}
         return 0u;
@@ -3859,7 +4355,7 @@ std::uint32_t native_scene_owner_service(NativeRuntimeContext& context,std::uint
     // ---- race road tables: begin ----
     case 0x46fe50u:
         try{return native_race_road_tables_46fe50(context,a[0],a[1]);}
-        catch(const std::exception& e){return scene_owner_fault_at(start,pc,e.what());}
+        catch(const std::exception& e){OR2_PORT_FAULT();return scene_owner_fault_at(start,pc,e.what());}
     // ---- race road tables: end ----
     case 0x4efb50u:case 0x4efaf0u:return native_scene_owner_static_tables(context,pc,a[0]);
     case 0x4efd20u:return fault(pc);
@@ -3888,10 +4384,18 @@ bool native_start_owned_call(NativeRuntimeContext& context,std::uint32_t pc_entr
             if(exe_view().u32(0x633558u+args[0]*4u,token)&&token)
                 for(std::uint32_t i=0;i<200u;++i){std::uint8_t ch;if(!exe_view().u8(token+i,ch)||!ch)break;path.push_back(char(ch));}
             auto* retail=context.event_function36.retail_assets;std::string error;
-            if(!retail||path.empty()||!retail_asset_guest_path(*retail,path,true,&error))return false;
+            // Port (fork stutters, 2026-11-21): with background reads the file is only looked for and read
+            // ahead, as START's 448AD0 does; reading and inflating it here took 13 to 16 ms of the game
+            // thread at each section change of a C2C race on the Switch (the area reads it later).
+            if(!retail||path.empty())return false;
+            if(retail_asset_background_synchronous()){if(!retail_asset_guest_path(*retail,path,true,&error))return false;}
+            else{if(!retail_asset_exists(*retail,path))return false;retail_asset_read_ahead(*retail,path,true);}
             area.requested.insert(args[0]);area.released.erase(args[0]);result=0u;return true;}
         // START's C2C request manager steps (49DEB0 46C2C0(0), 49DF05.. 46C2F0 / 46C240 / 46C4D0)
         case 0x0046c2f0u:if(count!=0u)return false;result=native_game_load_request_course(context)?1u:0u;return true;
+        // 49DF6B: 46C380(&local) / 4F03A0(&local, 0), the request manager's lane 0 copy (AREA).
+        case 0x0046c380u:if(count!=0u)return false;result=native_race_area_requests_lane(context);return true;
+        case 0x004f03a0u:if(count!=1u)return false;result=0u;return true;   // done by 46C380 above
         case 0x0046c2c0u:case 0x0046c240u:case 0x0046c4d0u:{
             if(count>1u)return false;
             if(count==1u)return requests_call(context,pc_entry,{args[0]},result);
@@ -3917,7 +4421,11 @@ bool native_start_owned_call(NativeRuntimeContext& context,std::uint32_t pc_entr
             start.scene_owner_missing_service=0u;
             result=scene_owner_49ba80(start.scene_owner_stage,inputs,
                 [&context](std::uint32_t pc,std::uint32_t eax,const std::array<std::uint32_t,3>& args){
-                    return native_scene_owner_service(context,pc,eax,args);});
+                    // stutter log "ev3004:<pc>": each 49BA80 service (the 3.4 s race-entry frame, 11-21)
+                    const std::uint64_t t0=outrun::runtime::frame_profile_hitches()?OR2_PROFILE_TICK():0u;
+                    const auto r=native_scene_owner_service(context,pc,eax,args);
+                    if(t0)outrun::runtime::hitch_frame().add(outrun::runtime::profile_key(outrun::runtime::ProfileEvent,3004u,pc),OR2_PROFILE_TICK()-t0);
+                    return r;});
             if(result==1u){++start.scene_owner_complete_returns;start.scene_owner_missing_service=0u;}
             return true;
         }
@@ -3991,19 +4499,22 @@ bool native_start_owned_call(NativeRuntimeContext& context,std::uint32_t pc_entr
             result=0u;return true;
         }
         case 0x004f0d10u:{
-            // The protected prologue resolves one of two optional route roots.
-            // With the original BSS roots 0x84D6CC/0x84D6D0 null, the pinned
-            // code returns without opening events.  This is the exact offline
-            // state used by the native first-playable path.
             if(count!=1u||!args||args[0]>1u)return false;
             const auto lane=args[0];
             if(start.route_aux_roots_84d6cc[lane])return false;
             ++start.start_route_aux_4f0d10_calls[lane];
+            // The initial 49BA80 loads belong to START, but their retained
+            // placement/motion images and event setup belong to AREA as on
+            // subsequent stages. Do not treat loaded files as null BSS roots.
+            if(start.scene_owner_object_states[0]==2u){
+                PcRaceCall call{};call.pc=0x4f0d10u;call.argc=1u;call.args[0]=lane;
+                (void)native_race_area_call(context,nullptr,call);
+            }
             result=0u;return true;
         }
         case 0x0048b310u:
             if(count!=0u)return false;
-            result=start.route_suppress_830394;return true;
+            result=start.flag_830394;return true;   // [830394] (TA manager 48B8F0 / 48B920), the field every other 48B310 answer reads
         case 0x00495490u:
             if(count!=0u)return false;
             result=start.route_gate_8361b4;return true;
@@ -4086,15 +4597,16 @@ bool native_start_owned_call(NativeRuntimeContext& context,std::uint32_t pc_entr
             result=start.manager_state_7f94c0;return true;
         case 0x00427db0u: // the voice set / render mode (versus or not)
             if(count!=0u)return false;
-            // 427DB0: 95B210 = 4493C0 (English), 754B0C from 43F860 ([780260]),
-            // the variant 780258 and, for variant 5, the license +208 (535EF0).
-            context.pc_sound.voice_set_427db0(0u,start.frontend_prepare.game_flag_780260!=0u,context.game_mode.game_variant,
-                le32(context.event_function36.frontend_profiles.active.data()+0x208u));
-            result=start.render_mode_754b0c=context.pc_sound.voice_set_754b0c;
+            // 427DB0: 95B210 = 4493C0 (the language [7D2698]), 754B0C from 43F860 ([780260]),
+            // the variant 780258 and, for variant 5, [535EF0(4035F0()) + 208]: 4035F0 is the frontend
+            // owner singleton [7B17E8] (0xDA4 bytes, 442B20) and 535EF0 returns this + 4, so owner +20C.
+            context.pc_sound.voice_set_427db0(native_race_end(context).language_7d2698,start.frontend_prepare.game_flag_780260!=0u,context.game_mode.game_variant,
+                le32(context.event_function36.object.data()+0x20cu));
+            result=context.pc_sound.voice_set_754b0c;   // [754B0C]: one owner, the sound driver
             return true;
-        case 0x004962a0u:case 0x004962d0u:
-            if(count!=0u||start.session_manager_active_836374)return false;
-            result=0u;return true;
+        case 0x004962a0u:case 0x004962d0u:   // the mission record type tests (836374 && type 4 / 6)
+            if(count!=0u)return false;
+            result=scene_owner_mission_type_4962xx(context,pc_entry==0x004962a0u?4u:6u)?1u:0u;return true;
         case 0x004999a0u:
             if(count!=1u||!args)return false;
             result=(args[0]==0u||args[0]==7u||args[0]==8u)?1u:0u;
@@ -4107,7 +4619,9 @@ bool native_start_owned_call(NativeRuntimeContext& context,std::uint32_t pc_entr
             result=start.course_choice_655b59&0xffu;return true;
         case 0x0048b130u:
             if(count!=1u||!args)return false;
-            start.course_choice_655b59=std::uint8_t(args[0]);result=0;return true;
+            if(args[0]==ScudF40Model&&!context.vehicle_creation.scud_f40_available)return false;
+            context.vehicle_creation.scud_f40_selected=args[0]==ScudF40Model;
+            start.course_choice_655b59=std::uint8_t(vehicle_physics_model(args[0]));result=0;return true;
         case 0x0048b150u:
             if(count!=1u||!args)return false;
             start.vehicle_colour_655b5a=std::uint8_t(args[0]);result=0;return true;
@@ -4122,7 +4636,10 @@ bool native_start_owned_call(NativeRuntimeContext& context,std::uint32_t pc_entr
             result=start.vehicle_variant_83036d;return true;
         case 0x004518a0u:
             if(count!=0u)return false;
-            result=start.first_race_flags_7d3a10=1u;return true;
+            start.fog_enabled_7d3a10.fill(1u);result=1u;return true;
+        case 0x004518c0u:
+            if(count!=0u)return false;
+            start.fog_enabled_7d3a10.fill(0u);result=0u;return true;
         case 0x0043fa90u:
             if(count!=0u)return false;
             if(start.game_flag_780248==0u)--start.mode_countdown_780250;
@@ -4168,6 +4685,35 @@ bool load_event_metadata_file(const char* path,NativeRuntimeContext& c,std::stri
     return parse_event_metadata(b.data(),n,c,error);
 }
 
+// 443C30: shared owner teardown services for menu exit and event destruction.
+// The binding records whether the title was already destroyed by the PC handle
+// lists, so orphan cleanup does not invoke its destructor a second time.
+struct OwnerTeardownBinding {NativeEventFunction36State* state{};bool title_destroyed{};};
+driving::PcObjectRuntimeTeardownServices native_owner_teardown_services(OwnerTeardownBinding& binding){
+    driving::PcObjectRuntimeTeardownServices services{};services.user=&binding;
+    services.reset_runtime=[](void* u,std::uint32_t pc,driving::Bytes object,std::size_t offset){
+        auto& state=*static_cast<OwnerTeardownBinding*>(u)->state;
+        native_frontend_commands(state,pc,object,offset,nullptr,0);
+    };
+    services.handle_virtual=[](void* u,std::uint32_t slot,std::uint32_t handle,std::uint32_t)->std::uint32_t{
+        auto& b=*static_cast<OwnerTeardownBinding*>(u);
+        if(slot==0u&&handle!=0u&&handle==b.state->title_last_handle)b.title_destroyed=true;
+        return native_stage12_handle_virtual(b.state,handle,slot);
+    };
+    services.global_call=[](void* u,std::uint32_t pc,std::uint32_t arg,bool)->std::uint32_t{
+        auto& st=*static_cast<OwnerTeardownBinding*>(u)->state;
+        // 428600 clears SPRANI allocations before the loading screen.
+        if(pc==0x428600u){st.frontend_sprites.clear_allocations();return 0u;}
+        // 4299C0 frees the two banks; menu entry binds them again.
+        if(pc==0x4299c0u){st.frontend_sprites.release_bank(arg);return 0u;}
+        // 42DFB0 releases the slot; bank 44 is reloaded on menu entry.
+        if(pc==0x42dfb0u){if(arg==0x44u){st.frontend_ready_count=0u;st.frontend_ready_bytes=0u;}return 0u;}
+        ++st.teardown_globals_skipped[pc|(arg<<24)];return 0u;
+    };
+    services.ui_services=native_state2_ui_services(*binding.state);
+    return services;
+}
+
 bool native_runtime_event_function36_invoke(
     NativeRuntimeContext& c,std::uint32_t callback_token,std::uint32_t event_id){
     if(event_id!=405u)return false;
@@ -4190,6 +4736,7 @@ bool native_runtime_event_function36_invoke(
             if(state.online_menu7.constructed)(void)native_stage12_handle_virtual(&state,0x73000017,0);
             for(std::uint32_t k=0;k<state.network_screens.size();++k)if(state.network_screens[k])(void)native_stage12_handle_virtual(&state,0x73000100u+k,0);
             state.frontend_category_progress={};
+            if(state.title_last_handle)native_stage12_handle_virtual(&state,state.title_last_handle,0u);
             if(state.title_widgets)state.title_widgets->reset();
             if(state.license_owners)state.license_owners->reset();
             state.frontend_course_tables={};
@@ -4200,7 +4747,8 @@ bool native_runtime_event_function36_invoke(
             state.frontend_gate_list={};
             state.frontend_first_menu_object.fill(0u);
             state.frontend_second_menu_object.fill(0u);
-            state.frontend_choice_faults={};state.frontend_choice_timer=0;
+            state.frontend_choice_faults={};
+            state.frontend_choice_timer=native_event_timer(&c,0x004af500u);
             state.title_owner_object.fill(0u);
             state.title_owner_globals={};
             state.title_last_handle=0u;
@@ -4219,6 +4767,7 @@ bool native_runtime_event_function36_invoke(
             state.frontend_welcome_resource=0u;
             state.frontend_movie_request=-1;++state.frontend_movie_generation;
             if(!state.frontend_profiles_initialized){
+                native_common_defaults_448730(state);   // the common save with the default high scores, then 4162D0
                 std::array<std::uint32_t,4> random_values{};
                 for(auto& value:random_values)value=frontend_crt_random_580f40(state.pc_crt_random_state);
                 frontend_profiles_initialize_bank_4162d0(state.frontend_profiles,random_values);
@@ -4272,6 +4821,7 @@ bool native_runtime_event_function36_invoke(
             state.frontend_categories.glyphs.clear();
             state.frontend_missions.glyphs.clear();
             state.frontend_requests.glyphs.clear();
+            state.car_select.extra_glyphs.clear();state.car_select.extra_images.clear();
             state.rankings.glyphs.clear();state.rankings.images.clear();
             state.ghost_board.glyphs.clear();state.ghost_board.images.clear();
             state.course_board.glyphs.clear();state.course_board.images.clear();
@@ -4288,7 +4838,9 @@ bool native_runtime_event_function36_invoke(
             state.title_game_mode_78026c=c.mode_state.current;
             state.title_variant_780258=c.game_mode.game_variant;
             state.frontend_input=c.input_state.frontend;
-            state.frontend_choice_timer+=state.frontend_ui_motion_step;
+            // Child services call 4AF500 in raw game ticks. Sprite motion uses
+            // 449E30 UI seconds separately; accumulating those changes this clock.
+            state.frontend_choice_timer=native_event_timer(&c,0x004af500u);
             // PC 0x453640 obtains a per-player feature mask from the active
             // input device before 0x444470 tests bit 0. The exact PC device
             // bitfield is platform-specific; a connected native controller is
@@ -4303,8 +4855,11 @@ bool native_runtime_event_function36_invoke(
             state.title_event_state=&c.event_state;
             state.runtime=&c;
             state.title_game_flag_780248=&c.start_mode.game_flag_780248;
-            // In GAME the pool is ticked by event 398's 427F70 (sprite_2d_runtime).
-            if(c.mode_state.current!=16u)state.frontend_sprites.tick({true,true,state.title_pause_flag_95b214!=0u});
+            // In GAME and the race end modes the pool is ticked by event 398's 427F70
+            // (native_sprite2d_event): a second tick here ran their sprites at twice the speed
+            // (the GAME OVER banner of mode 27 then ended early and was played again).
+            if(c.mode_state.current!=16u&&!native_race_end_mode_active(c.mode_state.current))
+                state.frontend_sprites.tick({true,true,state.title_pause_flag_95b214!=0u});
             native_frontend_menu_update(c);
             driving::PcRuntimeOwnerServices445be0 services{};
             services.user=&state;
@@ -4321,7 +4876,7 @@ bool native_runtime_event_function36_invoke(
             services.runtime_services=native_state2_runtime_services(state);
             services.commit_services={&state,native_commit_prepare,native_commit_global,native_commit_virtual};
             const driving::PcRuntimeOwnerInputs445be0 inputs{
-                static_cast<float>(c.frame_state.frame_counter_95af0c),Scale62812c};
+                native_event_timer(&c,0x004af500u),Scale62812c};
             state.last_control_result=driving::runtime_owner_entry_49e4a0(
                 object,state.snapshot,state.selector_globals,inputs,services);
             if(sel.manager_handle&&started&&!sel.manager_flag8)native_network_put8(sel.manager_handle+8u,0);
@@ -4331,6 +4886,11 @@ bool native_runtime_event_function36_invoke(
         }
         case 0x0049e4c0u:{
             if(!state.initialized)return false;
+            OwnerTeardownBinding binding{&state};
+            const auto services=native_owner_teardown_services(binding);
+            (void)driving::runtime_destroy_entry_49e4c0(object,services);
+            // Cleanup owners which exist outside the PC handle lists, preserving
+            // the existing port fallback after the original ordered teardown.
             if(state.frontend_categories.constructed)(void)native_stage12_handle_virtual(&state,0x73000008,0);
             if(state.frontend_missions.constructed)(void)native_stage12_handle_virtual(&state,0x73000009,0);
             if(state.frontend_requests.constructed)(void)native_stage12_handle_virtual(&state,0x73000018,0);
@@ -4345,10 +4905,9 @@ bool native_runtime_event_function36_invoke(
             if(state.lan_menu8.constructed)(void)native_stage12_handle_virtual(&state,0x73000016,0);
             if(state.online_menu7.constructed)(void)native_stage12_handle_virtual(&state,0x73000017,0);
             for(std::uint32_t k=0;k<state.network_screens.size();++k)if(state.network_screens[k])(void)native_stage12_handle_virtual(&state,0x73000100u+k,0);
+            if(state.title_last_handle&&!binding.title_destroyed)native_stage12_handle_virtual(&state,state.title_last_handle,0u);
             if(state.title_widgets)state.title_widgets->reset();
             if(state.license_owners)state.license_owners->reset();
-            driving::PcObjectRuntimeTeardownServices services{};
-            (void)driving::runtime_destroy_entry_49e4c0(object,services);
             state.frontend_course_tables={};
             state.frontend_bulk_loader.special_handles.fill(0u);
             state.frontend_bulk_pending=1u;
@@ -4386,6 +4945,11 @@ bool native_runtime_attach_retail_assets(NativeRuntimeContext& c,
     }
     c.event_function36.retail_assets=&store;
     c.game_mode.course_retail=&store;
+    const auto* extra=retail_asset_guest_path(store,ScudF40Path,true);
+    c.vehicle_creation.scud_f40_available=extra&&extra->size()>=16u&&
+        (le32(extra->data())>=31u&&le32(extra->data())<=33u)&&
+        std::uint64_t(16u)+le32(extra->data()+8u)+le32(extra->data()+12u)==extra->size();
+    if(!c.vehicle_creation.scud_f40_available)c.vehicle_creation.scud_f40_selected=false;
     return true;
 }
 
@@ -4529,6 +5093,7 @@ bool native_runtime_request_mode(NativeRuntimeContext& c,std::uint32_t mode_inde
 }
 
 bool native_runtime_mode_control(NativeRuntimeContext& c,const NativeModeServices& services){
+    frontend_profiles_refresh_test_unlocks(c.event_function36.frontend_profiles);
     auto& state=c.mode_state;
     const auto invoke=[&](std::uint32_t mode,NativeModePhase phase)->bool{
         if(mode>=NativeModeCount)return false;
@@ -4554,6 +5119,9 @@ bool native_runtime_mode_control(NativeRuntimeContext& c,const NativeModeService
                 // 0x49E39D: 44DA00(1, 0) loads the course data for the frontend
                 // (the variant-6 mission manager applies its courses onto it).
                 native_game_load_course(c.game_mode,1u,0u);
+                // 0x49E3A2: 49B450(0), the LAN race flag [8369C0] = 0 (4F5270 sets it when a LAN race
+                // starts; START_Init takes the versus path while it is set).
+                native_network_put32(0x8369c0u,0u);
                 // PC SUMO_FE init 0x49E3A9 installs event 0x196/function 0x51
                 // before resetting the event-405 owner at 0x49E3BF. Its
                 // 0x414940/0x414980 callbacks are a separate PC auxiliary
@@ -4567,16 +5135,21 @@ bool native_runtime_mode_control(NativeRuntimeContext& c,const NativeModeService
                 // commit of menu mode 2 clears it), then tail 4518C0 clears
                 // the three fog flags 7D3A10/7D3A2C/7D3A48 (START rebuilds them).
                 c.start_mode.frontend_prepare.game_flag_780260=1u;
-                c.start_mode.first_race_flags_7d3a10=0u;
+                c.start_mode.fog_enabled_7d3a10.fill(0u);
             }else if(mode==16u&&token==0x00499d90u)
                 native_game_mode_init(c);
         }else if(phase==NativeModePhase::Control){
             ++state.control_callbacks;
             if(mode==13u&&token==0x0049dd40u){
-                native_start_mode_control(c,services);
+                {const auto t0=OR2_PROFILE_TICK();const auto stage=c.start_mode.stage;   // stutter log "ev3001:49dd40" START
+                 native_start_mode_control(c,services);                                    // control, "ev3002:<stage>" (load freeze, 11-21)
+                 if(outrun::runtime::frame_profile_hitches()){const auto t=OR2_PROFILE_TICK()-t0;
+                     outrun::runtime::hitch_frame().add(outrun::runtime::profile_key(outrun::runtime::ProfileEvent,3001u,0x49dd40u),t);
+                     outrun::runtime::hitch_frame().add(outrun::runtime::profile_key(outrun::runtime::ProfileEvent,3002u,stage),t);}}
             }else if(mode==32u&&token==0x0049e3e0u){
                 // 0x49E3E0 first ticks the model preloader 48BFE0 on 83039C.
-                if(c.event_function36.initialized)(void)native_car_loader_tick_48bfe0(c);
+                if(c.event_function36.initialized){const auto t0=OR2_PROFILE_TICK();(void)native_car_loader_tick_48bfe0(c);
+                    if(outrun::runtime::frame_profile_hitches())outrun::runtime::hitch_frame().add(outrun::runtime::profile_key(outrun::runtime::ProfileEvent,3001u,0x48bfe0u),OR2_PROFILE_TICK()-t0);}
                 // 0x49E3F4..0x49E406: consume the singleton's +0x21C
                 // command and forward a valid mode to 0x43F8C0. Input still
                 // originates from the diagnostic controller adapter above.
@@ -4616,6 +5189,9 @@ bool native_runtime_mode_control(NativeRuntimeContext& c,const NativeModeService
             if(mode==13u&&token==0x00499d80u){
                 native_start_mode_exit(c);
             }else if(mode==32u&&token==0x0049e410u){
+                // 0x49E415..0x49E41A: 4E86E0 / 44BFF0 free the frontend course scripts 84B3C0.. and
+                // the course file [7D2D88]; 0x49E438: 4961B0 the Races file [836354]. The native
+                // owners keep their data: the frontend entry (4E85E0 / 496170) and 44DA00 rebuild it.
                 driving::event_close_4401d0(c.event_state,0x196u);
                 ++state.sumo_fe_event_close_calls;
                 // 0x49E42C: 4035F0 -> 443C30, the event-405 owner leaves the menus: its
@@ -4623,25 +5199,22 @@ bool native_runtime_mode_control(NativeRuntimeContext& c,const NativeModeService
                 // enters the race state 3, where the pause key opens the pause menu).
                 if(c.event_function36.initialized){
                     auto& st=c.event_function36;
-                    driving::PcObjectRuntimeTeardownServices ts{};
-                    ts.user=&st;
-                    ts.reset_runtime=[](void* u,std::uint32_t pc,driving::Bytes object,std::size_t offset){
-                        native_frontend_commands(*static_cast<NativeEventFunction36State*>(u),pc,object,offset,nullptr,0);};
-                    ts.handle_virtual=[](void* u,std::uint32_t slot,std::uint32_t handle,std::uint32_t)->std::uint32_t{
-                        return native_stage12_handle_virtual(u,handle,slot);};
-                    ts.global_call=[](void* u,std::uint32_t pc,std::uint32_t arg,bool)->std::uint32_t{
-                        // 428600 / 4299C0(44, 47) / 42DFB0(44, 47): the frontend 2D pool and
-                        // banks 44/47; the native 2D owner keeps them (counted, not applied).
-                        ++static_cast<NativeEventFunction36State*>(u)->teardown_globals_skipped[pc|(arg<<24)];return 0u;};
-                    ts.ui_services=native_state2_ui_services(st);
+                    OwnerTeardownBinding binding{&st};
+                    const auto ts=native_owner_teardown_services(binding);
                     (void)driving::object_runtime_teardown_443c30(driving::Bytes(st.object.data(),st.object.size()),ts);
                     ++st.owner_teardowns;
+                    // 0x49E43D: 4C5110, the transition byte 84A9FD cleared (4C50A0's early 2D flush).
+                    driving::transition_global_clear_active_4c5110(st.loader_stage12_state.transition_globals);
+                    // 0x49E442: [83039C] = 1, then 48BFE0 / 44FBA0(0) until 48BFC0: every car
+                    // preview model of the loader released before START (448990).
+                    native_car_loader_drain_49e442(c);
                 }
             }else if(mode==16u&&token==0x00499e50u)
                 native_game_mode_exit(c);
             else if(mode==18u&&token==0x0049a050u)
                 c.game_mode.transition_latched=0u;                                   // 49A050: [836CE8] = 0
         }
+        ++glue_serial();   // the game enters the port (glue_serial.hpp)
         if(services.invoke)services.invoke(services.user,token,mode,phase);else outrun::driving::service_hole("native_runtime_mode_control","services.invoke");
         return true;
     };
@@ -4670,12 +5243,58 @@ struct NativeEventCallbackBridge {
 };
 void native_event_callback_invoke(void* user,std::uint32_t callback_token,
                                   std::uint32_t work_token,std::uint32_t event_id){
+    const GlueEventDispatch dispatch;   // glue_serial.hpp
     auto& bridge=*static_cast<NativeEventCallbackBridge*>(user);
     if(bridge.context)
         (void)native_runtime_event_function36_invoke(*bridge.context,callback_token,event_id);
     if(bridge.upstream.invoke)
         bridge.upstream.invoke(bridge.upstream.user,callback_token,work_token,event_id);else outrun::driving::service_hole("native_event_callback_invoke","bridge.upstream.invoke");
 }
+// Development (OR2_DISPLAY_WRITES=1): what the frame's display (449050: the event displays and the
+// PC scene) writes in the game state the ticks read: before and after it, the bytes of every
+// region the race owners map (AREA, traffic, HUD, ghosts, effects) and the event slots are
+// compared; a summary per region (frames written, bytes, first offset) goes to stderr every 600
+// frames. Feasibility study of a display running beside the next ticks (work/perf).
+struct DisplayWriteProbe {
+    struct Snap { std::string owner; std::uint32_t base{}; const std::uint8_t* data{}; std::vector<std::uint8_t> bytes; };
+    struct Sum { std::uint64_t frames{},bytes{}; std::uint32_t size{},first{0xffffffffu}; std::string owner; };
+    std::vector<Snap> snaps; std::vector<driving::PcEventSlot> slots;
+    std::map<std::pair<std::string,std::uint32_t>,Sum> sums; std::uint64_t frames{},slot_frames{},slot_fields{};
+    void add(const char* owner,const PcRaceMemory& m){
+        for(const auto& r:m.regions()){
+            if(!r.size||!r.data||r.size>(16u<<20))continue;
+            bool seen=false;for(const auto& q:snaps)if(q.data==r.data&&q.base==r.base){seen=true;break;}
+            if(seen)continue;
+            snaps.push_back({owner,r.base,r.data,std::vector<std::uint8_t>(r.data,r.data+r.size)});
+        }
+    }
+    void begin(NativeRuntimeContext& c){
+        snaps.clear();
+        add("area",native_race_area(c).memory);add("traffic",native_race_traffic(c).memory);
+        add("hud",native_race_hud(c).memory);add("ghosts",native_race_ghosts(c).display_memory);
+        add("effects",c.race_effects.memory);
+        slots.assign(c.event_state.slots.begin(),c.event_state.slots.end());
+    }
+    void end(NativeRuntimeContext& c){
+        ++frames;
+        for(const auto& q:snaps){
+            std::uint32_t n=0,first=0xffffffffu;
+            for(std::size_t i=0;i<q.bytes.size();++i)if(q.data[i]!=q.bytes[i]){++n;if(first==0xffffffffu)first=std::uint32_t(i);}
+            if(!n)continue;
+            auto& u=sums[{q.owner,q.base}];u.owner=q.owner;u.size=std::uint32_t(q.bytes.size());++u.frames;u.bytes+=n;
+            if(first<u.first)u.first=first;
+        }
+        bool any=false;
+        for(std::size_t i=0;i<slots.size();++i)if(std::memcmp(&slots[i],&c.event_state.slots[i],sizeof slots[i])!=0){any=true;++slot_fields;}
+        if(any)++slot_frames;
+        if(frames%600u==0u){
+            std::fprintf(stderr,"[display writes] %llu frames; event slots changed in %llu frames (%llu slot changes)\n",
+                (unsigned long long)frames,(unsigned long long)slot_frames,(unsigned long long)slot_fields);
+            for(const auto& [k,u]:sums)std::fprintf(stderr,"[display writes] %-8s %08X size %6u: %llu frames, %llu bytes, first +%X\n",
+                u.owner.c_str(),k.second,u.size,(unsigned long long)u.frames,(unsigned long long)u.bytes,u.first);
+        }
+    }
+};
 struct NativeFramePlatformBridge {
     NativeRuntimeContext* context{};
     NativeRuntimePlatform* platform{};
@@ -4687,6 +5306,7 @@ struct NativeFramePlatformBridge {
     driving::PcRuntimeFrameServices417c7b upstream{};
 };
 std::uint32_t native_frame_platform_call(void* user,std::uint32_t pc,const std::uint32_t* args,std::size_t count){
+    ++glue_serial();   // the game enters the port (glue_serial.hpp)
     auto& b=*static_cast<NativeFramePlatformBridge*>(user);
     if(pc==0x449430u&&b.platform){
         const auto previous=b.platform->frame_start_tick;
@@ -4733,8 +5353,21 @@ std::uint32_t native_frame_platform_call(void* user,std::uint32_t pc,const std::
     if(pc==0x454670u&&b.context)(void)native_network_tick_454670(*b.context);   // LAN layer tick (pc_network.hpp)
     if(pc==0x480f80u&&b.context)native_records_frame_480f80(*b.context);  // variant-0 record scheduling (480F80)
     if(pc==0x4666a0u&&b.context)native_ghost_frame_4666a0(*b.context);   // TA ghost sub-frame counter 7F9220
-    if(pc==0x449050u&&b.context)
+    if(pc==0x449050u&&b.context){
+        static const bool probe_on=std::getenv("OR2_DISPLAY_WRITES")!=nullptr;
+        if(probe_on){
+            static DisplayWriteProbe probe;
+            probe.begin(*b.context);
+            (void)native_runtime_event_function36_display(*b.context);
+            const auto r=b.upstream.call?b.upstream.call(b.upstream.user,pc,args,count):0u;
+            probe.end(*b.context);
+            return r;
+        }
         (void)native_runtime_event_function36_display(*b.context);
+    }
+    // 417D49: 4819C0 (the C2C photo shot) when 55A930 on 7F9460: the renderer runs it after 449050
+    // (game_host set_pc_scene, native_race_requests_photo, which tests [7F94C0] itself).
+    if(pc==0x4819c0u)return 0u;
     return b.upstream.call?b.upstream.call(b.upstream.user,pc,args,count):(outrun::driving::service_hole("native_frame_platform_call","b.upstream.call"),0u);
 }
 float native_frame_platform_elapsed(void* user,std::uint32_t pc){
@@ -4770,6 +5403,10 @@ std::uint32_t run_native_frame_loop(NativeRuntimeContext& c,const NativeRuntimeL
         c.timing_state.gate_8a8cc8=1u;
     }
 
+    // PC 417BB2/417BCB advances 95AF0C before the first frame, independently
+    // of the increment at the end of each frame (417Dxx).
+    ++c.frame_state.frame_counter_95af0c;
+
     for(;;){
         auto fs=s.frame;
         driving::PcRuntimeTimingServices417890 native_timing{};
@@ -4800,12 +5437,60 @@ std::uint32_t run_native_frame_loop(NativeRuntimeContext& c,const NativeRuntimeL
                 // The sub-tick time left in the 417890 accumulator, as a blend between the last two ticks.
                 const double f=t&&t->frequency_8a8c98>0?double(t->accumulator_8a8cd0)*60.0/double(t->frequency_8a8c98):1.0;
                 enhancements::display_after_ticks(float(f),updates);}};
-        // 417C7B tests the live [78026C] for its one-tick modes (0x18 / 0x20 /
-        // 0x24); this loop keeps the mode of its setup there, which suits one
-        // tick per frame but would keep a race at one tick per frame.
-        if(enhancements::display_frames()){fs.ticks=&display_hooks;c.frame_state.mode_78026c=c.mode_state.current;}
+        const bool display_frames=enhancements::display_frames();
+        if(display_frames)fs.ticks=&display_hooks;
+#if OR2_ENHANCEMENTS
+        else if(have_platform&&!fs.ticks){
+            // Synchronized 60 Hz presenters account for a mandatory early
+            // simulation tick before the next frame quantizes the clock.
+            bool account_early_tick=s.platform->account_early_60hz_tick;
+#if defined(OR2_PS5) && !defined(OR2_PS4)
+            account_early_tick=true;
+#endif
+            static const driving::PcRuntimeTickHooks417c7b sixty_hooks{false,nullptr,nullptr,true};
+            if(account_early_tick)fs.ticks=&sixty_hooks;
+        }
+#endif
+        // 417C7B reads the live 78026C for its one-tick menu/ending modes.
+        // Native mode transitions can leave the setup mode behind at 60 Hz too.
+        // External mode-control clients retain their supplied setup snapshot.
+        if(s.use_native_mode_control||display_frames)c.frame_state.mode_78026c=c.mode_state.current;
         const auto result=driving::runtime_frame_step_417c7b(c.frame_state,fs);
         ++c.completed_frames;
+        // Shared, bounded diagnostic history. No clocks, allocation or file I/O
+        // on this path; record the actual game inputs and live owner state.
+        RaceDiagnosticSample sample;
+        sample.mode=c.mode_state.current;sample.updates=result.updates;
+        sample.owner_flags=c.event_state.slots[8].flags;
+        // Every drawn frame of the race and its pause (the pause exit trace); note() keeps
+        // only the frames that ran a tick for the race history.
+        if(sample.mode==16u||sample.mode==18u){
+            sample.pause_780248=c.start_mode.game_flag_780248;sample.blend=enhancements::display_blend();
+            sample.frame=c.completed_frames;sample.tick=c.race.frames_8367f4;
+            sample.variant=c.game_mode.game_variant;sample.area=c.race.area_state_7d2e80;
+            const auto& manager=c.race.manager.state;
+            sample.clears=manager.stage_clear_count_7d3950;sample.manager_flags=manager.flags_7d39f0;
+            const auto& analog=c.race.car_world.analog_7d6810;
+            for(unsigned k=0;k<3;++k){sample.analog[k]=analog.current[k];sample.previous_analog[k]=analog.previous[k];}
+            const auto& car=c.event_function36.car_select;
+            const driving::Bytes e(const_cast<std::uint8_t*>(car.car_799d18.data()),car.car_799d18.size());
+            const driving::Bytes camera(const_cast<std::uint8_t*>(car.camera_79fe10.data()),car.camera_79fe10.size());
+            const driving::Bytes body(const_cast<std::uint8_t*>(car.body_82e7f0.data()),car.body_82e7f0.size());
+            sample.stage=e.u32(0x68);sample.section=std::uint16_t(e.i16(0x64));sample.place=e.u32(0x5c);
+            sample.assist_gate=c.start_mode.manager_state_7f94c0;sample.slip_assist=c.race_traffic?race_player_car_slip_inputs(c).assist_state:0.0f;
+            sample.wheel_flags=body.u8(0x244);
+            sample.drift_timer=e.i8(0xd36);sample.grip=e.f32(0xd38);sample.steer=e.i16(0x202);
+            sample.slip=e.i16(0x4e);sample.speed=e.i32(0x1f4);sample.speed_float=e.f32(0x1c4);
+            for(unsigned k=0;k<3;++k){
+                sample.car_flags[k]=e.u32(4+k*4);sample.position[k]=e.f32(0x14+k*4);
+                sample.previous_position[k]=e.f32(0x16c+k*4);sample.velocity[k]=e.f32(0x20+k*4);
+                sample.display_position[k]=e.f32(0xe0+k*4);sample.angles[k]=e.i16(0x2c+k*2);
+                sample.body_angles[k]=e.i16(0xd44+k*2);sample.body_velocity[k]=body.f32(0x14c+k*4);
+                sample.eye[k]=camera.f32(0xf8+k*4);sample.target[k]=camera.f32(0x104+k*4);
+            }
+            sample.camera_view=camera.u8(0x34a);
+        }
+        c.race_diagnostics.note(sample);
         if(result.platform_wait_before_next_frame){
             if(s.platform&&runtime_platform_ready(*s.platform))runtime_platform_wait_pc_guard(*s.platform);
             if(s.platform_wait)s.platform_wait(s.user); // optional observer/legacy hook
@@ -4815,6 +5500,9 @@ std::uint32_t run_native_frame_loop(NativeRuntimeContext& c,const NativeRuntimeL
         if(keep_running&&s.continue_running)keep_running=s.continue_running(s.user,c.completed_frames);
         if(!keep_running||(!s.platform&&!s.continue_running))break;
     }
+    // Preserve this even when a renderer fault stopped input polling. The
+    // platform exit chord is not the only path out of a running race.
+    c.loop_exit_race_report=native_race_area_report(c)+native_race_manager_report(c);
     driving::runtime_loop_cleanup_417970(c.loop_cleanup_state,s.cleanup);
     return 0u;
 }
@@ -4848,6 +5536,14 @@ void native_runtime_load_course(NativeRuntimeContext& c,std::uint32_t mode,std::
 // 49BA50 (mode 10 attract): the scene owner models 8367C0 and stage 836718 = 5. Its words
 // 83679C / 8369AC / 8369B0 / 836798 have no native owner (only 49BA80 reads them, which the
 // attract never runs: [830380] is never set).
+// 4EF800: the default appear row of 84BD08 (bytes 0..0x0D; the rest of the table is kept), then
+// 4EFB61 / 4EFB66: [84CE68] = 1. START's 4EFB50(0) and the AREA's 4EFB50(0) both end here.
+void native_table68_defaults_4ef800(NativeStartModeState& start){
+    auto* t=start.scene_owner_table68.data();
+    t[0]=0u;t[1]=0u;t[2]=3u;t[3]=5u;t[4]=0x14u;t[5]=0x0fu;t[6]=5u;t[7]=5u;t[8]=5u;t[9]=5u;
+    t[10]=0x50u;t[11]=0u;t[12]=0xffu;t[13]=0xffu;
+    start.scene_owner_table68_token=0u;start.scene_owner_table68_ready=true;
+}
 void native_scene_owner_reset_49ba50(NativeRuntimeContext& c){
     auto& start=c.start_mode;
     start.scene_owner_models_8367c0.fill(0);
@@ -4880,7 +5576,46 @@ std::int32_t native_mission_reward_499730(NativeRuntimeContext& c,bool commit){
     if(commit){bits|=mask;std::memcpy(lic.data()+0x11c,&bits,4);lic[0x3f4]|=2u;}
     return reward;
 }
+// 63AA6C is one PC global (.data 2): the sign-in gate's caller (0 main menu, 1 ONLINE, 2 rankings).
+// The network layer reads / writes it in its memory (the gate 4DF120 -> [7D68D8] 6 / 7 / 8, the join
+// screen 4E0970, the lobby 4DCE40); the frontend menus (keys 6 / 49) write ranking_notice_63aa6c: a
+// handler sees the network value and its write goes back there.
+void native_notice_63aa6c_load(NativeEventFunction36State& s){if(native_network_mapped())s.ranking_notice_63aa6c=native_network_u32(0x63aa6cu);}
+void native_notice_63aa6c_store(NativeEventFunction36State& s,std::uint32_t before){
+    if(native_network_mapped()&&s.ranking_notice_63aa6c!=before)native_network_put32(0x63aa6cu,s.ranking_notice_63aa6c);}
 bool native_frontend_owner_call(NativeRuntimeContext& c,std::uint32_t pc,std::uint32_t ecx,const std::uint32_t* a,std::size_t n,std::uint32_t& eax){
     return frontend_owner_call_impl(c,pc,ecx,a,n,eax);
+}
+// 4C5210 / 445xxx dispatchers' default branch (any PC 0x401000..0x596000 they have no case for):
+// the original runs code there, so the
+// call goes to its translation over the network layer's game memory (the frontend owner, the
+// licence and record blocks, the race-end blocks...: native_network_invoke, which logs
+// "[net] first call XXXXXX"). Without that layer, or when the translation faults, the hole is
+// loud: service_default's line plus a counted service_hole; the answer is then 0.
+std::uint32_t native_default_call(NativeRuntimeContext* c,const char* dispatcher,std::uint32_t pc,
+                                  const std::uint32_t* args,std::size_t count,std::uint32_t ecx){
+    std::uint32_t eax=0;
+    if(c&&native_network_mapped()&&native_network_invoke(*c,pc,ecx,std::vector<std::uint32_t>(args,args+count),&eax))return eax;
+    driving::service_default(dispatcher,pc);
+    driving::service_hole(dispatcher,"a PC its native code calls with no case (the translation did not run)");
+    return 0u;
+}
+// The welcome owner's services (native_welcome_call 4040F0 / 4964B0 / 4857C0 ...) on the context.
+std::uint32_t native_welcome_service(NativeRuntimeContext& c,std::uint32_t pc,const std::uint32_t* args,std::size_t count){
+    return native_welcome_call(&c.event_function36,pc,args,count);
+}
+// 4872E0 reads the camera owner's live 82E7D8. A private constant zero
+// allowed the frontend gate to continue during scripted camera ownership.
+void native_sound_tick_42f330(NativeRuntimeContext& c){
+    // The original 42F330 reads the byte written by 42F320 in the title
+    // constructor/destructor. Do not leave a second unfed driver copy at zero.
+    c.pc_sound.mute_95b250=c.event_function36.title_flag_95b250!=0u;
+    c.pc_sound.tick_42f330();
+}
+driving::PcRuntimeGate444470Inputs native_frontend_gate_inputs(const NativeEventFunction36State& state){
+    const auto* c=state.runtime;
+    return {state.title_game_mode_78026c,c?std::uint32_t(c->race.camera_override.override_82e7d8):0u,
+        c?std::uint32_t(c->start_mode.start_system_handle_67f614):0xffffffffu,
+        c?race_over_state_450240(c->race.manager.state):0u,state.title_player0_feature_mask};
 }
 } // namespace outrun::platform

@@ -1,0 +1,43 @@
+--- a/src/platform/race_particles_draw.cpp
++++ b/src/platform/race_particles_draw.cpp
+@@ -1,3 +1,4 @@
++#include "platform/vita_particle_scope.hpp"
+ // PART_EFC display 41BD10: render state save/restore (41B5C0/41B7A0), the
+ // tire marks (486450) and nlParticleDraw (418490) with the draw functions of
+ // the source types used by the event: 2 = 418CF0 (screen quads), 3 = 419210
+@@ -21,10 +22,10 @@
+ struct D {
+     P& p;PcParticleDevice& d;
+     D(P& pp,PcParticleDevice& dd):p(pp),d(dd){}
+-    // "get; if different set" (render / texture stage / sampler states).
+-    void rs(std::uint32_t s,std::uint32_t v){if(d.get_render_state(s)!=v)d.set_render_state(s,v);}
+-    void tss(std::uint32_t st_,std::uint32_t t,std::uint32_t v){if(d.get_texture_stage_state(st_,t)!=v)d.set_texture_stage_state(st_,t,v);}
+-    void ss(std::uint32_t st_,std::uint32_t t,std::uint32_t v){if(d.get_sampler_state(st_,t)!=v)d.set_sampler_state(st_,t,v);}
++    // Ordered writes: the Vita relay deduplicates after older queued draws.
++    void rs(std::uint32_t s,std::uint32_t v){d.set_render_state(s,v);}
++    void tss(std::uint32_t st_,std::uint32_t t,std::uint32_t v){d.set_texture_stage_state(st_,t,v);}
++    void ss(std::uint32_t st_,std::uint32_t t,std::uint32_t v){d.set_sampler_state(st_,t,v);}
+     void draw(std::uint32_t type,std::uint32_t count,std::uint32_t data,std::uint32_t stride,std::uint32_t vertices){
+         d.draw_primitive_up(type,count,p.m.at(data,std::size_t(vertices)*stride),stride);
+     }
+@@ -63,17 +64,20 @@
+ constexpr auto& SavedStates=ParticleSavedStates41b5c0;
+ // 41B5C0: saves the render states above and the stage 0..3 textures.
+ void save_41b5c0(D& d){
++    if(VitaParticleScope::save(d.d))return;
+     for(const auto& s:SavedStates)d.p.put(s[1],d.d.get_render_state(s[0]));
+     for(std::uint32_t k=0;k<4;++k)d.p.put(0x8a92d0u+k*4,d.d.get_texture(k));
+ }
+ // 41B7A0: restores them (texture references released).
+ void restore_41b7a0(D& d){
++    if(!VitaParticleScope::restore(d.d)){
+     for(const auto& s:SavedStates)d.rs(s[0],d.p.u(s[1]));
+     for(std::uint32_t k=0;k<4;++k){
+         const std::uint32_t t=d.p.u(0x8a92d0u+k*4);
+         d.d.set_texture(k,t);
+         if(t){d.d.release(t);d.p.put(0x8a92d0u+k*4,0);}
+     }
++    }
+     d.p.call(PcParticleRenderGlobal,{0x89ede0u,0});d.p.call(PcParticleRenderGlobal,{0x89ede8u,0});
+ }
+ // 486450 tire_mark_disp.

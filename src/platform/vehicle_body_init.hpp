@@ -2,7 +2,7 @@
 #include "vehicle_constructor.hpp"
 #include "driving/pc_course_world.hpp"
 namespace outrun::platform {
-// 4A69F0's protected preamble clears exactly 0x900 bytes, including the tail
+// 4A69F0 (after 409EF0) clears exactly 0x900 bytes, including the tail
 // beyond the fields used by the earlier 0x800 arithmetic-only view.
 inline constexpr std::size_t PcVehicleBodyBytes=0x900;
 void vehicle_rigid_body_516e10(driving::Bytes work,driving::PcMatrixStack&);

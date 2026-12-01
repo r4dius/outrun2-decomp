@@ -1,0 +1,72 @@
+# Arcade textures taken by hand from another arcade file than the PC model / stage (arcade_pack.py):
+# <PC hash> <arcade xmt stem> <texture index> [quad]   # quad: the arcade texture is the top-left quarter; PC pmt (2026-10-17, owner: arcade_larger_elsewhere_pairs review)
+12C8949B  cs_env_palm               36   # cs_CS_PALM_pmt
+17AE1FF8  cs_bk_enda                21   # cs_ENV_BEAC_pmt
+17E7CF1E  cs_bk_endd                10   # cs_CS_CAST_pmt
+19B7FF9F  cs_cs_palm               143   # cs_CS_BEAC_pmt
+1D1FDCDE  cs_env_palm               20   # obj_course_obj_gates_pmt
+22DD2345  cs_bk_endd                13   # cs_CS_CAST_pmt
+24F6D23B  cs_env_palm               32   # cs_CS_PALM_pmt
+2E79AFC7  cs_bk_endc                19   # cs_CS_ALPI_pmt
+2EFC43AD  cs_env_tuli               11   # cs_CS_TULI_pmt
+371ACC1   cs_env_palm                0   # cs_CS_PALM_pmt
+3781659E  cs_env_tuli               13   # cs_CS_TULI_pmt
+3A038BCD  cs_cs_palm                10   # cs_ENV_PALM_pmt
+44AD7B24  cs_cs_tuli               111   # cs_CS_TULI_pmt
+48042DE3  cs_env_tuli               18   # cs_CS_TULI_pmt
+4B393E69  cs_env_palm               27   # cs_CS_PALM_pmt
+51C44E07  cs_env_tuli                6   # cs_CS_TULI_pmt
+59583409  obj_bo_bird_minority       0   # obj_bo_bird_group_pmt
+6332A30A  cs_env_palm               23   # cs_CS_PALM_pmt
+67CCECCA  cs_env_tuli               16   # cs_CS_TULI_pmt
+6F5ACFAE  cs_bk_endd                12   # cs_CS_CAST_pmt
+711EFFC3  cs_env_tuli               19   # cs_CS_TULI_pmt
+8C98029   cs_env_tuli               15   # cs_CS_TULI_pmt
+90CBE2C0  cs_bk_endd                15   # cs_CS_CAST_pmt
+949EC993  cs_env_palm               15   # cs_CS_PALM_pmt
+A23FAA62  cs_cs_indu                75   # cs_CS_INDU_pmt
+A4B1F6FF  cs_env_palm                9   # cs_CS_PALM_pmt
+A7BEF3C4  cs_env_palm                8   # cs_CS_PALM_pmt
+B046F833  cs_env_tuli               21   # cs_CS_TULI_pmt
+B4EF2AA2  cs_env_impe               17   # cs_CS_IMPE_pmt
+BCB56D13  cs_cs_tuli               107   # cs_CS_TULI_pmt
+C0DE4371  cs_cs_maya                98   # cs_CS_TULI_pmt
+C1990694  cs_env_tuli               17   # cs_CS_TULI_pmt
+C414CFBF  cs_env_tuli               20   # cs_CS_TULI_pmt
+CAF4B12D  cs_env_palm               18   # cs_CS_PALM_pmt
+CBC22084  obj_plcar_250gto          31   # obj_rc_f355sp_pmt
+D16D71C   cs_env_tuli               12   # cs_CS_TULI_pmt
+E6986D55  cs_bk_enda                 6   # cs_CS_PALM_pmt
+F543E230  cs_env_impe               12   # cs_CS_IMPE_pmt
+24145BA7  obj_course_obj_common     69   # obj_course_obj_common 256x64 -> 512x128 (2026-10-17, owner)
+AF94807F  obj_course_obj_common     89   # obj_course_obj_common 256x64 -> 512x128 (2026-10-17, owner)
+F428E51C  obj_bo_ship                1   # obj_bo_ship 128x64, the arcade's 256x64 not squeezed (2026-10-17, owner)
+7869C133  obj_bo_panz                4   # obj_bo_panz 64x32, the arcade's 128x32 not squeezed (2026-10-17, owner)
+351C9DE2  obj_bo_prop                3 quad   # obj_bo_prop 64x64, the arcade's 64x64 quarter -> 128x128 (2026-10-17, owner)
+3BFEE55B  cs_cs_tuli               110   # cs_CS_TULI 128x64 -> 256x128 (2026-10-18, owner; colours differ too much for arcade_match)
+72E85794  cs_cs_indu               138   # cs_CS_INDU 32x128 -> 32x256 (2026-10-18, owner named 1556658B; #138 is this one, 1556658B has no larger arcade version)
+341AEBDC  cs_cs_impe                18   # cs_CS_IMPE grass 128x128 -> 256x256 (2026-10-18, checked: correlation 0.965)
+78218CEF  cs_cs_indu               124   # cs_CS_INDU 32x32 -> 64x64 (2026-10-18, checked: correlation 0.970)
+860215A2  cs_cs_indu               114   # cs_CS_INDU 32x32 -> 64x64 (2026-10-18, checked: correlation 0.959)
+B54A742A  cs_cs_indu               118   # cs_CS_INDU 32x32 -> 64x64 (2026-10-18, checked: correlation 0.970)
+7A53F8E9  cs_env_flor               12   # cs_ENV_PALM 64x64 -> 128x128, the Florida file's (2026-10-18, owner; similarity 0.99)
+C9A1BA9D  cs_cs_prin                14   # cs_ENV_PRIN 64x64 -> 256x256 (2026-10-18, owner; similarity 0.94)
+515007B   obj_bo_prop                0   # obj_bo_prop 32x32 -> 64x64 (2026-10-18, owner)
+659156B6  cs_bk_east                 0   # cs_BK_SUMOEND_pmt 256x256 -> 512x512 (2026-10-18, owner, near_misses n21)
+B7875B0A  cs_cs_cape               102   # cs_BK_CAPE_pmt 128x128 -> 256x256 (2026-10-18, owner, near_misses n29)
+41EBDD4D  obj_driver_galusa          1   # obj_DRIVER_SPECIAL_pmt 32x32 -> 128x256 (2026-10-18, owner, near_misses n33)
+971004EC  cs_cs_indu               144   # cs_BK_PALM_pmt 16x16 -> 64x64 (2026-10-18, owner, near_misses n14)
+70F719B8  obj_course_obj_cs_snow    15   # obj_COURSE_OBJ_CS_CAST_R_pmt 32x32 -> 128x128 (2026-10-18, owner, near_misses n18)
+71DC856C  obj_plcar_f40             34   # obj_rc_550b_pmt 64x64 -> 128x128 (2026-10-18, owner, near_misses n22)
+1CA19C1D  cs_env_east               10   # cs_ENV_EAST_R_pmt 32x32 -> 64x64 (2026-10-18, owner, near_misses n34)
+CE41E31A  cs_cs_indu                93   # cs_CS_INDU_pmt 128x64 -> 256x128 (2026-10-18, owner, near_misses n38)
+ADE7BFC2  cs_cs_yose                59   # cs_ENV_NEWY_R_pmt 128x64 -> 256x128 (2026-10-18, owner, near_misses n19)
+CC363D63  obj_chr_dr_gh00_usa       11   # obj_DRIVER_SPECIAL_pmt 32x32 -> 64x128 (2026-10-18, owner, near_misses n35)
+5F1D2D90  obj_plcar_f40             34   # obj_rc_328gts_pmt 64x64 -> 128x128 (2026-10-18, owner, near_misses n20)
+99364366  cs_lrbk_palm               3   # cs_BK_SUMOEND_pmt 64x64 -> 128x128 (2026-10-18, owner, near_misses n28)
+3F6FB23D  cs_bk_palm                10   # cs_BK_SUMOEND_pmt 64x64 -> 128x128 (2026-10-18, owner, near_misses n44)
+B845AE7C  obj_course_obj_cs_palm     7   # cs_ENV_NEWY_R_pmt 64x32 -> 128x32 (2026-10-18, owner, near_misses n67)
+C50B294C  cs_cs_tuli                31   # cs_BK_TULI_R_pmt 32x32 -> 64x64 (2026-10-18, owner, near_misses n95)
+8EAD8640  obj_end_5a                26   # cs_BK_TULI_R_pmt 32x32 -> 64x64 (2026-10-18, owner, near_misses n96)
+FB8B05DF  obj_bo_pega                1   # obj_bo_pega 32x64 -> 32x128 (2026-10-18, owner, near_misses n12; refused 10-17, taken now)
+392DE002  obj_bo_pega                3   # obj_bo_pega 32x64 -> 32x128 (2026-10-18, owner, near_misses n15; refused 10-17, taken now)

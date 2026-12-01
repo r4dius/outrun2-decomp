@@ -22,7 +22,10 @@ struct PcDirectInputPad {
     std::array<std::int32_t,8> axes{};
     std::uint32_t pov{0xffffffffu};
     std::array<std::uint8_t,32> buttons{};
+    std::uint32_t race_keyboard_buttons{};   // logical inputs from the separate keyboard profile
 };
+inline constexpr unsigned PcPadRightTriggerAxis=5,PcPadLeftTriggerAxis=6;
+inline constexpr std::int32_t pc_pad_trigger_axis(unsigned pressure){return std::int32_t(pressure*32767u/255u);}
 void native_pc_input_set_pad(NativeRuntimeContext&,const PcDirectInputPad&);
 // 403DE0 (41779B, after the D3D device): DirectInput8Create, EnumDevices
 // (game controllers -> 403EF0), then the keyboard. Runs once.
@@ -34,6 +37,12 @@ bool native_pc_input_profile_4040f0(NativeRuntimeContext&);
 bool native_pc_input_update_406fa0(NativeRuntimeContext&,PcInputDevice& device);
 // The 8999C0 record (0x1D4 bytes) after the last update.
 const std::uint8_t* native_pc_input_record(NativeRuntimeContext&);
+// The PC keyboard (256 DIK key states, bit 7 down) as 403800 / 407070 read it: the
+// keyboard device's logical buttons from its key table of the game mode (16: the race
+// table +3D0, EXE 61E6B8; else +70, 61E678; or the Configuration screen's choice), then
+// the 8999C0 record bits (0x1 start, 0x2 / 0x4 / 0x8 / 0x10 buttons, 0x40 / 0x20 / 0x100 /
+// 0x80 up / down / left / right, 0x1000 / 0x2000 the pedals...). 0 before 403DE0.
+std::uint32_t native_pc_keyboard_buttons(NativeRuntimeContext&,const std::uint8_t* keys,std::uint32_t mode);
 // Options > Controls > Configuration (FrontendTitleWidgets::ConfigRunner, user =
 // the NativeRuntimeContext): 4D7E00 / 4D7FB0 / 4D6A60 / 4D6E50 over the owner.
 class FrontendTitleWidgets;

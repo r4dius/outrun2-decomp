@@ -1,0 +1,8 @@
+<Project>
+  <!-- Build products of the PS5 packager go under work/ (git-ignored), never next to its sources.
+       Imported before the SDK, so the intermediate (obj) folder moves too. -->
+  <PropertyGroup>
+    <BaseOutputPath>$(MSBuildThisFileDirectory)../../work/build-ps5-pkg/bin/</BaseOutputPath>
+    <BaseIntermediateOutputPath>$(MSBuildThisFileDirectory)../../work/build-ps5-pkg/obj/</BaseIntermediateOutputPath>
+  </PropertyGroup>
+</Project>

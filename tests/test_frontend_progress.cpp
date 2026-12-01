@@ -1,4 +1,5 @@
 #include "frontend_course_fixture.hpp"
+#include "system/exe_image.hpp"
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -26,10 +27,18 @@ int main(int argc,char** argv){
         b=original;put(b,32+0x1c,66);req(!parse_frontend_course_table(lane,b.data(),b.size(),tables[lane]),"grade type 66 rejected");
         req(!parse_frontend_course_table(4,original.data(),original.size(),tables[lane]),"invalid lane");
     }
-    RaceAssetPack races{};races.race_count=94;races.bytes.resize(94*0x44);
+    // 495930 reads its category name (5C1D6C) out of the EXE image: without OR2_EXE only the
+    // parser checks above run (a build without the image would read unbound EXE ranges).
+    if(!exe_image_loaded()&&!exe_image_autoload()){
+        std::printf("frontend_progress: %u checks passed (set OR2_EXE for the 495930 counts)\n",checks);return 0;}
+    // a Races.bin container (4F12A0 layout: 1 category "Races", no relocations, its 94 records)
+    // that 495930 reads through 4F1A90 / 4F1BA0 like the retail file
+    RaceAssetPack races{};races.race_count=94;races.races_offset=20;races.bytes.resize(20+94*0x44);
+    put(races.bytes,0,1);put(races.bytes,4,0);
+    put(races.bytes,8,outrun::driving::runtime_category_hash_4f1260("Races"));put(races.bytes,12,94);put(races.bytes,16,20);
     RaceAssignmentPack assignment{};assignment.menu_count=40;
     for(unsigned i=0;i<40;++i)assignment.menu_race_keys[i]=i+1;
-    for(unsigned i=0;i<94;++i)put(races.bytes,i*0x44,(i%40)+1);
+    for(unsigned i=0;i<94;++i)put(races.bytes,20+i*0x44,(i%40)+1);
     LicenseProgressTables progress{};
     req(frontend_license_progress_tables(&races,&assignment,tables,32,progress)&&progress.categories_ready,
         "real record counts and course fields form completion input");
@@ -40,7 +49,7 @@ int main(int argc,char** argv){
     auto missing=tables;missing[1]={};
     req(!frontend_license_progress_tables(&races,&assignment,missing,32,progress)&&
         progress.championship_types==expected.championship_types,"missing table cannot become empty completed group");
-    auto bad_races=races;for(unsigned i=0;i<6;++i)put(bad_races.bytes,i*0x44,1);
+    auto bad_races=races;for(unsigned i=0;i<6;++i)put(bad_races.bytes,20+i*0x44,1);
     req(!frontend_license_progress_tables(&bad_races,&assignment,tables,32,progress),"more than five grades rejected");
     req(!frontend_license_progress_tables(nullptr,&assignment,tables,32,progress),"missing race source rejected");
     req(frontend_license_progress_tables(nullptr,nullptr,{},16,progress)&&progress.mode==16,
@@ -133,5 +142,33 @@ int main(int argc,char** argv){
         !native_runtime_license_completion(*runtime,license,completion),"destroy invalidates progress data");
     runtime->mode_state.current=16;
     req(native_runtime_license_completion(*runtime,license,completion)&&completion==0,"live non-FE mode bypass");
+    {
+        auto returned=std::make_unique<NativeRuntimeContext>();
+        const auto source=frontend_fixture::races();
+        RaceAssignmentPack mapping{};mapping.menu_count=40;
+        for(unsigned i=0;i<40;++i)mapping.menu_race_keys[i]=i+1;
+        returned->mode_state.current=32;
+        req(native_runtime_attach_loader_assets(*returned,assets)&&
+            native_runtime_attach_race_assets(*returned,source)&&
+            native_runtime_attach_race_assignment(*returned,mapping),
+            "return-to-frontend progression sources attached");
+        req(native_runtime_event_function36_invoke(*returned,0x49e490,405),
+            "return-to-frontend owner initialized");
+        unsigned ready{};auto& cached=returned->event_function36.frontend_category_progress;
+        for(unsigned cycle=0;cycle<2;++cycle){
+            req(native_frontend_loader_call(*returned,0x4e85e0,ready)&&!cached.categories_ready,
+                "real frontend reload invalidates derived progression");
+            req(native_frontend_loader_call(*returned,0x4e8620,ready)&&ready==1,
+                "production script loader completes in this update");
+            req(cached.categories_ready&&cached.mode==32,
+                "frontend completion publishes progression before the first consumer");
+            int grade{};
+            req(frontend_category_grade_4e81d0(returned->event_function36.frontend_profiles.active,
+                cached,0,grade),"first frontend consumer needs no extra owner update");
+            req(cached.category_counts[0]==1&&cached.championship_present[0]&&
+                cached.championship_present[1]&&cached.championship_present[2],
+                "published progression comes from all actual loaded records");
+        }
+    }
     std::printf("frontend_progress: %u checks passed\n",checks);
 }

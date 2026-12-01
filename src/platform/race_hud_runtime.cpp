@@ -1,4 +1,12 @@
+#include "platform/pc_scene_services.hpp"
+#include "system/runtime_attribution.hpp"
+#include "system/perf.hpp"
 #include "platform/pc_network.hpp"
+#include "system/port_fault.hpp"
+#include "enhancements/hud_widescreen.hpp"
+#include "enhancements/frame_rate.hpp"
+#include "enhancements/cd_switcher.hpp"
+#include "enhancements/tweaks.hpp"
 #include "platform/race_hud_runtime.hpp"
 #include "platform/race_end_runtime.hpp"
 #include "platform/sprite_2d_runtime.hpp"
@@ -12,6 +20,7 @@
 #include "platform/frontend_ui_resources.hpp"
 #include "platform/race_variant_owners.hpp"
 #include "driving/pc_wall_rebound.hpp"
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <sstream>
@@ -56,7 +65,7 @@ void drain_sounds(NativeRuntimeContext& c,NativeRaceHudRuntime& o){
     driving::PcSoundQueue q{Bytes(w.sound_entries_9563e8.data(),w.sound_entries_9563e8.size()),
                             Bytes(w.sound_state.data(),w.sound_state.size()),c.event_state.slots[383].flags};
     for(const auto id:o.pending_sounds){
-        ++o.sounds_424940[id];
+        runtime_attribution_count(o.sounds_424940,id);
         const auto before=w.sound_state;
         driving::pc_enqueue_sound(q,id);
         if(before!=w.sound_state)++o.sounds_enqueued;else ++o.sounds_dropped;
@@ -64,12 +73,51 @@ void drain_sounds(NativeRuntimeContext& c,NativeRaceHudRuntime& o){
     o.pending_sounds.clear();
 }
 // ---- NAVI memory -----------------------------------------------------------------
+// 4295D0 writes the depth bias into a persistent data matrix, not the
+// read-only EXE snapshot. Use one HUD-owned matrix across request contexts.
+void map_sprite_projection(NativeRaceHudRuntime& o,PcRaceMemory& m){
+    if(!o.sprite_projection_initialized){
+        if(exe_image_loaded()){
+            std::memcpy(o.sprite_projection_780030.data(),exe_image_bytes(0x780030u,64u),64);
+            o.sprite_projection_initialized=true;
+        }
+        for(std::size_t i=0;!o.sprite_projection_initialized&&i<EmbeddedExeRangeCount;++i){
+            const auto& r=EmbeddedExeRanges[i];
+            if(r.data&&r.base<=0x780030u&&std::uint64_t(r.base)+r.size>=0x780070u){
+                std::memcpy(o.sprite_projection_780030.data(),r.data+(0x780030u-r.base),64);
+                o.sprite_projection_initialized=true;break;
+            }
+        }
+        if(!o.sprite_projection_initialized)throw std::runtime_error("4295D0 projection initializer missing");
+    }
+    m.map(0x780030u,o.sprite_projection_780030.data(),o.sprite_projection_780030.size());
+}
+// 4295D0 consumes the live 95D8A0 projection initialized by 409BB0.
+void map_display_projection(PcSceneRenderer* r,PcRaceMemory& m){
+    if(r)if(auto* p=r->globals().span(0x95d8a0u,64))
+        m.map(0x95d8a0u,reinterpret_cast<std::uint8_t*>(p),64);
+}
+
 void map_word(PcRaceMemory& m,std::uint32_t a,void* p,std::size_t n){m.map(a,static_cast<std::uint8_t*>(p),n);}
+// the event records 799B30 and flags 79FB48, copied at their first access after a rebuild.
+void hud_fill_events(void* user){
+    auto& o=*static_cast<NativeRaceHudRuntime*>(user);
+    if(!o.fill_context)return;
+    auto& c=*o.fill_context;
+    static_assert(offsetof(driving::PcEventSlot,aux38)-offsetof(driving::PcEventSlot,descriptor_token)==0x38,"PcEventSlot record words");
+    for(std::uint32_t id=0;id<410u;++id){
+        const auto& s=c.event_state.slots[id];
+        std::memcpy(o.event_records_799b30.data()+id*0x3cu,&s.descriptor_token,0x3c);
+        o.event_flags_79fb48[id]=s.flags;
+    }
+}
 void rebuild(NativeRuntimeContext& c,NativeRaceHudRuntime& o){
+    OR2_PERF_ZONE("hud rebuild");
     auto& m=o.memory;m.clear();
-    for(std::size_t i=0;i<EmbeddedExeRangeCount;++i)m.map_const(EmbeddedExeRanges[i].base,EmbeddedExeRanges[i].data,EmbeddedExeRanges[i].size);
+    m.map_const_list(EmbeddedExeRanges,EmbeddedExeRangeCount);   // one block
     // The AREA module's memory (course tables 6A54E0.. for 44C990), shadowed by what follows.
-    if(c.race_area)for(const auto& r:native_race_area_memory(c,nullptr,true).regions()){if(r.writable)m.map(r.base,r.data,r.size);else m.map_const(r.base,r.data,r.size);}
+    if(c.race_area)m.map_regions_of(native_race_area_memory(c,nullptr,true));   // one block
+    map_sprite_projection(o,m);
     // The Time Attack ghost module 7F8D80.. (variant 7 sector records 467840 / 466D60), under the
     // NAVI blocks mapped below.
     if(c.race_ghosts)native_race_ghosts(c).map(m);
@@ -102,16 +150,14 @@ void rebuild(NativeRuntimeContext& c,NativeRaceHudRuntime& o){
     m.map_const(0x780258u,reinterpret_cast<const std::uint8_t*>(&mr[1]),4);
     m.map_const(0x78026cu,reinterpret_cast<const std::uint8_t*>(&mr[2]),4);
     m.map(0x780248u,&c.start_mode.game_flag_780248,1);
+    // [780278]: the game ticks of this frame (43FA00; 417B20 stores [95AF48]: 1 at 60 Hz, 0 on a
+    // display-only frame above it). The NAVI banner timers (4B9630 lap, messages, ghost) count down with it; it was
+    // unmapped, so the NAVI stopped at the first banner (OutRun checkpoint, host 2026-10-17).
+    mr[7]=enhancements::display_frames()?c.frame_state.updates_95af48:1u;
+    m.map_const(0x780278u,reinterpret_cast<const std::uint8_t*>(&mr[7]),4);
     // Event records 799B30 (+08 work pointers: 799D18 car, 79F574 camera) and flags 79FB48.
-    Bytes rec(o.event_records_799b30.data(),o.event_records_799b30.size());
-    for(std::uint32_t id=0;id<410u;++id){
-        const auto& s=c.event_state.slots[id];const auto b=id*0x3cu;
-        rec.put32(b,s.descriptor_token);rec.put32(b+4,s.event_id);rec.put32(b+8,s.work_token);rec.put32(b+0xc,s.display_scene);
-        rec.put32(b+0x10,s.init_callback);rec.put32(b+0x14,s.ctrl_callback);rec.put32(b+0x18,s.disp_callback);rec.put32(b+0x1c,s.shadow_callback);
-        rec.put32(b+0x20,s.dest_callback);rec.put32(b+0x24,s.aux24);rec.put32(b+0x28,s.aux28);rec.put32(b+0x2c,s.close_guard);
-        rec.put32(b+0x30,s.function_id);rec.put32(b+0x34,s.aux34);rec.put32(b+0x38,s.aux38);
-        o.event_flags_79fb48[id]=s.flags;
-    }
+    Bytes(o.event_records_799b30.data(),o.event_records_799b30.size()).check(0,410u*0x3cu);
+    o.fill_context=&c;m.set_lazy(0x799b30u,0x79fb48u,hud_fill_events,&o);
     m.map_const(0x799b30u,o.event_records_799b30.data(),o.event_records_799b30.size());
     m.map_const(0x79fb48u,o.event_flags_79fb48.data(),o.event_flags_79fb48.size());
     auto& cs=c.event_function36.car_select;
@@ -137,9 +183,12 @@ void rebuild(NativeRuntimeContext& c,NativeRaceHudRuntime& o){
     if(!c.mission.races_relocated.empty())m.map_const(NativeRacesBlobBase,c.mission.races_relocated.data(),c.mission.races_relocated.size());
     else if(races)m.map_const(NativeRacesBlobBase,races->bytes.data(),races->bytes.size());
     native_race_attack_map(c,m);   // variant 9: 686254.. and RaceAttack.bin (racer names)
+    native_race_variant8_map(c,m); // variant 8: the sector / stage points 836154 / 836178
     m.map_const(0x83637cu,reinterpret_cast<const std::uint8_t*>(&mr[5]),4);
     m.map_const(0x836374u,reinterpret_cast<const std::uint8_t*>(&mr[6]),1);
     map_word(m,0x836388u,&c.mission.manager.timer_836388,4);
+    m.map(0x8361c0u,reinterpret_cast<std::uint8_t*>(c.mission.manager.racers_8361c0.data()),sizeof(c.mission.manager.racers_8361c0));
+    map_word(m,0x83639cu,&c.mission.manager.v83639c,4);
     m.map(0x7c23e0u,c.event_function36.frontend_profiles.active.data(),c.event_function36.frontend_profiles.active.size());
     m.map(RaceManagerState::base,reinterpret_cast<std::uint8_t*>(&c.race.manager.state),sizeof(RaceManagerState));   // 7D3650..7D39FF
     map_word(m,0x83036du,&c.start_mode.vehicle_variant_83036d,1);   // 48B1A0
@@ -154,13 +203,17 @@ void rebuild(NativeRuntimeContext& c,NativeRaceHudRuntime& o){
     m.map(0x956bb4u,o.text_cursor_956bb4.data(),o.text_cursor_956bb4.size());
     // NAVI_PUB globals, then the words of other owners inside those blocks.
     o.navi.map(m);
+    // 450CC0 and 4B9630 share this byte: the manager raises it at a
+    // checkpoint, then NAVI consumes it to start the flashing Extend Time scene.
+    map_word(m,0x84490cu,&c.race.manager.flag_84490c,1);
     // CommRace block 7DE418 (the ranks table 7DF118 is inside it).
     m.map(0x7de418u,c.race.car_world.commrace_7de418.data(),c.race.car_world.commrace_7de418.size());
-    native_network_map_shared(m);                                     // LAN: the message queue 7EE070, the players' states
+    native_network_map_shared(c,m);                                     // LAN: the message queue 7EE070, the players' states
     map_word(m,0x7f1938u,&c.race.car_world.clock_7f1938,4);
     map_word(m,0x7f2428u,&c.race.car_world.heart_mode_7f2428,4);
     map_word(m,0x7f8abcu,&c.race.car_world.nos_speed_7f8abc,4);
     map_word(m,0x7f94c0u,&c.start_mode.manager_state_7f94c0,4);
+    map_word(m,0x7f94c4u,c.start_mode.frontend_prepare.event_config_7f94c4.data(),20);   // the championship config (46C500)
     map_word(m,0x7f95a8u,&rt.force_mode_7f95a8,4);
     map_word(m,0x7f1994u,&o.voice.tail_7f1994,4);map_word(m,0x7f1998u,o.voice.entries_7f1998.data(),sizeof(o.voice.entries_7f1998));
     map_word(m,0x7f1c64u,&o.voice.head_7f1c64,4);map_word(m,0x7f8b40u,&o.voice.last_7f8b40,4);
@@ -190,9 +243,9 @@ bool heart_run(void* user,std::uint32_t pc){
     if(pc==0x46ed20u&&h.c->race.car_world.heart_mode_7f2428!=9u)return true;   // 46ED20 draws only in state 9 (45C440)
     std::vector<RaceHudDraw> draws;std::vector<PcVehicleDrawCall> models;
     NativeHeartBinding b{user,heart_map,&draws};
-    b.display=pc==0x462cd0u||pc==0x46ed20u;b.models=&models;b.renderer=h.renderer;
+    b.display=pc==0x462cd0u||pc==0x46ed20u||pc==0x46c220u;b.models=&models;b.renderer=h.renderer;
     const bool ok=native_race_traffic_heart(*h.c,*h.st,pc,b);
-    rebuild(*h.c,o);
+    rebuild(*h.c,o);map_display_projection(h.renderer,o.memory);
     auto& pool=h.c->event_function36.frontend_sprites;
     for(const auto& d:draws){
         if(d.pc==0x4289e0u){   // 428A10 (scale 1, s = argument 4, angle 0) like 4289B0
@@ -201,11 +254,13 @@ bool heart_run(void* user,std::uint32_t pc){
             continue;
         }
         if(!h.navi){note(o,d.pc);continue;}
-        if(d.pc==0x429530u)navi_emit_draw(*h.navi,d);
+        if(d.pc==0x429530u||d.pc==0x429580u)navi_emit_draw(*h.navi,d);   // N::emit draws both (429580: argument 5 = scale)
         else if(d.pc==0x4295d0u){
             std::uint32_t mn;std::memcpy(&mn,&d.matrix[3],4);
             if(!navi_sprite3d_4295d0(*h.navi,d.args[0],{d.matrix[0],d.matrix[1],d.matrix[2]},std::int32_t(d.args[1]),std::int32_t(d.args[2]),
                                      bf(d.args[3]),bf(d.args[4]),bf(d.args[5]),d.args[6],bf(mn)))note(o,0x4295d0u);
+        }else if(d.pc==0x4bb9e0u){
+            if(!navi_request_row_4bb9e0(*h.navi,d.args[0],std::int32_t(d.args[1])))note(o,0x4bb9e0u);
         }else if(d.pc==0x4bc990u){
             char text[17]{};std::memcpy(text,&d.args[3],16);
             if(!navi_digits_4ba9d0(*h.navi,d.args[0],std::int32_t(d.args[1]),std::int32_t(d.args[2]),text,9,1.0f))note(o,0x4bc990u);
@@ -213,13 +268,14 @@ bool heart_run(void* user,std::uint32_t pc){
     }
     if(!models.empty()){
         if(!h.renderer)note(o,0x405360u);
-        else try{(void)native_race_draw_list_execute(*h.c,*h.renderer,models);}catch(const std::exception& e){note(o,0x405360u);if(o.last_error.empty())o.last_error=std::string("heart models: ")+e.what();}
+        else try{(void)native_race_draw_list_execute(*h.c,*h.renderer,models);}catch(const std::exception& e){OR2_PORT_FAULT();note(o,0x405360u);if(o.last_error.empty())o.last_error=std::string("heart models: ")+e.what();}
     }
     if(!ok){const auto& t=native_race_traffic(*h.c);if(t.heart_latched&&o.last_error.empty())o.last_error="heart attack: "+t.heart_error;}
     return ok;
 }
 NaviPubServices navi_services(NativeRuntimeContext& c,NativeRaceHudRuntime& o,driving::PcMatrixStack& st,GroundUser& ground){
     NaviPubServices s;
+    map_display_projection(ground.r,o.memory);
     s.m=&o.memory;s.sprites=&c.event_function36.frontend_sprites;s.pause_95b214=c.event_function36.title_pause_flag_95b214;
     s.matrices=&st;s.draws=&o.navi_draws;s.scene_draws=&o.navi_scene_draws;s.sprani=&o.sprani;s.blend_9564e0=&o.navi_blend;
     s.sounds=&o.pending_sounds;s.user=&ground;s.ground_43eb60=ground_43eb60;
@@ -231,23 +287,26 @@ NaviPubServices navi_services(NativeRuntimeContext& c,NativeRaceHudRuntime& o,dr
     return s;
 }
 // ---- 2D execution of recorded HUD draws ------------------------------------------
-void render_scene_draw(NativeRuntimeContext& c,NativeRaceHudRuntime& o,PcD3D9Device& device,driving::PcMatrixStack& st,const SpraniDraw& d){
+void render_scene_draw(NativeRuntimeContext& c,NativeRaceHudRuntime& o,PcSceneServices& device,driving::PcMatrixStack& st,const SpraniDraw& d){
     native_sprite2d_ensure_bank(c,device,d.token>>16);
     const auto root=pc_sprani_scene_root(native_sprite2d(c).state,d.token);
     if(!root){note(o,0x429460u);return;}               // the bank animation is not loaded natively
-    ++o.scene_tokens[d.token];
+    runtime_attribution_count(o.scene_tokens,d.token);
     driving::pc_matrix_push(st);
     auto top=st.current();for(unsigned k=0;k<16;++k)top.putf(k*4,d.matrix[k]);
     auto& s=native_sprite2d(c).state;
     s.mask_986b28=0;s.id_7551b4=d.id_7551b4;
     s.flag_9564f4=d.depth==1u?1u:0u;s.flag_9564f8=d.depth==2u?1u:0u;   // 428AF0 (3D sprites)
+    enhancements::HudSidesScope sides(enhancements::HudSides(d.hud_sides));   // port: 16:9 HUD parts (pc_sprite_2d 428BD0)
+    s.hide_countdown=enhancements::countdown_hidden();   // port: NO TIMER Hidden
     pc_sprani_render_429460(s,device,st,root,d.frame,d.scale,d.layer);
+    s.hide_countdown=false;
     s.flag_9564f4=0;s.flag_9564f8=0;
     driving::pc_matrix_pop(st);
 }
 // Glyphs no RaceHudGlyphRange draw covers (text a service produced directly, such as
 // the 446A50 slot captions) are queued after the display's draws.
-void queue_unmarked_glyphs(NativeRuntimeContext& c,PcD3D9Device& device,const std::vector<RaceHudDraw>& draws,
+void queue_unmarked_glyphs(NativeRuntimeContext& c,PcSceneServices& device,const std::vector<RaceHudDraw>& draws,
                            const std::vector<FrontendGlyph>& glyphs){
     std::vector<bool> covered(glyphs.size(),false);
     for(const auto& d:draws)if(d.pc==RaceHudGlyphRange)
@@ -256,14 +315,25 @@ void queue_unmarked_glyphs(NativeRuntimeContext& c,PcD3D9Device& device,const st
     for(std::size_t k=0;k<glyphs.size();++k)if(!covered[k])rest.push_back(glyphs[k]);
     native_sprite2d_glyph_records(c,device,rest);
 }
-void run_navi_draws(NativeRuntimeContext& c,NativeRaceHudRuntime& o,PcD3D9Device& device,driving::PcMatrixStack& st){
+// Port: cd_switcher_title (cd_switcher.hpp): the new track's title after the display's draws, in
+// font 2 (as OutRun2006Tweaks prints it), but at an even scale and in the bottom right corner of
+// the screen, as far from the right edge as from the bottom (user 2026-10-22: Tweaks' 0.3 x 0.5
+// text at 375, 450 was too small and squashed).
+void queue_cd_switcher_title(NativeRaceHudRuntime& o){
+    std::string text;std::uint32_t argb{};
+    if(!enhancements::cd_switcher_title(text,argb))return;
+    auto call=[&](std::uint32_t pc,std::uint32_t a0=0,std::uint32_t a1=0){RaceHudDraw d;d.pc=pc;d.args[0]=a0;d.args[1]=a1;o.navi_draws.push_back(d);return &o.navi_draws.back();};
+    call(0x42ca60u,2u);call(0x42ccb0u,4u);call(0x42cca0u,argb);
+    auto* d=call(RaceHudCdTitle);std::memcpy(d->record.data(),text.c_str(),std::min(text.size(),d->record.size()-1u));
+}
+void run_navi_draws(NativeRuntimeContext& c,NativeRaceHudRuntime& o,PcSceneServices& device,driving::PcMatrixStack& st){
     std::size_t scene=0;
     auto& pool=c.event_function36.frontend_sprites;
     // In-race text 956BA0.. (42CA60 font, 42CC60 scale, 42CCA0 colour, 42CCB0 mode, 42CC00 cursor)
     // and 42CCE0 monospace text: 42C390 placement, then 42C720 glyphs / 42C5A0 advances.
     const FrontendFont* font{};FrontendTextStyle style{};FrontendTextCursor cursor{};
     for(const auto& d:o.navi_draws){
-        ++o.draws_by_pc[d.pc];
+        runtime_attribution_count(o.draws_by_pc,d.pc);
         const auto* a=d.args.data();
         switch(d.pc){
         case 0x42d280u:native_sprite2d_ensure_bank(c,device,(a[0]>>16)&0xffffu);
@@ -278,6 +348,9 @@ void run_navi_draws(NativeRuntimeContext& c,NativeRaceHudRuntime& o,PcD3D9Device
                 pc_image_entry_42c2f0(native_sprite2d(c).state,record.data(),a[1]);}
             std::uint32_t t;std::memcpy(&t,record.data(),4);native_sprite2d_ensure_bank(c,device,(t>>16)&0xffffu);
             pc_image_record_42cfe0(native_sprite2d(c).state,record,bf(a[0]));break;}
+        case 0x42d300u:{native_sprite2d_ensure_bank(c,device,(a[1]>>16)&0xffffu);   // the 836D30 message box frame (48C5F0)
+            std::uint32_t colour;std::memcpy(&colour,d.record.data(),4);
+            pc_image_42d300(native_sprite2d(c).state,a[0],a[1],std::int32_t(a[2]),std::int32_t(a[3]),bf(a[4]),bf(a[5]),bf(a[6]),colour);break;}
         case 0x42d200u:native_sprite2d_ensure_bank(c,device,(a[0]>>16)&0xffffu);
             pc_image_42d200(native_sprite2d(c).state,a[0],std::int32_t(a[1]),std::int32_t(a[2]),bf(a[3]),a[4],bf(a[5]),a[6]);break;
         case 0x42d5c0u:native_sprite2d_ensure_bank(c,device,(a[0]>>16)&0xffffu);      // 42D5C0 = 42D5F0(.., 0)
@@ -301,6 +374,19 @@ void run_navi_draws(NativeRuntimeContext& c,NativeRaceHudRuntime& o,PcD3D9Device
             native_sprite2d_glyph_records(c,device,glyphs);
             break;}
         case 0x42ccb0u:style.mode=a[0];break;
+        case RaceHudCdTitle:{
+            if(!font||font->height<=0){note(o,RaceHudCdTitle);break;}
+            constexpr float Height=20.0f,Margin=14.0f;   // PC units of the 480-unit screen
+            const std::string text(reinterpret_cast<const char*>(d.record.data()));
+            auto s=style;s.scale_x=s.scale_y=Height/float(font->height);s.flags&=~5u;   // right-aligned at the cursor (42C390)
+            s.clip_left=-std::int32_t(enhancements::hud_side()+1.0f);s.clip_right=640-s.clip_left;
+            FrontendTextCursor at;
+            at.x=std::int16_t(640.0f+enhancements::hud_side()-Margin);at.origin_x=at.x;
+            at.y=std::int16_t(480.0f-Margin-Height);
+            std::vector<FrontendGlyph> glyphs;
+            if(!frontend_text_draw(*font,s,at,text,glyphs))note(o,RaceHudCdTitle);
+            native_sprite2d_glyph_records(c,device,glyphs);
+            break;}
         case 0x42cce0u:{
             if(!font){note(o,0x42cce0u);break;}
             if(!(style.flags&1u)){note(o,0x42c390u);break;}             // aligned text (42C480 width) is not used by the HUD
@@ -349,7 +435,9 @@ std::string what(const std::exception& e){return e.what();}
 // race_traffic memory (variant-2 traffic and the Heart Attack routines read them).
 void native_race_hud_map_heart(NativeRuntimeContext& c,PcRaceMemory& m){
     auto& o=native_race_hud(c);
+    map_sprite_projection(o,m);
     m.map(0x842800u,o.navi.g842800.data(),o.navi.g842800.size());m.map(0x688b00u,o.navi.g688b00.data(),o.navi.g688b00.size());
+    map_word(m,0x84490cu,&c.race.manager.flag_84490c,1);
     m.map(0x7f1900u,o.navi.g7f1900.data(),o.navi.g7f1900.size());m.map(0x7f8980u,o.navi.g7f8a00.data(),o.navi.g7f8a00.size());
     map_word(m,0x84210cu,&c.race.clock,sizeof(c.race.clock));
     map_word(m,0x7f1938u,&c.race.car_world.clock_7f1938,4);
@@ -406,7 +494,7 @@ bool native_race_hud_event_invoke(NativeRuntimeContext& c,std::uint32_t callback
             if(!o.navi_draws.empty())note(o,0x42d710u);             // control-time draws are not queued by this owner
             break;}
         }
-    }catch(const std::exception& e){o.last_error=hex(callback)+": "+what(e);note(o,callback);}
+    }catch(const std::exception& e){OR2_PORT_FAULT();o.last_error=hex(callback)+": "+what(e);note(o,callback);}
     drain_sounds(c,o);
     return true;
 }
@@ -431,6 +519,9 @@ bool native_race_hud_display(NativeRuntimeContext& c,PcSceneRenderer& r,std::uin
             o.navi_draws.clear();o.navi_scene_draws.clear();o.navi_blend=native_sprite2d(c).state.blend_9564e0;
             auto& pool=c.event_function36.frontend_sprites;
             for(const auto& d:draws){
+                // 408880 (4C22C0): the device's render states reset at once, as the PC does in
+                // the display; the 2D entries recorded after it are flushed later by 42D710.
+                if(d.pc==0x408880u){render_reset_states_408880(r.flush_context(),r.frame().layer_7d25f0);continue;}
                 o.navi_draws.push_back(d);
                 if(d.pc==0x4289b0u){                                 // (token, layer, &matrix, frame)
                     sprani_draw_428a10(pool,o.sprani,st,d.args[0],d.args[4]?nullptr:&d.matrix,d.args[1],std::int32_t(d.args[3]),1.0f,1.0f,0.0f,o.navi_scene_draws,o.navi_blend);
@@ -500,12 +591,13 @@ bool native_race_hud_display(NativeRuntimeContext& c,PcSceneRenderer& r,std::uin
             HeartUser hu{&c,&o,&st,&s,&r};s.heart_user=&hu;s.heart=heart_run;
             const bool ok=navi_pub_display_4beb00(s);
             if(!ok){note(o,s.missing?s.missing:0x4beb00u);if(s.fault)++o.unmapped[s.fault];st.depth=depth;st.current_offset=offset;}
+            queue_cd_switcher_title(o);
             // The draws issued before a missing callee are executed; the rest of the display is what it stops.
             run_navi_draws(c,o,device,st);
             o.sprani.flag_986b28=native_sprite2d(c).state.mask_986b28;
             break;}
         }
-    }catch(const std::exception& e){o.last_error=hex(callback)+": "+what(e);note(o,callback);st.depth=depth;st.current_offset=offset;}
+    }catch(const std::exception& e){OR2_PORT_FAULT();o.last_error=hex(callback)+": "+what(e);note(o,callback);st.depth=depth;st.current_offset=offset;}
     collect_2d(c,o);
     drain_sounds(c,o);
     return true;
@@ -519,7 +611,7 @@ bool native_race_hud_quest_object_45c470(NativeRuntimeContext& c,std::uint32_t s
         if(navi_quest_object_45c470(s,stage,path))return true;
         note(o,s.missing?s.missing:0x45c470u);if(s.fault)++o.unmapped[s.fault];
         why="45C470 stage "+hex(stage)+": missing "+hex(s.missing)+" unmapped "+hex(s.fault);
-    }catch(const std::exception& e){o.last_error="45c470: "+what(e);note(o,0x45c470u);why=o.last_error;}
+    }catch(const std::exception& e){OR2_PORT_FAULT();o.last_error="45c470: "+what(e);note(o,0x45c470u);why=o.last_error;}
     return false;
 }
 bool native_race_hud_service(NativeRuntimeContext& c,std::uint32_t pc,const std::uint32_t* args,std::size_t count,
@@ -532,17 +624,26 @@ bool native_race_hud_service(NativeRuntimeContext& c,std::uint32_t pc,const std:
         if(navi_service(s,pc,args,count,eax))return true;
         note(o,s.missing?s.missing:pc);if(s.fault)++o.unmapped[s.fault];
         why=hex(pc)+": missing "+hex(s.missing)+" unmapped "+hex(s.fault);
-    }catch(const std::exception& e){o.last_error=hex(pc)+": "+what(e);note(o,pc);why=o.last_error;}
+    }catch(const std::exception& e){OR2_PORT_FAULT();o.last_error=hex(pc)+": "+what(e);note(o,pc);why=o.last_error;}
     return false;
 }
 std::uint32_t native_race_hud_voice_45bd30(NativeRuntimeContext& c,std::int32_t id,std::int16_t duration,std::int16_t priority){
     auto& o=native_race_hud(c);
     NaviVoiceServices v;v.time_842110=c.race.clock.time_842110;v.busy_7f94c0=c.start_mode.manager_state_7f94c0;
-    v.busy_7f95c4=0;v.sounds_424940=&o.pending_sounds;   // 7F95C4 is only read when 7F94C0 != 0 (46C530)
-    if(v.busy_7f94c0)note(o,0x46c530u);
+    v.busy_7f95c4=v.busy_7f94c0?native_race_requests_word(c,0x164u):0u;v.sounds_424940=&o.pending_sounds;   // 46C530: [7F95C4] while 7F94C0 != 0
     const auto r=navi_voice_request_45bd30(o.voice,v,id,duration,priority);
     drain_sounds(c,o);
     return r;
+}
+// 45BCC0: [7F1C64] = [7F1994], the navi voice queue emptied (the request classes, 521420).
+void native_race_hud_voice_flush_45bcc0(NativeRuntimeContext& c){auto& v=native_race_hud(c).voice;v.head_7f1c64=v.tail_7f1994;}
+// 45BCD0: the navi voice queue's pump (the request manager's control, 482140).
+void native_race_hud_voice_pump_45bcd0(NativeRuntimeContext& c){
+    auto& o=native_race_hud(c);
+    NaviVoiceServices v;v.time_842110=c.race.clock.time_842110;v.busy_7f94c0=c.start_mode.manager_state_7f94c0;
+    v.busy_7f95c4=v.busy_7f94c0?native_race_requests_word(c,0x164u):0u;v.sounds_424940=&o.pending_sounds;   // 46C530
+    navi_voice_pump_45bcd0(o.voice,v);
+    drain_sounds(c,o);
 }
 bool native_race_hud_mission_control(NativeRuntimeContext& c,MissionManagerServices& ms){
     auto& o=native_race_hud(c);begin(c,o);
@@ -551,7 +652,12 @@ bool native_race_hud_mission_control(NativeRuntimeContext& c,MissionManagerServi
     ui.motion_step=st.frontend_ui_motion_step;ui.pause_domain=st.title_pause_flag_95b214;
     ui.effect_user=st.frontend_effect_user;ui.effect_4249f0=st.frontend_effect;
     if(!o.mission_ui_constructed){mission_manager_construct_ui_465160(m.manager,ui);o.mission_ui_constructed=true;}
-    MissionRaceServices r;
+    // 495D90 explicitly loads its car/view matrices within a balanced push/pop.
+    // Two local slots preserve those operations without borrowing render state.
+    // Requiring this stack at construction prevents an unbound production path.
+    std::array<std::uint8_t,128> projection_storage{};
+    driving::PcMatrixStack projection{Bytes(projection_storage.data(),projection_storage.size()),0,0,2};
+    MissionRaceServices r{projection};
     r.ui=&ui;
     auto& cs=st.car_select;
     r.car=Bytes(cs.car_799d18.data(),cs.car_799d18.size());
@@ -560,7 +666,7 @@ bool native_race_hud_mission_control(NativeRuntimeContext& c,MissionManagerServi
     r.racers=&m.racers;r.profile=&st.frontend_profiles.active;r.voice=&o.voice;
     r.voice_services.time_842110=c.race.clock.time_842110;
     r.voice_services.busy_7f94c0=c.start_mode.manager_state_7f94c0;
-    r.voice_services.busy_7f95c4=0;                          // 7F95C4 is only read when 7F94C0 != 0 (46C530)
+    r.voice_services.busy_7f95c4=r.voice_services.busy_7f94c0?native_race_requests_word(c,0x164u):0u;   // 46C530: [7F95C4] while 7F94C0 != 0
     r.mode_78026c=c.mode_state.current;
     r.race_end_7d38f0=c.race.manager.state.over_state_7d38f0;
     r.pause_8367bc=c.game_mode.start_countdown;
@@ -572,13 +678,9 @@ bool native_race_hud_mission_control(NativeRuntimeContext& c,MissionManagerServi
     r.release_car_4763d0=[](void* u,std::uint32_t id){   // 4763D0 on the traffic module (its racer table 80FB00)
         std::array<std::uint8_t,0x40> mb{};driving::PcMatrixStack st{driving::Bytes(mb.data(),mb.size())};
         return native_race_score(*static_cast<NativeRuntimeContext*>(u),st,0x4763d0u,id);};
-    if(r.voice_services.busy_7f94c0){note(o,0x46c530u);}
-    // The race part's 495D90 projection runs on the renderer's matrix stack;
-    // without it (no PC renderer) the mission manager reports it.
-    r.matrices=nullptr;                                      // not bound yet: 495D90 reports it (see report)
     bool ok=false;
     try{ok=mission_manager_control_496a30(m.manager,ms,r);}
-    catch(const std::exception& e){o.last_error="496A30: "+what(e);}
+    catch(const std::exception& e){OR2_PORT_FAULT();o.last_error="496A30: "+what(e);}
     if(!ok){
         const auto pc=r.missing?r.missing:(ms.missing?ms.missing:0x496a30u);
         note(o,pc);if(!m.missing)m.missing=pc;
@@ -609,9 +711,9 @@ std::string native_race_hud_report(const NativeRuntimeContext& c){
     s<<native_race_hud_status(c)<<"\n  missing (first frame):";
     for(const auto& [pc,f]:o.missing_order)s<<" "<<std::hex<<pc<<std::dec<<"@"<<f<<"x"<<o.missing.at(pc);
     s<<"\n  unmapped NAVI reads:";for(const auto& [a,n]:o.unmapped)s<<" "<<std::hex<<a<<std::dec<<"x"<<n;
-    s<<"\n  HUD draws executed:";for(const auto& [pc,n]:o.draws_by_pc)s<<" "<<std::hex<<pc<<std::dec<<"x"<<n;
-    s<<"\n  SPRANI scenes rendered:";for(const auto& [t,n]:o.scene_tokens)s<<" "<<std::hex<<t<<std::dec<<"x"<<n;
-    s<<"\n  sounds 424940 (requests, enqueued "<<o.sounds_enqueued<<", dropped by the 9563E8 gate "<<o.sounds_dropped<<"):";
+    s<<"\n  HUD draw attribution="<<(runtime_attribution_enabled()?"on":"off")<<" (enabled periods only):";for(const auto& [pc,n]:o.draws_by_pc)s<<" "<<std::hex<<pc<<std::dec<<"x"<<n;
+    s<<"\n  SPRANI scene attribution="<<(runtime_attribution_enabled()?"on":"off")<<" (enabled periods only):";for(const auto& [t,n]:o.scene_tokens)s<<" "<<std::hex<<t<<std::dec<<"x"<<n;
+    s<<"\n  sounds 424940 attribution="<<(runtime_attribution_enabled()?"on":"off")<<" (enabled periods only; enqueued "<<o.sounds_enqueued<<", dropped by the 9563E8 gate "<<o.sounds_dropped<<"):";
     for(const auto& [id,n]:o.sounds_424940)s<<" "<<std::hex<<id<<std::dec<<"x"<<n;
     s<<"\n";
     return s.str();

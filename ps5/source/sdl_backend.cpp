@@ -77,7 +77,11 @@ void SdlDisplay::rgba(const void* key,const std::uint8_t* bytes,unsigned w,unsig
 bool SdlDisplay::present(std::string& error){
 #ifdef OR2_PS5_HOST_TEST
     // Capture the composed image, including the native 3D and frontend layers.
-    if(const char* dir=std::getenv("OR2_PS5_SCREENSHOT_DIR")){
+    // OR2_PS5_SCREENSHOT_EVERY=N writes every N-th presented frame (default 1), as
+    // the Vulkan display's OR2_VK_SCREENSHOT_EVERY (which also reads it).
+    static const unsigned every=std::getenv("OR2_PS5_SCREENSHOT_EVERY")?std::max(1ul,std::strtoul(std::getenv("OR2_PS5_SCREENSHOT_EVERY"),nullptr,10)):1u;
+    static unsigned presented=0;
+    if(const char* dir=std::getenv("OR2_PS5_SCREENSHOT_DIR");dir&&(presented++%every)==0u){
         static unsigned frame=0;
         std::filesystem::create_directories(dir);
         auto* surface=SDL_CreateRGBSurfaceWithFormat(0,int(width_),int(height_),32,SDL_PIXELFORMAT_RGBA32);

@@ -26,7 +26,7 @@ void sp_book_record_453170(PcRaceMemory&,std::uint32_t dst,std::uint32_t i,std::
 void sp_book_store_452f00(PcRaceMemory&,std::uint32_t src,std::uint32_t i,std::uint32_t j,std::uint32_t k);
 void sp_book_store_452f70(PcRaceMemory&,std::uint32_t src,std::uint32_t i,std::uint32_t j,std::uint32_t k);
 void sp_book_store_452fc0(PcRaceMemory&,std::uint32_t src,std::uint32_t i,std::uint32_t e,std::uint32_t s,std::uint32_t j,std::uint32_t k);
-void sp_tables_from_book_4f3cc0(PcRaceMemory&);   // bridge 4F3CC6 (measured): [esp+1C] = EAX = 84E580
+void sp_tables_from_book_4f3cc0(PcRaceMemory&);   // 4F3CC6: [esp+1C] = EAX = 84E580
 void sp_tables_defaults_4f3ea0(PcRaceMemory&);   // 4F3CC0, then the default records (47F110 = 0)
 void sp_book_from_tables_4f3ad0(PcRaceMemory&);   // then 453330 (47F110 = 0: nothing)
 void sp_stats_from_book_453210(PcRaceMemory&);

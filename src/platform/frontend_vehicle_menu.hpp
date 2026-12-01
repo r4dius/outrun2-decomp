@@ -9,7 +9,8 @@ struct FrontendVehicleMenu {
     // PC process globals: not reset by construction/destruction of the owner.
     std::int8_t cursor_84b0e8{},variant_84b0e9{};
     bool initialized_84b0ea{};
-    std::array<std::int8_t,30> colours_68eca8{VehicleDefaultColours};
+    std::array<std::int8_t,31> colours_68eca8=[](){std::array<std::int8_t,31> out{};for(unsigned i=0;i<30;++i)out[i]=VehicleDefaultColours[i];return out;}();
+    bool extra_car_available{};
     unsigned fault{};
     bool constructed{};
 };
@@ -30,6 +31,7 @@ struct FrontendVehicleMenuServices {
     // When bound, preview calls run the actual lifecycle against shared data.
     // The external callback remains for other owners/services and oracle leaves.
     FrontendVehiclePreviewServices* preview{};
+    bool (*extra_card)(void*,bool selected){};
 };
 bool frontend_vehicle_menu_construct_4c8de0(FrontendVehicleMenu&,unsigned& repeat);
 bool frontend_vehicle_menu_init_4c9010(FrontendVehicleMenu&,FrontendVehicleMenuServices&);

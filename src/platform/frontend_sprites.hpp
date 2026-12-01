@@ -14,6 +14,10 @@ struct FrontendSprite {
     float canvas_width{640.0f},canvas_height{480.0f};
     std::array<float,16> matrix{};
     std::int32_t id_2c{-1};      // +0x2C, copied to 7551B4 by 428170 (alloc sets -1)
+    // Extended course carousel. Owned by the menu instance, never by a shared
+    // atlas: the authored dots are repeated with the same spacing and sampling.
+    unsigned course_choices{},course_choice{};
+    bool course_bonus{},course_available{true};
 };
 struct FrontendSpriteTiming { float frames{}, rate{},width{640.0f},height{480.0f},root4{}; };   // root4: root component +4 (429780)
 struct FrontendSpriteClock {
@@ -27,6 +31,9 @@ public:
     bool bind(std::uint32_t bank,const GameUiPack& pack);
     bool bind_timing(std::uint32_t bank,const std::vector<FrontendSpriteTiming>& scenes);
     void reset(); // Keeps the loaded banks, like resetting the PC instance pool.
+    // 4299C0(bank): the bank's SPRANI data freed (440CD0, state 2): its scenes are gone
+    // until 429920 takes the bank again.
+    void release_bank(std::uint32_t bank);
     // 427E30/428600 pool part: zero every layer count and next-slot cursor and
     // only the +0 allocated word of each instance; all other instance fields
     // (status, token, frame...) keep their stale values like the PC pool.

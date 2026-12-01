@@ -167,6 +167,29 @@ def service_params(files, types):
     return out
 
 
+def direct_class_member(text, pos):
+    """Whether a declaration is directly in a class, rather than in a method.
+
+    Ignore quoted braces: they do not change C++ lexical nesting. This is used
+    only for candidate declarations, so real local service objects remain
+    subject to the normal bare-object check.
+    """
+    tokens = list(re.finditer(r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|[{}]', text[:pos]))
+    depth = 0
+    for token in reversed(tokens):
+        ch = token.group(0)
+        if ch == '}':
+            depth += 1
+        elif ch == '{':
+            if depth:
+                depth -= 1
+            else:
+                head = text[max(0, token.start() - 512):token.start()]
+                return bool(re.search(r'\b(?:struct|class)\s+' + ID +
+                                      r'(?:\s+final)?(?:\s*:\s*[^{};]+)?\s*$', head))
+    return False
+
+
 def scan(files, types, members, params):
     hits = []
     def add(rel, t, pos, kind, expr):
@@ -235,6 +258,8 @@ def scan(files, types, members, params):
                 continue
             if re.search(r'\b' + v + r'\s*=\s*[^=]', body) or re.search(r'&\s*' + v + r'\b|\b' + v + r'\s*\)\s*;', body) is None:
                 continue
+            if direct_class_member(t, m.start()):
+                continue                          # a field, not an uninitialised local
             add(rel, t, m.start(), 'bare-object', m.group(1) + ' ' + v)
     return hits
 

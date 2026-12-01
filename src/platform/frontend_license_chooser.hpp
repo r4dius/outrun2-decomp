@@ -11,7 +11,7 @@ struct LicenseChooserState {
 };
 float license_slide_4e0a70(LicenseChooserState&);
 bool license_chooser_init_4e19e0(driving::Bytes,FrontendProfiles&,LicenseChooserState&,LicenseEditorServices&);
-bool license_chooser_reset_4e1a70(driving::Bytes,FrontendProfiles&,LicenseChooserState&);
+bool license_chooser_reset_4e1a70(driving::Bytes,FrontendProfiles&,LicenseChooserState&,LicenseEditorServices&);
 bool license_chooser_suspend_4e1ac0(driving::Bytes,FrontendProfiles&,LicenseChooserState&,LicenseEditorServices&);
 void license_chooser_list_4e1c00(driving::Bytes,FrontendProfiles&);
 bool license_chooser_context_4e1cf0(driving::Bytes,FrontendProfiles&,LicenseChooserState&,

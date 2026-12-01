@@ -14,8 +14,8 @@ if(only=="goal_camera_probe"){
     using namespace outrun::platform;
     if(argc<=7||std::string(argv[7])=="-")throw std::runtime_error("goal camera probe requires the pinned d3dx9_29.dll (D3DX rotations/inverse)");
     init_matrix_oracle_globals();wire_d3dx_imports(map_d3dx29(argv[7]));
-    constexpr unsigned base=0x3c800000u,stubs=base,trace=base+0x8000u,values=base+0x7000u,Cam=base+0x40000u,Poly=base+0x50000u,Wheels=base+0x60000u;
-    map_at(base,0x80000,PROT_READ|PROT_WRITE|PROT_EXEC);map_original_arithmetic_bridge(file);
+    constexpr unsigned base=0x3c800000u,stubs=base,trace=base+0x8000u,values=base+0x7000u,Cam=base+0x40000u,Poly=base+0x50000u,Wheels=base+0x60000u,Tables=base+0x70000u;
+    map_at(base,0x80000,PROT_READ|PROT_WRITE|PROT_EXEC);
     {   // D3DXMatrixInverse (40A240) imports msvcrt _finite.
         static const std::uint8_t finite_stub[]{0x8b,0x44,0x24,0x08,0x25,0x00,0x00,0xf0,0x7f,0x3d,0x00,0x00,0xf0,0x7f,0x0f,0x95,0xc0,0x0f,0xb6,0xc0,0xc3};
         std::memcpy(reinterpret_cast<void*>(stubs+0x6f00u),finite_stub,sizeof(finite_stub));
@@ -42,7 +42,7 @@ if(only=="goal_camera_probe"){
     const std::vector<Svc> services{
         {0x428320,3,0},{0x401000,3,0},{0x42e020,3,0},{0x401050,0,0},{0x401030,1,0},{0x48b1e0,0,0},{0x427aa0,1,2},{0x4493c0,0,0},
         {0x450240,0,0},{0x4249f0,1,0},{0x440bb0,2,0},{0x46c3f0,0,0},{0x4957f0,0,0},{0x495b10,0,0},{0x48b310,0,0},{0x48b320,0,0},
-        {0x495490,0,0},{0x4954f0,0,0},{0x46c400,1,0},{0x43d920,4,5},{0x487b70,3,0},{0x41fb10,0,0},{0x49a650,0,0},{0x4532e0,0,0},
+        {0x495490,0,0},{0x4954f0,0,0},{0x46c400,1,0},{0x487b70,3,0},{0x41fb10,0,0},{0x49a650,0,0},{0x4532e0,0,0},
         {0x41c420,0,0},{0x4a7d70,2,0},{0x49f7c0,2,0},{0x49f7d0,2,0},{0x4502e0,1,0},{0x440a10,2,0},{0x440a30,2,0},{0x428460,5,0},
         {0x44ff10,0,0},{0x4a2650,1,0},{0x4a2ee0,1,0},{0x4a4710,1,0},{0x4a8330,1,0},{0x43eb60,5,4},{0x43d390,3,0}};
     std::map<std::uint32_t,unsigned> index_of;unsigned stub_off=0;
@@ -80,7 +80,7 @@ if(only=="goal_camera_probe"){
     constexpr std::uint32_t Player=0x7804b0u,CarBytes=0x10f0u;
     struct Mirror{std::uint32_t base,end;std::vector<std::uint8_t> bytes;};
     std::vector<Mirror> mirrors{{Player,Player+CarBytes,{}},{0x799d18u,0x799d1cu,{}},{0x79f574u,0x79f578u,{}},{Cam,Cam+0x400u,{}},
-        {0x82e7c0u,0x82f0f0u,{}},{0x651758u,0x653788u,{}},{0x7d2da0u,0x7d2de0u,{}},{0x7d3190u,0x7d31d0u,{}},{0x780110u,0x780120u,{}},
+        {0x82e7c0u,0x82f0f0u,{}},{0x651758u,0x653788u,{}},{0x7d2da0u,0x7d2de0u,{}},{0x7d3190u,0x7d31d0u,{}},{0x780110u,0x780120u,{}},{0x780140u,0x780240u,{}},{Tables,Tables+0x400u,{}},
         {Poly,Poly+0x2000u,{}},{0x78026cu,0x780270u,{}},{0x780258u,0x78025cu,{}},{0x799b30u,0x799b30u+410u*0x3cu,{}},{Wheels,Wheels+0x400u,{}}};
     const std::vector<std::uint8_t> scripts(file.data()+pe_file_offset(file,0x651758u),file.data()+pe_file_offset(file,0x651758u)+0x2030);
     static constexpr std::uint8_t MotionScenes[]{0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,20,25,31,32,33,34,35};
@@ -94,16 +94,28 @@ if(only=="goal_camera_probe"){
         auto setv=[&](std::uint32_t pc,std::uint32_t v){value[index_of.at(pc)]=v;};
         setv(0x4493c0,rnd(3)?0u:1u);setv(0x450240,rnd(9));setv(0x46c3f0,rnd(4)?0u:1u);setv(0x4957f0,rnd(4)?(rng()&0xffffff00u):rng()|1u);
         setv(0x495b10,rnd(3));setv(0x48b310,rnd(4)?(rng()&0xffffff00u):rng()|1u);setv(0x48b320,rnd(0x60));setv(0x495490,rnd(4)?(rng()&0xffffff00u):rng()|1u);
-        setv(0x4954f0,rnd(0x60));setv(0x43d920,rnd(0x80));setv(0x4532e0,rnd(3));setv(0x44ff10,rnd(2));
+        setv(0x4954f0,rnd(0x60));setv(0x4532e0,rnd(3));setv(0x44ff10,rnd(2));
         {const std::uint32_t k[]{0u,1u,1u,2u,rng()};setv(0x43eb60,k[rnd(5)]);}
         // globals
         for(auto& mi:mirrors)for(std::uint32_t a=mi.base;a<mi.end;a+=4)p32(a,rnd(3)?rnd(4):rng());
         std::memcpy(reinterpret_cast<void*>(0x651758u),scripts.data(),scripts.size());
+        // Course part tables for the original 43D920 (43D4D0 / 43D6E0): per part 24 segments
+        // (+C count) whose ids run 0,0,0,0,1,..5 ([780228]), part 0's pair table [780218]
+        // (6 ids: first / last words), [780238] = 6; the path segment (car +64) 0..7.
+        for(std::uint32_t a=0x780140u;a<0x780240u;a+=4)p32(a,0);
+        for(std::uint32_t a=Tables;a<Tables+0x400u;a+=4)p32(a,0);
+        for(unsigned k=0;k<4;++k){
+            p32(0x780140u+k*4,Tables+k*0x10u);p32(Tables+k*0x10u+0xcu,24);
+            p32(0x780228u+k*4,Tables+0x100u+k*0x40u);for(unsigned j=0;j<32;++j)p16(Tables+0x100u+k*0x40u+j*2,std::uint16_t(j/4));
+            p32(0x780218u+k*4,Tables+0x300u);
+        }
+        for(unsigned j=0;j<8;++j){p16(Tables+0x300u+j*4,std::uint16_t(j*4));p16(Tables+0x300u+j*4+2,std::uint16_t(j*4+3));}
+        p32(0x780238u,6);*reinterpret_cast<std::uint8_t*>(0x780190u)=std::uint8_t(rnd(2));
         p32(0x799d18u,Player);p32(0x79f574u,Cam);
         for(unsigned k=0;k<4;++k)p32(0x780110u+k*4,Poly);
         for(std::uint32_t a=Poly;a<Poly+0x2000u;a+=4)pf(a,real(-500,500));
         for(std::uint32_t a=Player;a<Player+CarBytes;a+=4)pf(a,real(-50,50));
-        *reinterpret_cast<std::uint8_t*>(Player+0x11)=std::uint8_t(rnd(30));p32(Player+0x5c,rnd(4));p32(Player+4,rng());
+        *reinterpret_cast<std::uint8_t*>(Player+0x11)=std::uint8_t(rnd(30));p32(Player+0x5c,rnd(4));p16(Player+0x64,std::uint16_t(rnd(8)));p32(Player+4,rng());
         for(unsigned k=0;k<0x400;k+=4)pf(Cam+k,real(-10,10));
         for(std::uint32_t mat:{0x7d2da0u,0x7d3190u})for(unsigned k=0;k<16;++k)pf(mat+k*4,k==15?1.f:(k>=12?real(-900,900):(k%5==0?real(0.6f,1.4f):real(-0.6f,0.6f))));
         for(std::uint32_t a=0x82e7f0u;a<0x82f0f0u;a+=4)pf(a,real(-3,3));

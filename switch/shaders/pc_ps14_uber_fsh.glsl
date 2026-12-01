@@ -35,8 +35,16 @@ vec4 d3d_rsq(float v){v=abs(v);float f=v==1.0?1.0:(v==0.0?uintBitsToFloat(0x7f80
 vec4 d3d_lit(vec4 s){vec4 d=vec4(1.0,0.0,0.0,1.0);float p=clamp(s.w,-127.9961,127.9961);
     if(s.x>0.0){d.y=s.x;if(s.y>0.0)d.z=pow(s.y,p);}return d;}
 vec4 d3d_dst(vec4 a,vec4 b){return vec4(1.0,a.y*b.y,a.z,b.w);}
+float arcade_vertex_fog(float authored,vec4 parameters,vec4 position){
+    float distance=parameters.x*position.z;
+    if(parameters.w==1.0)return clamp(exp2(-distance),0.0,1.0);
+    if(parameters.w==2.0)return clamp(exp2(-distance*distance),0.0,1.0);
+    if(parameters.w==3.0)return clamp((parameters.z-position.z)/(parameters.z-parameters.y),0.0,1.0);
+    return clamp(authored,0.0,1.0);
+}
 
 vec4 sample_stage(int n,vec4 c){
+    if(n==3&&in_t4.w<-3.0&&stage_kind[0][3]!=1)c/=c.w;
     if(n==0)return stage_kind[0][0]==1?texture(texcube0,c.xyz):texture(tex2d0,c.xy);
     if(n==1)return stage_kind[0][1]==1?texture(texcube1,c.xyz):texture(tex2d1,c.xy);
     if(n==2)return stage_kind[0][2]==1?texture(texcube2,c.xyz):texture(tex2d2,c.xy);
@@ -94,6 +102,7 @@ void f11(){ // 61EF18
 void f12(){ // 61EF30
     vec4 t0=VC[0];
     R[4].xyz=(t0).xyz;
+    R[4]=mix(R[4],clamp(R[4],0.0,1.0),float(in_t4.w < -3.0));
 }
 void f13(){ // 61EF44
     vec4 t0=(VC[1]*R[0]);
@@ -106,24 +115,29 @@ void f14(){ // 61EF5C
 void f15(){ // 61EF74
     vec4 t0=(R[0]*VC[0]);
     R[4].xyz=(t0).xyz;
+    R[4]=mix(R[4],clamp(R[4],0.0,1.0),float(in_t4.w < -3.0));
 }
 void f16(){ // 61EF8C
     vec4 t0=(R[0]*VC[0]);
     R[4].xyz=(t0).xyz;
+    R[4]=mix(R[4],clamp(R[4],0.0,1.0),float(in_t4.w < -3.0));
 }
 void f17(){ // 61EFA4
     vec4 t0=(R[0]*R[5]+VC[0]);
     R[4].xyz=(t0).xyz;
+    R[4]=mix(R[4],clamp(R[4],0.0,1.0),float(in_t4.w < -3.0));
 }
 void f18(){ // 61EFC0
     vec4 t0=(R[0]*(R[0]).wwww);
     R[5].xyz=(t0).xyz;
     vec4 t1=(VC[0]*(vec4(1.0)-((R[0]).wwww))+R[5]);
     R[4].xyz=(t1).xyz;
+    R[4]=mix(R[4],clamp(R[4],0.0,1.0),float(in_t4.w < -3.0));
 }
 void f19(){ // 61EFEC
     vec4 t0=R[0];
     R[4].xyz=(t0).xyz;
+    R[4]=mix(R[4],clamp(R[4],0.0,1.0),float(in_t4.w < -3.0));
 }
 void f20(){ // 61F000
     vec4 t0=(R[1]*VC[1]);
@@ -132,32 +146,39 @@ void f20(){ // 61F000
 void f21(){ // 61F018
     vec4 t0=(R[1]*R[4]);
     R[4].xyz=(t0).xyz;
+    R[4]=mix(R[4],clamp(R[4],0.0,1.0),float(in_t4.w < -3.0));
 }
 void f22(){ // 61F030
     vec4 t0=(R[1]*R[4]);
     R[4].xyz=(((t0)*2.0)).xyz;
+    R[4]=mix(R[4],clamp(R[4],0.0,1.0),float(in_t4.w < -3.0));
 }
 void f23(){ // 61F048
     vec4 t0=(R[2]*R[4]);
     R[4].xyz=(t0).xyz;
+    R[4]=mix(R[4],clamp(R[4],0.0,1.0),float(in_t4.w < -3.0));
 }
 void f24(){ // 61F060
     vec4 t0=(R[1]*R[5]+R[4]);
     R[4].xyz=(t0).xyz;
+    R[4]=mix(R[4],clamp(R[4],0.0,1.0),float(in_t4.w < -3.0));
 }
 void f25(){ // 61F07C
     vec4 t0=(R[1]*(R[1]).wwww);
     R[5].xyz=(t0).xyz;
     vec4 t1=(R[4]*(vec4(1.0)-((R[1]).wwww))+R[5]);
     R[4].xyz=(t1).xyz;
+    R[4]=mix(R[4],clamp(R[4],0.0,1.0),float(in_t4.w < -3.0));
 }
 void f26(){ // 61F0A8
     vec4 t0=(R[1]+R[4]);
     R[4].xyz=(t0).xyz;
+    R[4]=mix(R[4],clamp(R[4],0.0,1.0),float(in_t4.w < -3.0));
 }
 void f27(){ // 61F0C0
     vec4 t0=(R[4]*R[5]);
     R[4].xyz=(t0).xyz;
+    R[4]=mix(R[4],clamp(R[4],0.0,1.0),float(in_t4.w < -3.0));
 }
 void f28(){ // 61F0D8
     
@@ -165,14 +186,17 @@ void f28(){ // 61F0D8
 void f29(){ // 61F0E0
     vec4 t0=(R[3]*PC[6]+R[4]);
     R[4].xyz=(t0).xyz;
+    R[4]=mix(R[4],clamp(R[4],0.0,1.0),float(in_t4.w < -3.0));
 }
 void f30(){ // 61F0FC
     vec4 t0=((R[4]).wwww*R[1]+R[4]);
     R[4].xyz=(t0).xyz;
+    R[4]=mix(R[4],clamp(R[4],0.0,1.0),float(in_t4.w < -3.0));
 }
 void f31(){ // 61F118
     vec4 t0=((R[4]).wwww*R[2]+R[4]);
     R[4].xyz=(t0).xyz;
+    R[4]=mix(R[4],clamp(R[4],0.0,1.0),float(in_t4.w < -3.0));
 }
 void f32(){ // 61F134
     vec4 t0=((PC[6]).wwww+(R[3]).wwww);
@@ -222,6 +246,33 @@ void f43(){ // 61F218
     R[0].xyz=(t0).xyz;
     R[0].w=(t1).w;
 }
+void f44(){ // 7F000020
+    vec4 t0=((R[4]).wwww*(PC[7]).wwww);
+    R[4].w=(t0).w;
+}
+void f45(){ // 7F000060
+    vec4 t0=(R[0]*VC[0]);
+    R[4].xyz=(((t0)*2.0)).xyz;
+    R[4]=mix(R[4],clamp(R[4],0.0,1.0),float(in_t4.w < -3.0));
+}
+void f46(){ // 7F000160
+    vec4 t0=(VC[1]*R[0]);
+    R[5].xyz=(clamp(t0,0.0,1.0)).xyz;
+    vec4 t1=(R[5]*(vec4(1.0)-((R[0]).wwww)));
+    R[5].xyz=(clamp(((t1)*4.0),0.0,1.0)).xyz;
+    vec4 t2=(R[4]+R[5]);
+    R[0].xyz=(t2).xyz;
+    vec4 t3=(R[4]).wwww;
+    R[0].w=(t3).w;
+}
+void f47(){ // 7F0001A0
+    vec4 t0=R[4];
+    R[0]=t0;
+}
+void f48(){ // 7F0001E0
+    vec4 t0=mix((PC[7]).xxxx,(PC[7]).wwww,vec4(greaterThanEqual((((R[4]).wwww)-vec4(0.5)),vec4(0.0))));
+    R[4].w=(t0).w;
+}
 void run(int id){switch(id){
 case 0:f0();break;
 case 1:f1();break;
@@ -267,14 +318,25 @@ case 40:f40();break;
 case 41:f41();break;
 case 42:f42();break;
 case 43:f43();break;
+case 44:f44();break;
+case 45:f45();break;
+case 46:f46();break;
+case 47:f47();break;
+case 48:f48();break;
 default:break;}}
 void main(){
-    for(int k=0;k<6;++k){R[k]=vec4(0.0);}T[0]=in_t0;T[1]=in_t1;T[2]=in_t2;T[3]=in_t3;T[4]=in_t4;T[5]=in_t5;
     VC[0]=in_d0;VC[1]=in_d1;
+    for(int k=0;k<6;++k){R[k]=vec4(0.0);}T[0]=in_t0;T[1]=in_t1;T[2]=in_t2;T[3]=in_t3;T[4]=in_t4;T[5]=in_t5;
+    if(gl_FrontFacing&&all(lessThan(in_t5,vec4(-7.0)))){VC[0]=in_t6;VC[1]=vec4(in_t7.rgb,in_d1.a);}
     // Unrolled with constant indices (dynamic indexing misbehaved on the
     // console GPU, 2026-09-30); a negative entry ends the list.
     if(program[0].x>=0)run(program[0].x);if(program[0].y>=0)run(program[0].y);if(program[0].z>=0)run(program[0].z);if(program[0].w>=0)run(program[0].w);if(program[1].x>=0)run(program[1].x);if(program[1].y>=0)run(program[1].y);if(program[1].z>=0)run(program[1].z);if(program[1].w>=0)run(program[1].w);if(program[2].x>=0)run(program[2].x);if(program[2].y>=0)run(program[2].y);if(program[2].z>=0)run(program[2].z);if(program[2].w>=0)run(program[2].w);if(program[3].x>=0)run(program[3].x);if(program[3].y>=0)run(program[3].y);if(program[3].z>=0)run(program[3].z);if(program[3].w>=0)run(program[3].w);
     vec4 c=R[0];
+    bool paint_specular=(program[0].x==46||program[0].y==46||program[0].z==46||program[0].w==46||program[1].x==46||program[1].y==46||program[1].z==46||program[1].w==46||program[2].x==46||program[2].y==46||program[2].z==46||program[2].w==46||program[3].x==46||program[3].y==46||program[3].z==46||program[3].w==46);
+    bool arcade_final=in_t4.w < -3.0 && (paint_specular || program[0].x==43||program[0].y==43||program[0].z==43||program[0].w==43||program[1].x==43||program[1].y==43||program[1].z==43||program[1].w==43||program[2].x==43||program[2].y==43||program[2].z==43||program[2].w==43||program[3].x==43||program[3].y==43||program[3].z==43||program[3].w==43);
+    vec4 arcade_secondary=vec4(0.0);
+    if(arcade_final || all(lessThan(in_t5,vec4(-15.0))))arcade_secondary.rgb=paint_specular?R[5].rgb:VC[1].rgb;
+    if(arcade_final)c.rgb-=arcade_secondary.rgb;
     // Fixed-function stages after the pixel shader: alpha test, fog.
     // Console diagnostic (alpha_test.w, Minus button): 2 = output alpha as grey, 3 = vertex diffuse alpha, 1 = no alpha test.
     if(alpha_test.w>=7.0){out_colour=vec4(in_d0.rgb,1.0);return;}
@@ -284,12 +346,19 @@ void main(){
     if(alpha_test.x!=0.0&&alpha_test.w!=1.0){float a=floor(clamp(c.a,0.0,1.0)*255.0+0.5);float ref=alpha_test.y;int f=int(alpha_test.z);
         bool pass=f==8||(f==2&&a<ref)||(f==3&&a==ref)||(f==4&&a<=ref)||(f==5&&a>ref)||(f==6&&a!=ref)||(f==7&&a>=ref);
         if(!pass)discard;}
+#ifdef OR2_SAMPLE_SHADING
+    // Port (transparency_supersampling, enhancements/tweaks.hpp): reading gl_SampleID runs this
+    // shader once per MSAA sample, so each sample takes its own alpha test (smooth cut-out edges).
+    if(gl_SampleID<0)discard;
+#endif
     if(fog_params.x!=0.0){float fz=gl_FragCoord.z;float fw=1.0/gl_FragCoord.w;float d=fog_params.w!=0.0?fw:fz;float f;
         int mode=int(fog_params.x);
         if(mode==3)f=(fog_colour.w-d)/max(fog_colour.w-fog_params.y,1e-20);
         else if(mode==1)f=exp(-fog_params.z*d);
         else if(mode==2)f=exp(-(fog_params.z*d)*(fog_params.z*d));
+        else if(mode>=5){f=clamp((fw-fog_params.y)*fog_params.z,0.0,1.0);if(mode==6)f*=fog_colour.w;}   // port: near fade, view depth past FOGSTART times FOGDENSITY (6: times FOGEND)
         else f=in_fog;
-        f=clamp(f,0.0,1.0);c.rgb=mix(fog_colour.rgb,c.rgb,f);}
+        f=clamp(f,0.0,1.0);c.rgb=mix(fog_colour.rgb,c.rgb,f);if(mode==5)c.a=f;else if(mode==6)c.a*=f;}   // port: fog modes 5 / 6 = near fade (pc_render_flush 404700): the alpha (5) or its scale (6)
+    if(in_t4.w < -3.0 || all(lessThan(in_t5,vec4(-15.0))))c.rgb=clamp(c.rgb+arcade_secondary.rgb,0.0,1.0);
     out_colour=c;
 }

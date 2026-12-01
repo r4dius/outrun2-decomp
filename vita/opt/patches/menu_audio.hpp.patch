@@ -1,0 +1,20 @@
+--- a/src/platform/menu_audio.hpp
++++ b/src/platform/menu_audio.hpp
+@@ -45,6 +45,9 @@
+     // log10(master / 128) * 4000 millibels (the driver's master_42ee10 for these banks).
+     void master_changed_42ee10();
+     bool mix(std::size_t frames,std::vector<std::int16_t>&,std::string&);
++    // Vita AUDIO Off (vita_audio_options.hpp): `frames` pass for every playing voice (they end on
++    // time, as if mixed) and nothing is mixed or output.
++    void skip(std::size_t frames);
+     // Streamed BGM (401000 / 401030): one stream, mixed at 95B240 millibels (0 at boot).
+     bool play_music(std::vector<std::uint8_t> file,bool loop,std::string& error){return music_.open(std::move(file),loop,error);}
+     // 42FC90(level): trunc(float(log10(level) * 3000 - 600)), -10000 for level <= 0; the port
+@@ -59,6 +62,7 @@
+     void close_music_loader(){music_loader_.shutdown();}
+     MusicLoadQueue::Spawn& music_thread_spawn(){return music_loader_.spawn;}
+     const MusicStream& music()const{return music_;}
++    std::shared_ptr<void> music_lease()const{return music_volume_95b240_>-10000?music_.lease():nullptr;}   // Vita R18b
+     const std::string& music_error()const{return music_error_;}
+     void bind_driver(PcSound* driver){driver_=driver;}
+     std::size_t active_voices()const;

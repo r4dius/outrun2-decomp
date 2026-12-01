@@ -29,9 +29,16 @@ src/runtime/game_host.cpp|frontend_frame|silent-skip|s.movie_clock_reset # host 
 src/runtime/game_host.cpp|input_sample|silent-skip|s.read_pad # host platform hook: each platform backend sets it or has no such device
 src/runtime/game_host.cpp|input_sample|silent-skip|s.platform_keys # host platform hook: each platform backend sets it or has no such device
 src/runtime/game_host.cpp|input_sample|silent-skip|s.map_input # host platform hook: each platform backend sets it or has no such device
+src/runtime/game_host.cpp|input_sample|silent-skip|s.read_keys # host platform hook: each platform backend sets it or has no keyboard (no key held)
 src/runtime/game_host.cpp|input_sample|silent-skip|s.sample_status # host platform hook: each platform backend sets it or has no such device
 src/system/setup_screen.cpp|exe_setup_prepare|silent-skip|platform.present # host platform hook: each platform backend sets it or has no such device
 src/system/setup_screen.cpp|exe_setup_prepare|silent-skip|platform.wait_for_exit # host platform hook: each platform backend sets it or has no such device
 src/driving/pc_course_query.cpp|find_secondary_course_run|silent-skip|t.runs.present # the original's own null test of the course run table (returns 0 runs), not a service
 src/driving/pc_course_topology.cpp|find_primary_course_run|silent-skip|t.present # the original's own null test of the course run table (returns 0 runs), not a service
-src/platform/native_runtime.cpp|native_runtime_event_function36_invoke|bare-object|PcObjectRuntimeTeardownServicesservices # known hole: the event-36 destroy runs 49E4C0 -> 443C30 with no services (the boards are released by hand just before); the teardown reports each skipped call through service_hole
+src/render/d3d11/d3d11_d3d9.cpp|D3D11D3D9Device::collect_frame_query|silent-skip|f.pending # port renderer: a query slot with nothing in flight has nothing to read (not a service)
+src/render/vulkan/vk_context.cpp|Context::display_refresh|silent-skip|game_window.refresh_hz # port window hook: a window without a refresh query reports 60 Hz (not original code)
+src/enhancements/dualsense_haptics.cpp|Haptics::loop|silent-skip|link.close # port enhancement (DualSense HD haptics): a platform link without a close step (no device handle) has nothing to release
+src/enhancements/cd_switcher.cpp|cd_switcher_frame|silent-skip|f.music_play # platform audio backend: null only when the host runs without audio (headless checks); port enhancement (CD switcher)
+src/platform/music_load_queue.cpp|MusicLoadQueue::shutdown|silent-skip|s.join # platform audio backend: a backend join hook, else the queue's own std::thread is joined (no work skipped)
+src/platform/native_runtime.cpp|native_frame_platform_call|silent-skip|b.upstream.call # diagnostic: OR2_DISPLAY_WRITES probe around 449050; the same upstream call as the plain path below
+src/platform/race_area_runtime.cpp|finish_object|silent-skip|L.read # port: no read in flight means the image was already taken (object_load finishes a read that completed at once); not a service

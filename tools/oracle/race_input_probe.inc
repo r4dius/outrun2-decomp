@@ -3,7 +3,7 @@ if(only=="race_input_probe"){
     // player 0, on random device records (8999C0) and all five configurations.
     using namespace outrun::platform;
     constexpr unsigned base=0x3a800000,cfg_at=base+0x100;
-    map_at(base,0x1000,PROT_READ|PROT_WRITE|PROT_EXEC);map_original_arithmetic_bridge(file);
+    map_at(base,0x1000,PROT_READ|PROT_WRITE|PROT_EXEC);
     for(std::uint32_t page:{0x899000u,0x7d6000u,0x7c2000u,0x780000u})
         if(mprotect(reinterpret_cast<void*>(page),4096,PROT_READ|PROT_WRITE))throw std::runtime_error("input globals");
     const bool inject=argc>6&&std::string(argv[6])=="inject-mismatch";

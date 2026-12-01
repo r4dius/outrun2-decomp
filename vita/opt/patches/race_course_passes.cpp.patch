@@ -1,0 +1,32 @@
+--- a/src/platform/race_course_passes.cpp
++++ b/src/platform/race_course_passes.cpp
+@@ -817,9 +817,9 @@
+                 sun.pass_record(2);
+                 driving::pc_matrix_push(s);
+                 driving::pc_matrix_translate_vector(s,{axis[0],axis[1],axis[2]});
+-                sun.scale(st(X(g.f(0x95aef8))*X(0.1f)));
++                sun.scale(st(X(visible_95aef8)*X(0.1f)));
+                 sun.z_save_406810(0);
+-                sun.draw_40c980(0x570002u,g.f(0x95aef8));
++                sun.draw_40c980(0x570002u,visible_95aef8);
+                 sun.z_restore_406870();
+                 driving::pc_matrix_pop(s);
+                 p.r.queue_context().immediate_8999b0=0;
+@@ -844,7 +844,7 @@
+             driving::pc_matrix_translate_vector(s,{glow_offset[0],glow_offset[1],glow_offset[2]});
+             driving::pc_matrix_push(s);
+             sun.scale(st(X(bright)*X(0.1f)));
+-            sun.draw_40c980(0x570006u,st(X(bright)*X(g.f(0x95aef8))));
++            sun.draw_40c980(0x570006u,st(X(bright)*X(visible_95aef8)));
+             driving::pc_matrix_pop(s);
+             sun.face_40cae0(glow_dir);
+             spread=st(driving::x87_sqrt((X(glow_dir[0])*X(glow_dir[0])+X(glow_dir[1])*X(glow_dir[1]))+X(glow_dir[2])*X(glow_dir[2])));   // 40F0E0
+@@ -859,7 +859,7 @@
+             p.r.queue_context().immediate_8999b0=0;
+             spread=st(X(spread)*X(facing)*X(0.4f));
+             size=st(X(size)*X(0.4f));
+-            const float visible=g.f(0x95aef8);
++            const float visible=visible_95aef8;
+             flare=st(X(flare)*X(visible));
+             if(static const bool trace=std::getenv("OR2_SUN_TRACE")!=nullptr;trace){   // Port diagnostic
+                 static unsigned n=0;if(++n%120u==1u)std::fprintf(stdout,"[sun] flare=%.3f bright=%.3f spread=%.3f size=%.3f facing=%.3f\n",double(flare),double(bright),double(spread),double(size),double(facing));}

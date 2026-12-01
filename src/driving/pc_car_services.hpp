@@ -21,7 +21,7 @@ std::array<float,4> pc_lane_rates_43d130(std::int32_t selector,const Bytes* type
 bool pc_race_ready_4963e0(std::uint32_t route_state_780258,bool state_present_83637c,
                           std::uint32_t state_field_10);
 
-// ---- 0x004F53B0: versus flag (relocated snippet 0x44785A: mov al,[0x850B04])
+// ---- 0x004F53B0: versus flag ([0x850B04] != 0) ----------------------------
 bool pc_versus_flag_4f53b0(std::uint8_t byte_850b04);
 
 // ---- 0x00456BB0: reference course position (thiscall ecx=0x7DE418) -------
@@ -34,38 +34,33 @@ std::uint16_t pc_reference_course_position_456bb0(Bytes manager,const Bytes* slo
                                                   std::uint32_t clock_7f1938,
                                                   std::uint8_t versus_850b04);
 
-// ---- 0x00450130: protected gate (relocated snippet 0x4484A7) --------------
-// Measured: the snippet resolves [0x103938C]=0x003E9CF8 ror (byte 0x43D1DC=0xFF)
-// = 0x7D39F0 and returns ([0x7D39F0]>>1)&1.
+// ---- 0x00450130: ([0x7D39F0] >> 1) & 1 -------------------------------------
 std::uint32_t pc_protected_gate_450130(std::uint32_t flags_7d39f0);
 
-// ---- 0x004B5FD0: owner mode (relocated snippet 0x103C899: mov al,[0x79FB4E])
+// ---- 0x004B5FD0: owner mode -------------------------------------------------
 // (byte&3)==2 ? [[0x799CA0]+0x1C] : 0.
 std::int32_t pc_owner_mode_4b5fd0(std::uint8_t flags_79fb4e,std::int32_t owner_mode_1c);
 
-// ---- 0x0044F0F0 protected tail (relocated snippet 0x40E705) ----------------
-// Measured: mov eax,[0x01039DC4] (file value 1) keeping the CMP flags, so the
-// gate returns 1 when 0x44DDC0 != -1 and 0 otherwise.
+// ---- 0x0044F0F0 ------------------------------------------------------------
+// 1 when 0x44DDC0 != -1 and 0 otherwise (44F108: mov eax,1).
 constexpr std::uint32_t PcRoadStageGateValue44f0f0=1u;
 std::uint32_t pc_road_stage_gate_44f0f0(std::int32_t stage_unique,std::uint16_t course_position,
                                         std::uint16_t rolling_reference);
 
-// ---- 0x004A3F8A protected cache selector (VM [0x1039AC0] -> 0x10428B0) -----
-// Measured: EAX = dword event+0x10D0 (the cached hint); all other registers
-// and memory unchanged; independent of .data.
+// ---- 0x004A3F8A cache selector ---------------------------------------------
+// EAX = dword event+0x10D0 (the cached hint).
 std::int32_t pc_road_cache_selector_4a3f8a(Bytes event);
 
-// ---- 0x004A45F9 protected selector (VM [0x10398B8] -> 0x1042610) -----------
-// Measured: EDI = dword event+0x230; independent of .data.
+// ---- 0x004A45F9 left-lane selector -----------------------------------------
+// EDI = dword event+0x230.
 std::int32_t pc_ofs_left_lane_selector_4a45f9(Bytes event);
 
-// ---- 0x0045A2B0 CommRace_GetRank (VM [0x1039CCC] -> 0x10431F0) -------------
-// The VM entry is `cmp dword [0x78026C],0x10` (re-measured with 78026C poked
-// to 0x10: it resumes at 0x45A2C4, otherwise at 0x45A2B9).
+// ---- 0x0045A2B0 CommRace_GetRank ---------------------------------------------
+// cmp dword [0x78026C],0x10: 0x45A2C4 in mode 16, otherwise 0x45A2B9.
 //  * mode != 16: AL = byte [0x7DF118 + id], EAX upper 24 bits = id's.
 //  * mode 16, variant 780258 not 3/4: EAX = variant with AL cleared.
-//  * mode 16, variant 3/4: network path 456870/459D10/459E10 (not ported):
-//    throws std::logic_error.
+//  * mode 16, variant 3/4: network path 456870/459D10/459E10, which the callers
+//    route to the LAN rank: throws std::logic_error.
 std::uint32_t pc_comm_race_get_rank_45a2b0(std::uint32_t id,Bytes rank_table_7df118,
                                            std::uint32_t mode_78026c,std::uint32_t variant_780258);
 
@@ -122,7 +117,7 @@ struct PcRoadTableFileService {
     std::uint32_t (*finished)(void*,std::uint32_t handle){};
     void (*release)(void*,std::uint32_t handle){};
 };
-// 0x0044F880 (relocated snippet 0x44838B: mov eax,[0x01039E98]=1): 1 when
+// 0x0044F880 (44F886: mov eax,1): 1 when
 // the async slot is null, empty (+0 == 0) or its state +4 is outside 0..2;
 // 0 while the slot is in flight. The reference implementation of
 // PcRoadTableFileService::finished for a PC-layout slot.

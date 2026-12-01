@@ -7,7 +7,7 @@
     <Nullable>enable</Nullable>
     <InvariantGlobalization>true</InvariantGlobalization>
     <!-- LibProsperoPkg checkout made by tools/setup_ps5_pkg_tools.sh (not in the repository). -->
-    <LibProsperoPkgDir Condition="'$(LibProsperoPkgDir)'==''">$(MSBuildThisFileDirectory)../../build-ps5-pkg-tools/LibProsperoPKG</LibProsperoPkgDir>
+    <LibProsperoPkgDir Condition="'$(LibProsperoPkgDir)'==''">$(MSBuildThisFileDirectory)../../work/build-ps5-pkg-tools/LibProsperoPKG</LibProsperoPkgDir>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="$(LibProsperoPkgDir)/src/LibProsperoPkg/LibProsperoPkg.csproj" />

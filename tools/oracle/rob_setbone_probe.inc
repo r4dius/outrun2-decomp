@@ -3,10 +3,11 @@ if(only=="rob_setbone_probe"){
     // 522DD0 bone records) against rob_set_bone_4f1cf0, over synthetic bone
     // files and motion objects at 82F5F0 (same addresses on both sides). The
     // 580253 malloc / 580BC2 free call sites of 520620 / 5206E0 go to guest
-    // stubs: malloc is the same bump allocator as RobotHeap (16-byte rounding,
+    // stubs: malloc is a deterministic bump allocator (16-byte rounding,
     // fresh bytes 0xCD, range 72000000..), free is a RET. Two SetBone calls per
     // case (the second releases the first set). Compared: the motion object,
-    // the heap bytes and the next heap address; the allocator stacks (7B11A8).
+    // live bone bytes and links after each call. Allocation addresses are normalized;
+    // freed storage/capacity and the external CRT allocator are not compared.
     using namespace outrun::platform;
     const bool inject=argc>6&&std::string(argv[6])=="inject-mismatch";
     for(std::uint32_t page=0x62f000u;page<0x98d000u;page+=0x1000u)mprotect(reinterpret_cast<void*>(page),4096,PROT_READ|PROT_WRITE);
@@ -59,24 +60,42 @@ if(only=="rob_setbone_probe"){
         RobotHeap heap;
         PcAllocatorStateStacks stacks{};
         m.clear();m.map(PcRaceRobotState::MotionBase,motion_block.data(),motion_block.size());m.map(Files,files.data(),files.size());
-        std::vector<std::uint8_t> native_heap(HeapSize,0);
+        auto compare_live=[&](unsigned call){
+            const unsigned native_buf=m.u32(motion+0x74),original_buf=g32(motion+0x74);
+            const std::string step=tag+" step "+std::to_string(call);
+            if(bool(native_buf)!=bool(original_buf)){report("live buffer presence"+step);return;}
+            auto a=motion_block,b=motion_block;
+            std::memcpy(a.data(),reinterpret_cast<void*>(PcRaceRobotState::MotionBase),a.size());
+            const std::uint32_t logical_ptr=original_buf?1u:0u;
+            std::memcpy(a.data()+which*0xa4+0x74,&logical_ptr,4);std::memcpy(b.data()+which*0xa4+0x74,&logical_ptr,4);
+            for(unsigned i=0;i<a.size();++i)if(a[i]!=b[i]){std::ostringstream o;o<<"motion byte +"<<std::hex<<i;report(o.str()+step);break;}
+            if(!original_buf)return;
+            const unsigned entry=m.u32(motion+0x54),n=std::uint16_t(m.u16(entry+2));
+            const unsigned rec=Files+m.u32(entry+8);unsigned extra=0;
+            for(unsigned i=0;i<n;++i)extra+=m.u32(rec+i*0x38+0x30);
+            const unsigned size=n*0x350+extra*4;
+            if(size>HeapSize||original_buf<Heap||original_buf>Heap+HeapSize-size)throw std::runtime_error("original live bone allocation outside fixture");
+            std::vector<std::uint8_t> x(size),y(size);
+            std::memcpy(x.data(),reinterpret_cast<void*>(original_buf),size);std::memcpy(y.data(),m.at(native_buf,size),size);
+            auto normalize=[&](std::vector<std::uint8_t>& bytes,unsigned base){
+                auto pointer=[&](unsigned offset){unsigned v;std::memcpy(&v,bytes.data()+offset,4);
+                    if(v){if(v<base||v>=base+size)throw std::runtime_error("bone link outside live allocation");v=v-base+1u;std::memcpy(bytes.data()+offset,&v,4);}};
+                for(unsigned i=0;i<n;++i)pointer(i*0x350+0x330);
+                for(unsigned i=0;i<extra;++i)pointer(n*0x350+i*4);
+            };
+            normalize(x,original_buf);normalize(y,native_buf);
+            for(unsigned i=0;i<size;++i)if(x[i]!=y[i]){std::ostringstream o;o<<"live bone byte +"<<std::hex<<i;report(o.str()+step);break;}
+        };
         for(unsigned call=0;call<2;++call){
             const std::uint32_t entry=rng()%8u==0u?0u:Files+(rng()%6u)*16u;
             prepare(0x4f1cf0);guest_call.ecx=motion;reinterpret_cast<unsigned*>(S)[0]=entry;reinterpret_cast<unsigned*>(S)[1]=Files;run_original32();
-            try{rob_set_bone_4f1cf0(m,heap,stacks,motion,entry,Files);}
-            catch(const std::exception& e){report(std::string("native threw: ")+e.what()+tag);break;}
-            if(entry)bones_total+=std::uint32_t(std::int16_t(m.u16(motion+0x68)));
+            try{
+                rob_set_bone_4f1cf0(m,heap,stacks,motion,entry,Files);
+                if(entry)bones_total+=std::uint32_t(std::int16_t(m.u16(motion+0x68)));
+                if(inject&&cs==7u&&call==1)motion_block[which*0xa4u+0x60]^=1u;
+                compare_live(call);
+            }catch(const std::exception& e){report(std::string("bone comparison failed: ")+e.what()+tag);break;}
         }
-        if(inject&&cs==7u)motion_block[which*0xa4u+0x60]^=1u;
-        for(const auto& b:heap.blocks)std::memcpy(native_heap.data()+(b.base-Heap),b.bytes.data(),b.bytes.size());
-        if(std::memcmp(reinterpret_cast<const void*>(PcRaceRobotState::MotionBase),motion_block.data(),motion_block.size())){
-            for(std::size_t k=0;k<motion_block.size();++k)if(reinterpret_cast<const std::uint8_t*>(PcRaceRobotState::MotionBase)[k]!=motion_block[k]){
-                std::ostringstream o;o<<"motion byte +"<<std::hex<<k;report(o.str()+tag);break;}}
-        if(g32(NextCell)!=heap.next)report("heap next"+tag);
-        const std::uint32_t used=heap.next-Heap;
-        if(std::memcmp(reinterpret_cast<const void*>(Heap),native_heap.data(),used)){
-            for(std::uint32_t k=0;k<used;++k)if(reinterpret_cast<const std::uint8_t*>(Heap)[k]!=native_heap[k]){
-                std::ostringstream o;o<<"heap byte +"<<std::hex<<k;report(o.str()+tag);break;}}
     }
     std::cerr<<"SetBone: bones built="<<bones_total<<char(10);
     std::cout<<"{\"routine\":\"rob_setbone_probe\",\"total_cases\":"<<cases<<",\"total_mismatching_cases\":"<<mismatches<<"}"<<'\n';return 0;

@@ -1,4 +1,5 @@
 #include "vehicle_preview_init.hpp"
+#include "extra_vehicle.hpp"
 #include <stdexcept>
 #include <vector>
 namespace outrun::platform {
@@ -25,6 +26,8 @@ bool vehicle_preview_init_4a7270(driving::Bytes e,VehiclePreviewInit& in,Vehicle
     std::vector<std::uint8_t> selected(DrivingParameterViewBytes);
     if(!copy_driving_parameter_view(in.driving,choice.map,choice.base_model,selected.data(),selected.size()))
         throw std::runtime_error("4A7270 constructor selected an unavailable parameter column");
+    if(in.queue.visual_model(e)==ScudF40Model&&!vehicle_scud_tuned_parameters(in.driving,driving::Bytes(selected.data(),selected.size())))
+        throw std::runtime_error("Scud F40 Tuned ratio derivation failed");
     for(std::size_t k=0;k<selected.size();++k)in.parameters.put8(k,selected[k]);
     driving::course_environment_sun_449f50(in.environment,in.primary_course,in.environment_context);
     vehicle_body_init_4a69f0(e,in.body_82e7f0,in.parameters,0x82e7f0u,in.world);
@@ -68,6 +71,8 @@ bool vehicle_arcade_init_4a7080(driving::Bytes e,VehiclePreviewInit& in,const Ve
     std::vector<std::uint8_t> selected(DrivingParameterViewBytes);
     if(!copy_driving_parameter_view(in.driving,choice.map,choice.base_model,selected.data(),selected.size()))
         throw std::runtime_error("4A7080 constructor selected an unavailable parameter column");
+    if(in.queue.visual_model(e)==ScudF40Model&&!vehicle_scud_tuned_parameters(in.driving,driving::Bytes(selected.data(),selected.size())))
+        throw std::runtime_error("Scud F40 Tuned ratio derivation failed");
     for(std::size_t k=0;k<selected.size();++k)in.parameters.put8(k,selected[k]);
     driving::course_environment_sun_449f50(in.environment,in.primary_course,in.environment_context);
     vehicle_body_init_4a69f0(e,in.body_82e7f0,in.parameters,0x82e7f0u,in.world);
@@ -116,6 +121,8 @@ bool game_pl_car_init_4a6ed0(driving::Bytes e,GamePlCarInit& in,VehicleParameter
     std::vector<std::uint8_t> selected(DrivingParameterViewBytes);
     if(!copy_driving_parameter_view(in.driving,choice.map,choice.base_model,selected.data(),selected.size()))
         throw std::runtime_error("4A6ED0 constructor selected an unavailable parameter column");
+    if(in.queue.visual_model(e)==ScudF40Model&&!vehicle_scud_tuned_parameters(in.driving,driving::Bytes(selected.data(),selected.size())))
+        throw std::runtime_error("Scud F40 Tuned ratio derivation failed");
     for(std::size_t k=0;k<selected.size();++k)in.parameters.put8(k,selected[k]);
     e.put16(0x64,0);e.put32(0x1054,kept_1054);
     vehicle_body_init_4a69f0(e,in.body_82e7f0,in.parameters,0x82e7f0u,in.world);

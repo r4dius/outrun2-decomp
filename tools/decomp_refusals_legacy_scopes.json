@@ -1,0 +1,300 @@
+{
+  "schema": 1,
+  "baseline_sha256": "7990aaf7d5192eadf2c6a177f7438c4b0b51e7cb0f1ae7e5b0fce9d46e40507d",
+  "historical_inventory": {
+    "path": "work/audit/refusals.csv",
+    "sha256": "b5d6cf289dcdd027336959ff0919d31e1aaf591359b9a7d2dd3f833a4d8ab498"
+  },
+  "scope": "29 retained historical identity/diagnostic migrations plus two explicitly reviewed runtime-input/owner preconditions. New reviews bind exact file, lexical owner, full predicate/exception line and multiplicity:missing4295D0owned-imageinitializer;nonzero46C470gatewithoutretainedC2Cowner. Runtime guards remain unchanged. This is not whole-game or corruption-free certification.",
+  "guards": [
+    {
+      "file": "src/platform/race_area_runtime.cpp",
+      "scope": "outrun::platform::<anonymous>::Service::count_missing",
+      "code": "if(!o.fault_pc){o.fault_pc=pc;o.fault=\"PC \"+hex(pc)+\": \"+why;}",
+      "legacy_review_key": "src/platform/race_area_runtime.cpp | race_manager_service | PC  : ",
+      "historical_lines": [
+        76
+      ]
+    },
+    {
+      "file": "src/platform/race_area_runtime.cpp",
+      "scope": "outrun::platform::<anonymous>::Service::missing",
+      "code": "if(!void_service(pc))missing_value(pc,why);",
+      "legacy_review_key": "src/platform/race_area_runtime.cpp | race_manager_service | if(!void_service(pc))missing_value(pc,why);",
+      "historical_lines": [
+        86
+      ]
+    },
+    {
+      "file": "src/platform/race_area_runtime.cpp",
+      "scope": "outrun::platform::<anonymous>::Service::submit_44fd80",
+      "code": "auto* store=retail();if(!store)missing_value(0x44fd80u,\"no retail store for \"+name);",
+      "legacy_review_key": "src/platform/race_area_runtime.cpp | race_manager_service | no retail store for ",
+      "historical_lines": [
+        129,
+        438
+      ]
+    },
+    {
+      "file": "src/platform/race_area_runtime.cpp",
+      "scope": "outrun::platform::<anonymous>::Service::finish_slot",
+      "code": "if(!bytes)missing_value(0x44f990u,\"file \"+s.name+\" unreadable: \"+read->error);",
+      "legacy_review_key": "src/platform/race_area_runtime.cpp | race_manager_service | file   unreadable: ",
+      "historical_lines": [
+        143
+      ]
+    },
+    {
+      "file": "src/platform/race_area_runtime.cpp",
+      "scope": "outrun::platform::<anonymous>::Service::finish_slot",
+      "code": "if(!race_area_loader_image(*bytes,sz,base,s.mode,image,error))missing_value(0x44f990u,s.name+\": \"+error);",
+      "legacy_review_key": "src/platform/race_area_runtime.cpp | race_manager_service | : ",
+      "historical_lines": [
+        147
+      ]
+    },
+    {
+      "file": "src/platform/race_area_runtime.cpp",
+      "scope": "outrun::platform::<anonymous>::Service::finish_slot",
+      "code": "if(image.size()>RaceAreaAllocationWindow)missing_value(0x44f990u,s.name+\": larger than the synthetic window\");",
+      "legacy_review_key": "src/platform/race_area_runtime.cpp | race_manager_service | : larger than the synthetic window",
+      "historical_lines": [
+        148
+      ]
+    },
+    {
+      "file": "src/platform/race_area_runtime.cpp",
+      "scope": "outrun::platform::<anonymous>::Service::operator()",
+      "code": "if(!r)missing_value(pc,\"camera course query needs the renderer matrices\");",
+      "legacy_review_key": "src/platform/race_area_runtime.cpp | race_manager_service | camera course query needs the renderer matrices",
+      "historical_lines": [
+        195
+      ]
+    },
+    {
+      "file": "src/platform/race_area_runtime.cpp",
+      "scope": "outrun::platform::<anonymous>::Service::operator()",
+      "code": "case 0x43d470:routed(pc);if(a[0]>3u)missing_value(pc,\"course type outside 0..3\");return course_end(a[0]);",
+      "legacy_review_key": "src/platform/race_area_runtime.cpp | race_manager_service | course type outside 0..3",
+      "historical_lines": [
+        219
+      ]
+    },
+    {
+      "file": "src/platform/race_area_runtime.cpp",
+      "scope": "outrun::platform::<anonymous>::Service::operator()",
+      "code": "if(!native_race_hud_service(c,pc,a.data(),k.argc,eax,why))missing_value(pc,why);",
+      "legacy_review_key": "src/platform/race_area_runtime.cpp | race_manager_service | if(!native_race_hud_service(c,pc,a.data(),k.argc,eax,why))missing_value(pc,why);",
+      "historical_lines": [
+        251
+      ]
+    },
+    {
+      "file": "src/platform/race_area_runtime.cpp",
+      "scope": "outrun::platform::<anonymous>::Service::operator()",
+      "code": "if(!r)missing_value(pc,\"no renderer (bank objects)\");",
+      "legacy_review_key": "src/platform/race_area_runtime.cpp | race_manager_service | no renderer (bank objects)",
+      "historical_lines": [
+        277
+      ]
+    },
+    {
+      "file": "src/platform/race_area_runtime.cpp",
+      "scope": "outrun::platform::<anonymous>::Service::operator()",
+      "code": "case 0x4f21c0:routed(pc);if(!native_rob_motion_group_release_4f21c0(c,a[0]))missing_value(pc,c.race.robots.motion_tables.error);return 0u;",
+      "legacy_review_key": "src/platform/race_area_runtime.cpp | race_manager_service | case 0x4f21c0:routed(pc);if(!native_rob_motion_group_release_4f21c0(c,a[0]))missing_value(pc,c.race.robots.motion_tables.error);return 0u;",
+      "historical_lines": [
+        300
+      ]
+    },
+    {
+      "file": "src/platform/race_area_runtime.cpp",
+      "scope": "outrun::platform::<anonymous>::Service::operator()",
+      "code": "if(!r)missing_value(pc,\"no renderer (bank object count)\");",
+      "legacy_review_key": "src/platform/race_area_runtime.cpp | race_manager_service | no renderer (bank object count)",
+      "historical_lines": [
+        306
+      ]
+    },
+    {
+      "file": "src/platform/race_area_runtime.cpp",
+      "scope": "outrun::platform::<anonymous>::Service::operator()",
+      "code": "if(start.network_manager_7df34c_present)missing_value(pc,\"7F1930/7F1884 with a network manager\");",
+      "legacy_review_key": "src/platform/race_area_runtime.cpp | race_manager_service | 7F1930/7F1884 with a network manager",
+      "historical_lines": [
+        356
+      ]
+    },
+    {
+      "file": "src/platform/race_area_runtime.cpp",
+      "scope": "outrun::platform::<anonymous>::Service::operator()",
+      "code": "if(start.network_manager_7df34c_present)missing_value(pc,\"7F1930 with a network manager\");",
+      "legacy_review_key": "src/platform/race_area_runtime.cpp | race_manager_service | 7F1930 with a network manager",
+      "historical_lines": [
+        361
+      ]
+    },
+    {
+      "file": "src/platform/race_area_runtime.cpp",
+      "scope": "outrun::platform::<anonymous>::Service::operator()",
+      "code": "if(a[0]<0x20u||a[0]>=0x4bu)missing_value(pc,\"resource \"+hex(a[0]));",
+      "legacy_review_key": "src/platform/race_area_runtime.cpp | race_manager_service | resource ",
+      "historical_lines": [
+        383
+      ]
+    },
+    {
+      "file": "src/platform/race_area_runtime.cpp",
+      "scope": "outrun::platform::<anonymous>::Service::operator()",
+      "code": "if(pc==0x429920&&!native_sprani_bind_bank(c,a[0],err))missing_value(pc,err);",
+      "legacy_review_key": "src/platform/race_area_runtime.cpp | race_manager_service | if(pc==0x429920&&!native_sprani_bind_bank(c,a[0],err))missing_value(pc,err);",
+      "historical_lines": [
+        385
+      ]
+    },
+    {
+      "file": "src/platform/race_area_runtime.cpp",
+      "scope": "outrun::platform::<anonymous>::Service::operator()",
+      "code": "if(!o.resource_requested&&!native_start_owned_resource_ready(c,pc))missing_value(pc,\"readiness not owned\");",
+      "legacy_review_key": "src/platform/race_area_runtime.cpp | race_manager_service | readiness not owned",
+      "historical_lines": [
+        388
+      ]
+    },
+    {
+      "file": "src/platform/race_area_runtime.cpp",
+      "scope": "outrun::platform::<anonymous>::Service::object_lane",
+      "code": "if(lane>2u)missing_value(pc,\"stage-object lane \"+std::to_string(lane)+\" outside 0..2\");",
+      "legacy_review_key": "src/platform/race_area_runtime.cpp | race_manager_service | stage-object lane   outside 0..2",
+      "historical_lines": [
+        418
+      ]
+    },
+    {
+      "file": "src/platform/race_area_runtime.cpp",
+      "scope": "outrun::platform::<anonymous>::Service::object_load",
+      "code": "auto* store=retail();if(!store)missing_value(0x44fd80u,\"no retail store for \"+name);",
+      "legacy_review_key": "src/platform/race_area_runtime.cpp | race_manager_service | no retail store for ",
+      "historical_lines": [
+        129,
+        438
+      ]
+    },
+    {
+      "file": "src/platform/race_area_runtime.cpp",
+      "scope": "outrun::platform::<anonymous>::Service::finish_object",
+      "code": "if(!bytes)missing_value(0x44f990u,\"file \"+L.path+\" unreadable: \"+read->error);",
+      "legacy_review_key": "src/platform/race_area_runtime.cpp | race_manager_service | file   unreadable: ",
+      "historical_lines": [
+        464
+      ]
+    },
+    {
+      "file": "src/platform/race_area_runtime.cpp",
+      "scope": "outrun::platform::<anonymous>::Service::finish_object",
+      "code": "if(!race_area_loader_image(*bytes,read->inflate,base,L.mode,image,error))missing_value(0x44f990u,L.path+\": \"+error);",
+      "legacy_review_key": "src/platform/race_area_runtime.cpp | race_manager_service | : ",
+      "historical_lines": [
+        468
+      ]
+    },
+    {
+      "file": "src/platform/race_area_runtime.cpp",
+      "scope": "outrun::platform::<anonymous>::Service::finish_object",
+      "code": "if(image.size()>StageObjectWindow)missing_value(0x44f990u,L.path+\": larger than the synthetic window\");",
+      "legacy_review_key": "src/platform/race_area_runtime.cpp | race_manager_service | : larger than the synthetic window",
+      "historical_lines": [
+        469
+      ]
+    },
+    {
+      "file": "src/platform/race_area_runtime.cpp",
+      "scope": "outrun::platform::<anonymous>::Service::dynamic_open_4f0cb0",
+      "code": "if(id<0x15cu||id>=0x15cu+10u)missing_value(0x4f0cb0u,\"dynamic object event \"+hex(id)+\" outside 15C..165\");",
+      "legacy_review_key": "src/platform/race_area_runtime.cpp | race_manager_service | dynamic object event   outside 15C..165",
+      "historical_lines": [
+        504
+      ]
+    },
+    {
+      "file": "src/platform/race_area_runtime.cpp",
+      "scope": "outrun::platform::<anonymous>::Service::release_collision_43de50",
+      "code": "if(lane>3u)missing_value(0x43de50u,\"collision lane outside 0..3\");",
+      "legacy_review_key": "src/platform/race_area_runtime.cpp | race_manager_service | collision lane outside 0..3",
+      "historical_lines": [
+        574
+      ]
+    },
+    {
+      "file": "src/platform/race_player_car.cpp",
+      "scope": "outrun::platform::<anonymous>::Frame::fail",
+      "code": "void fail(std::uint32_t pc,const char* why){if(!failed){failed=true;w.last_error_pc=pc;w.last_error=why;}}",
+      "legacy_review_key": "src/platform/race_player_car.cpp | ? | void fail(std::uint32_t pc,const char* why){if(!failed){failed=true;w.last_error_pc=pc;w.last_error=why;}}",
+      "historical_lines": [
+        67
+      ]
+    },
+    {
+      "file": "src/platform/race_player_car.cpp",
+      "scope": "outrun::platform::<anonymous>::ExeTables::view",
+      "code": "if(!p)throw std::out_of_range(\"EXE table outside the embedded ranges\");",
+      "legacy_review_key": "src/platform/race_player_car.cpp | ? | EXE table outside the embedded ranges",
+      "historical_lines": [
+        106
+      ]
+    },
+    {
+      "file": "src/platform/race_traffic_runtime.cpp",
+      "scope": "outrun::platform::<anonymous>::map_course_world_pc::<lambda:cell>",
+      "code": "if(b.size()>0x400000u)throw std::length_error(\"course table larger than its synthetic window\");",
+      "legacy_review_key": "src/platform/race_traffic_runtime.cpp | map_course_world_pc | course table larger than its synthetic window",
+      "historical_lines": [
+        1124
+      ]
+    },
+    {
+      "file": "src/platform/pc_render_flush.cpp",
+      "scope": "outrun::platform::<anonymous>::Flush::declaration_size",
+      "code": "if(count<2u||count>PcMaxFvfDeclSize)throw std::runtime_error(\"404700 declaration without elements (declaration \"+std::to_string(decl)+",
+      "legacy_review_key": "src/platform/pc_render_flush.cpp | exe_u | 404700 declaration without elements",
+      "historical_lines": [
+        817
+      ],
+      "diagnostic_only_equivalence": {
+        "historical_code": "if(count<2u||count>PcMaxFvfDeclSize)throw std::runtime_error(\"404700 declaration without elements\");",
+        "unchanged_refusal_prefix": "if(count<2u||count>PcMaxFvfDeclSize)throw std::runtime_error(",
+        "change": "Diagnostic appends declaration or bank/object identifiers; refusal condition and exception class unchanged."
+      }
+    },
+    {
+      "file": "src/platform/pc_render_queue.cpp",
+      "scope": "outrun::platform::<anonymous>::bank_of",
+      "code": "if(!bank)throw std::runtime_error(std::string(what)+\" object bank not loaded (token \"+std::to_string(id)+\", bank \"+std::to_string(id>>16)+\")\");",
+      "legacy_review_key": "src/platform/pc_render_queue.cpp | bank_of |  object bank not loaded",
+      "historical_lines": [
+        224
+      ],
+      "diagnostic_only_equivalence": {
+        "historical_code": "if(!bank)throw std::runtime_error(std::string(what)+\" object bank not loaded\");",
+        "unchanged_refusal_prefix": "if(!bank)throw std::runtime_error(",
+        "change": "Diagnostic appends declaration or bank/object identifiers; refusal condition and exception class unchanged."
+      }
+    },
+    {
+      "file": "src/platform/race_hud_runtime.cpp",
+      "scope": "outrun::platform::<anonymous>::map_sprite_projection",
+      "code": "if(!o.sprite_projection_initialized)throw std::runtime_error(\"4295D0 projection initializer missing\");",
+      "legacy_review_key": "src/platform/race_hud_runtime.cpp | map_sprite_projection | 4295D0 projection initializer missing",
+      "review_kind": "validated_runtime_precondition",
+      "original_evidence": "4295D0/4296E0:owned780030matrix/extract_exe_ranges.py62A000..7800FF"
+    },
+    {
+      "file": "src/platform/race_player_car.cpp",
+      "scope": "outrun::platform::race_player_car_slip_inputs",
+      "code": "if(gate)throw std::logic_error(\"46C470 without the live C2C request manager\");",
+      "legacy_review_key": "src/platform/race_player_car.cpp | race_player_car_slip_inputs | 46C470 without the live C2C request manager",
+      "review_kind": "validated_runtime_precondition",
+      "original_evidence": "46C470:live800AAC;49DBCD/49DBDA:gate_and_request_initialization;test_c2c_slip_binding.cpp"
+    }
+  ]
+}

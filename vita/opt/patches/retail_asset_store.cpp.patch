@@ -1,0 +1,181 @@
+--- a/src/platform/retail_asset_store.cpp
++++ b/src/platform/retail_asset_store.cpp
+@@ -1,3 +1,8 @@
++#include "platform/vita_actor_pack.hpp"
++#include "platform/psp_stage_runtime.hpp"
++#include "platform/vita_asset_trace.hpp"
++#include <new>
++#include <exception>
+ #include "platform/retail_asset_store.hpp"
+ #include "system/race_load_guard.hpp"
+ #include "platform/retail_world_file_cache.hpp"
+@@ -94,9 +99,26 @@
+     return path;
+ }
+ 
++// The game changes ASCII case and slash spelling between loader requests.
++// Keep raw and inflated ownership distinct, but identify the same source once.
++std::string payload_key(const std::string& path,bool inflate){
++    auto k=normalize_relative(path);
++    for(auto& c:k)if(c>='A'&&c<='Z')c=char(c-'A'+'a');
++    return (inflate?"I:":"R:")+k;
++}
++const std::vector<std::uint8_t>* cached_payload(const RetailAssetStore& store,const std::string& path,bool inflate){
++    const auto k=payload_key(path,inflate);
++    if(auto i=store.path_cache.find(k);i!=store.path_cache.end())return &i->second;
++    if(auto i=store.source_index.find(k);i!=store.source_index.end()){
++        if(auto r=store.loader_cache.find(i->second);r!=store.loader_cache.end())return &r->second.bytes;
++    }
++    return nullptr;
++}
++
+ bool inflate_exact(const std::vector<std::uint8_t>& input,std::vector<std::uint8_t>& output,
+                    std::size_t max_bytes,std::string* error){
+     output.clear();
++    if(psp::is_pmt(input)){if(input.size()>max_bytes){fail(error,"PSP PMT exceeds limit");return false;}output=input;return true;}
+     if(input.empty()){fail(error,"empty zlib stream");return false;}
+     z_stream stream{};
+     stream.next_in=const_cast<Bytef*>(reinterpret_cast<const Bytef*>(input.data()));
+@@ -161,11 +183,12 @@
+     auto rel=normalize_relative(relative);if(rel.empty())return {};
+     if(store.root.empty())return rel;
+     const std::string root=(store.root.back()=='/'||store.root.back()=='\\')?store.root.substr(0,store.root.size()-1):store.root;
++    if(auto actor=vita_actor_path(root,rel);!actor.empty())return actor;
+ #if defined(OR2_VITA)
+     // Port: psp_stage_pack (enhancements/tweaks.hpp), a converted PSP file in psp_pack/ first (the Vita only).
+     if(enhancements::tweak_on(enhancements::Tweak::PspStagePack)&&file_exists(root+"/psp_pack/"+rel))return root+"/psp_pack/"+rel;
+ #endif
+-#ifndef _WIN32
++#if !defined(_WIN32) && !defined(__vita__) && !defined(__psp2__)
+     if(!file_exists(root+"/"+rel))rel=case_resolved(root,rel);
+ #endif
+     return root+"/"+rel;
+@@ -399,6 +422,15 @@
+         if(compress2(bytes.data(),&n,arcade.data(),uLong(arcade.size()),Z_NO_COMPRESSION)==Z_OK){bytes.resize(n);read_ahead_after(store,relative);++store.file_reads;return true;}
+         bytes.clear();
+     }
++    if(const auto* cached=cached_payload(store,relative,false)){
++        if(cached->size()>max_bytes){fail(error,"retail file exceeds size limit");return false;}
++        bytes=*cached;++store.cache_hits;return true;
++    }
++    VitaAssetSpan trace("read begin","read end",relative.c_str());
++    std::string native_error;
++    const auto native=psp::read_asset(relative,false,bytes,native_error);
++    if(native==psp::ReadResult::failed){fail(error,native_error.c_str());return false;}
++    if(native==psp::ReadResult::ready){if(bytes.size()>max_bytes){bytes.clear();fail(error,"PSP asset exceeds limit");return false;}++store.file_reads;store.bytes_read+=bytes.size();return true;}
+     const auto path=retail_asset_path(store,relative);
+     if(path.empty()){fail(error,"invalid retail relative path");return false;}
+     std::FILE* file=std::fopen(path.c_str(),"rb");if(!file){fail(error,"retail file missing");return false;}
+@@ -457,7 +489,9 @@
+         retail_asset_read_relative_inflated(store,relative,record.bytes,128u*1024u*1024u,error):
+         retail_asset_read_relative(store,relative,record.bytes,128u*1024u*1024u,error);
+     if(!ok)return nullptr;
+-    return &store.loader_cache.emplace(k,std::move(record)).first->second;
++    const auto* result=&store.loader_cache.emplace(k,std::move(record)).first->second;
++    store.source_index.emplace(payload_key(relative,inflate_owner),k);
++    return result;
+ }
+ namespace {
+ bool model_file(const std::string& relative){
+@@ -530,9 +564,9 @@
+     if(error)error->clear();
+     const auto relative=normalize_relative(guest_path);
+     if(relative.empty()){fail(error,"invalid guest asset path");return nullptr;}
+-    const std::string cache_key=(inflate_sz?"I:":"R:")+relative;
+-    if(auto it=store.path_cache.find(cache_key);it!=store.path_cache.end()){
+-        ++store.cache_hits;return &it->second;
++    const std::string cache_key=payload_key(relative,inflate_sz);
++    if(const auto* cached=cached_payload(store,relative,inflate_sz)){
++        ++store.cache_hits;return cached;
+     }
+     std::vector<std::uint8_t> bytes;
+     const bool ok=inflate_sz?
+@@ -553,6 +587,12 @@
+ // Never destroyed: the worker thread may still wait on it at exit.
+ BackgroundWorker& worker(){static auto* w=new BackgroundWorker;return *w;}
+ void run_read(RetailBackgroundRead& r){
++    if(r.has_cached_raw){
++        r.ok=inflate_exact(r.cached_raw,r.bytes,128u*1024u*1024u,&r.error);
++        std::vector<std::uint8_t>().swap(r.cached_raw);return;
++    }
++    const auto native=psp::read_asset(r.guest_path,r.inflate,r.bytes,r.error);
++    if(native!=psp::ReadResult::unhandled){r.ok=native==psp::ReadResult::ready;return;}
+     std::vector<std::uint8_t> compressed;
+     // Port: arcade_models, the arcade file of the same name converted on the fly.
+     if(r.inflate&&enhancements::arcade_models_read(normalize_relative(r.guest_path),r.path,r.bytes)){r.ok=true;return;}
+@@ -572,6 +612,14 @@
+     if(!r.inflate){r.bytes=std::move(compressed);r.ok=true;return;}
+     r.ok=inflate_exact(compressed,r.bytes,128u*1024u*1024u,&r.error);
+ }
++void run_read_guarded(RetailBackgroundRead& r){
++    vita_asset_note("begin",r.guest_path.c_str());
++    try{run_read(r);}
++    catch(const std::bad_alloc&){r.ok=false;r.bytes.clear();r.error="out of memory";}
++    catch(const std::exception&){r.ok=false;r.bytes.clear();r.error="read exception";}
++    catch(...){r.ok=false;r.bytes.clear();r.error="read failed";}
++    vita_asset_note(r.ok?"done":r.error.c_str(),r.guest_path.c_str(),r.bytes.size());
++}
+ void worker_loop(){
+     auto& w=worker();
+     for(;;){
+@@ -702,26 +750,34 @@
+     auto r=std::make_shared<RetailBackgroundRead>();
+     r->guest_path=guest_path;r->inflate=inflate_sz;r->models_generation=enhancements::arcade_models_generation();
+     const auto relative=normalize_relative(guest_path);
+-    r->path=relative.empty()?std::string():retail_asset_path(store,relative);
+-    if(r->path.empty()){r->error="invalid guest asset path";r->done=true;return r;}
+-    submit_background([r]{run_read(*r);r->done=true;});
++    // Cached resources retain their requested raw/inflated representation.
++    const auto* cached=cached_payload(store,relative,inflate_sz);
++    if(cached){r->bytes=*cached;r->ok=true;r->done=true;return r;}
++    if(relative.empty()){r->error="invalid guest asset path";r->done=true;return r;}
++    if(inflate_sz){if(const auto* raw=cached_payload(store,relative,false)){r->cached_raw=*raw;r->has_cached_raw=true;}}
++    if(!r->has_cached_raw){
++        r->path=retail_asset_path(store,relative);
++        if(r->path.empty()){r->error="invalid guest asset path";r->done=true;return r;}
++    }
++    submit_background([r]{run_read_guarded(*r);r->done=true;});
+     return r;
+ }
+ const std::vector<std::uint8_t>* retail_asset_cached(const RetailAssetStore& store,const std::string& guest_path,bool inflate_sz){
+-    const auto it=store.path_cache.find((inflate_sz?"I:":"R:")+normalize_relative(guest_path));
+-    return it==store.path_cache.end()?nullptr:&it->second;
++    return cached_payload(store,guest_path,inflate_sz);
+ }
+ void retail_asset_wait(RetailBackgroundRead& read){
+     if(read.done)return;
++    vita_asset_note("wait",read.guest_path.c_str());
+     auto& w=worker();
+     std::unique_lock<std::mutex> lock(w.mutex);
+     w.finished.wait(lock,[&read]{return read.done.load();});
++    vita_asset_note("resume",read.guest_path.c_str(),read.bytes.size());
+ }
+ const std::vector<std::uint8_t>* retail_asset_cache_read(RetailAssetStore& store,RetailBackgroundRead& read){
+     retail_asset_wait(read);
+     if(!read.ok)return nullptr;
+-    const std::string cache_key=(read.inflate?"I:":"R:")+normalize_relative(read.guest_path);
+-    if(auto it=store.path_cache.find(cache_key);it!=store.path_cache.end())return &it->second;
++    const std::string cache_key=payload_key(read.guest_path,read.inflate);
++    if(const auto* cached=cached_payload(store,read.guest_path,read.inflate))return cached;
+     // Port (enhancements/arcade_models.hpp): asked before a MODELS switch and done after it, a model
+     // file or section list is read again with the current choice (the banks and lists it meets are).
+     if(read.models_generation!=enhancements::arcade_models_generation()&&model_file(normalize_relative(read.guest_path))){
+@@ -730,7 +786,8 @@
+                                    retail_asset_read_relative(store,read.guest_path,again,128u*1024u*1024u,nullptr);
+         if(ok)read.bytes=std::move(again);
+     }
+-    ++store.file_reads;store.bytes_read+=read.bytes.size();
++    if(read.has_cached_raw)++store.cache_hits;
++    else{++store.file_reads;store.bytes_read+=read.bytes.size();}
+     return &store.path_cache.emplace(cache_key,std::move(read.bytes)).first->second;
+ }
+ void retail_asset_set_background_spawner(std::function<void(std::function<void()>)> spawn){
+@@ -750,7 +807,7 @@
+ }
+ 
+ void retail_asset_uncache(RetailAssetStore& store,const std::string& guest_path,bool inflate_sz){
+-    store.path_cache.erase((inflate_sz?"I:":"R:")+normalize_relative(guest_path));
++    store.path_cache.erase(payload_key(guest_path,inflate_sz));   // Vita: the key the cache was filled with
+ }
+ bool retail_asset_exists(const RetailAssetStore& store,const std::string& guest_path){
+     const auto relative=normalize_relative(guest_path);

@@ -1,6 +1,17 @@
 // Diagnostic only, Linux x86-64. Input is verified by run_pc_oracle.py.
 // Never boot the game. Only invoke the explicitly listed leaf/closed routines.
 #include "driving/pc_driving.hpp"
+#include "runtime_chain_adapter.hpp"
+#include "platform/frontend_stack.hpp"
+#include "asset_root.hpp"
+#include "platform/pc_animation_key.hpp"
+#include "platform/pc_async_slots.hpp"
+#include "platform/race_translated.hpp"
+#include "platform/bulk_fallback.hpp"
+#include "platform/bulk_native.hpp"
+#include "system/sha256.hpp"
+#include "sprite_trace.hpp"
+#include "enhancements/tweaks.hpp"
 #include "driving/pc_wheel_dynamics.hpp"
 #include "driving/pc_steering.hpp"
 #include "driving/pc_tire_geometry.hpp"
@@ -138,22 +149,18 @@ void* map_at(std::uint32_t address,std::size_t size,int prot){
     if(p==MAP_FAILED)throw std::runtime_error("mmap failed at "+std::to_string(address)+": "+std::to_string(errno));
     return p;
 }
-bool g_steam_exe=false;   // the unpacked Steam build (5,828,096 bytes) instead of the FXT EXE
 std::vector<std::uint8_t> load_file(const char* path){
     std::ifstream f(path,std::ios::binary);if(!f)throw std::runtime_error("cannot open PE");
     f.seekg(0,std::ios::end);auto n=f.tellg();
-    if(n!=14950400&&n!=5828096)throw std::runtime_error("wrong PE length; use the unpacked Steam build or the pinned FXT EXE");
-    g_steam_exe=n==5828096;
+    if(n!=5828096)throw std::runtime_error("wrong PE length; use the unpacked Steam build");
     f.seekg(0);std::vector<std::uint8_t>b(static_cast<std::size_t>(n));
     if(!f.read(reinterpret_cast<char*>(b.data()),n))throw std::runtime_error("short PE read");
     return b;
 }
-// The unpacked Steam build (the base) has plain code where the FXT EXE jumps into
-// the protection. A gate patch checks the FXT bytes; on Steam it checks and later
-// restores the plain bytes the gate replaced (saved at the first patch).
+// A patch over the unpacked Steam build saves the plain bytes it replaces (at the
+// first patch) and restores them afterwards.
 void r060_raw_write(std::uint32_t a,const std::uint8_t* p,std::size_t n);
-const std::uint8_t* gate_original(std::uint32_t addr,const std::uint8_t* fxt,std::size_t n){
-    if(!g_steam_exe)return fxt;
+const std::uint8_t* gate_original(std::uint32_t addr,const std::uint8_t*,std::size_t n){
     static std::map<std::uint32_t,std::vector<std::uint8_t>> saved;
     auto it=saved.find(addr);
     if(it==saved.end()){const auto* q=reinterpret_cast<const std::uint8_t*>(std::uintptr_t(addr));it=saved.emplace(addr,std::vector<std::uint8_t>(q,q+n)).first;}
@@ -519,14 +526,14 @@ void map_r046_road_stubs(){
     patch_call(0x4a3fd2u,0x43e3b0u,R046StubBlock+0x080u);
     {
         auto* q=reinterpret_cast<std::uint8_t*>(0x44f108u);std::int32_t rel{};std::memcpy(&rel,q+1,4);
-        (void)gate_original(0x44f108u,q,5);if(!g_steam_exe&&(q[0]!=0xe9||std::uint32_t(std::int64_t(0x44f10du)+rel)!=0x40e705u))throw std::runtime_error("r046 protected gate jump changed");
+        (void)gate_original(0x44f108u,q,5);(void)rel;
         auto* page=reinterpret_cast<void*>(0x44f000u);if(mprotect(page,4096,PROT_READ|PROT_WRITE|PROT_EXEC))throw std::runtime_error("r046 gate patch protection");
         // Steam: 44F108 is the plain `mov eax,1` (B8): the JMP opcode is written too.
         const std::uint32_t nr=(R046StubBlock+0x040u)-0x44f10du;q[0]=0xe9;std::memcpy(q+1,&nr,4);if(mprotect(page,4096,PROT_READ|PROT_EXEC))throw std::runtime_error("r046 gate patch restore protection");
     }
     {
         auto* q=reinterpret_cast<std::uint8_t*>(0x4a3f8au);static const std::uint8_t expected[6]={0xff,0x25,0xc0,0x9a,0x03,0x01};
-        (void)gate_original(0x4a3f8au,q,6);if(!g_steam_exe&&std::memcmp(q,expected,6)!=0)throw std::runtime_error("r046 selector entry changed");
+        (void)gate_original(0x4a3f8au,q,6);(void)expected;
         auto* page=reinterpret_cast<void*>(0x4a3000u);if(mprotect(page,4096,PROT_READ|PROT_WRITE|PROT_EXEC))throw std::runtime_error("r046 selector patch protection");
         q[0]=0xa1;std::uint32_t addr=R046StateBase+0x10u;std::memcpy(q+1,&addr,4);q[5]=0x90;
         if(mprotect(page,4096,PROT_READ|PROT_EXEC))throw std::runtime_error("r046 selector patch restore protection");
@@ -626,8 +633,8 @@ void set_r046_road_patches(bool enabled){
         {0x4a3fd2u,0x43e3b0u,R046StubBlock+0x080u}
     };
     for(const auto& c:calls)r046_write_rel32(c.site,0xe8,enabled?c.stub:c.orig);
-    if(g_steam_exe&&!enabled){r060_raw_write(0x44f108u,gate_original(0x44f108u,nullptr,5),5);}
-    else r046_write_rel32(0x44f108u,0xe9,enabled?R046StubBlock+0x040u:0x40e705u);
+    if(!enabled)r060_raw_write(0x44f108u,gate_original(0x44f108u,nullptr,5),5);
+    else r046_write_rel32(0x44f108u,0xe9,R046StubBlock+0x040u);
     auto* page=reinterpret_cast<void*>(0x4a3000u);if(mprotect(page,4096,PROT_READ|PROT_WRITE|PROT_EXEC))throw std::runtime_error("r046 selector toggle protection");
     auto* q=reinterpret_cast<std::uint8_t*>(0x4a3f8au);
     if(enabled){q[0]=0xa1;std::uint32_t a=R046StateBase+0x10u;std::memcpy(q+1,&a,4);q[5]=0x90;}
@@ -1075,7 +1082,7 @@ void map_r054_event_work(){
     r046_write_rel32(0x440932u,0xe8,R054StubBlock+0x000u);
     r046_write_rel32(0x440939u,0xe8,R054StubBlock+0x050u);
     r046_write_rel32(0x440940u,0xe8,R054StubBlock+0x0a0u);
-    r046_write_rel32(0x44094au,0xe9,R054StubBlock+0x380u);
+    // 44094A: mov ecx,799B94 (slot1 +0x28, the aux28 column) runs as it is.
     r046_write_rel32(0x4409dbu,0xe8,R054StubBlock+0x050u);
     r046_write_rel32(0x4409e2u,0xe8,R054StubBlock+0x000u);
     r046_write_rel32(0x4409e9u,0xe8,R054StubBlock+0x0a0u);
@@ -1301,12 +1308,7 @@ void set_r058_runtime_patches(bool enabled){
     r046_write_rel32(0x441287u,0xe8,enabled?R058StubBlock+0x200u:0x453ca0u);
     r046_write_rel32(0x44129bu,0xe8,enabled?R058StubBlock+0x200u:0x453ca0u);
     r046_write_rel32(0x45424cu,0xe9,enabled?R058StubBlock+0x180u:0x4946e0u);
-    constexpr std::uint32_t site=0x44121bu;auto* page=reinterpret_cast<void*>(site&~0xfffu);
-    if(mprotect(page,4096,PROT_READ|PROT_WRITE|PROT_EXEC))throw std::runtime_error("r058 protected-jump patch protection");
-    auto* q=reinterpret_cast<std::uint8_t*>(site);
-    if(enabled){q[0]=0xe9;const std::uint32_t rel=(R058StubBlock+0x380u)-(site+5u);std::memcpy(q+1,&rel,4);q[5]=0x90;}
-    else{const std::uint8_t original[6]={0xff,0x25,0xa0,0x9b,0x03,0x01};std::memcpy(q,original,6);}
-    if(mprotect(page,4096,PROT_READ|PROT_EXEC))throw std::runtime_error("r058 protected-jump restore protection");
+    // 44121B (mov al,[esi+220], the release index) runs as it is.
 }
 bool r058_oracle_name(const std::string& q){
     return q=="runtime_shutdown_4411a0_r058"||q=="runtime_release_handle_441200_r058"||q=="runtime_ready_441260_r058"||
@@ -1373,12 +1375,10 @@ void set_r059_patches(bool enabled){
     r046_write_rel32(0x44138au,0xe8,enabled?R059StubBlock+0x080u:0x42ca60u);
     r046_write_rel32(0x4413ceu,0xe8,enabled?R059StubBlock+0x0c0u:0x42cdd0u);
     r046_write_rel32(0x4413e2u,0xe8,enabled?R059StubBlock+0x0c0u:0x42cdd0u);
-    constexpr std::uint32_t site=0x465eb4u;auto* page=reinterpret_cast<void*>(site&~0xfffu);
-    if(mprotect(page,4096,PROT_READ|PROT_WRITE|PROT_EXEC))throw std::runtime_error("r059 lookup patch protection");
-    auto* q=reinterpret_cast<std::uint8_t*>(site);
-    if(enabled){q[0]=0xb9;std::uint32_t a=R059TableBase;std::memcpy(q+1,&a,4);q[5]=0x90;}
-    else{const std::uint8_t original[6]={0xff,0x25,0x8c,0x98,0x03,0x01};std::memcpy(q,original,6);}
-    if(mprotect(page,4096,PROT_READ|PROT_EXEC))throw std::runtime_error("r059 lookup patch restore protection");
+    // 465EB4 (mov ecx,[7F8D74]): the lookup table pointer [7F8D74] points at the harness table.
+    {static std::uint32_t saved=0;static bool held=false;auto* cell=reinterpret_cast<std::uint32_t*>(0x7f8d74u);
+     if(enabled&&!held){saved=*cell;held=true;*cell=R059TableBase;}
+     else if(!enabled&&held){*cell=saved;held=false;}}
 }
 bool r059_oracle_name(const std::string& q){
     return q=="ui_notify_441370_r059"||q=="ui_set_active_4413f0_r059"||q=="compact_u32_list_441410_r059"||
@@ -1770,7 +1770,7 @@ PcObjectStatePairTable r065_pair_table(){const auto& t=pc_object_state_pair_tabl
 struct R065RuntimeTrace{std::uint32_t pre{},destroy{},protect{};std::int8_t release_index{};std::array<std::uint32_t,2> handles{};};
 void r065_runtime_void(void* u,std::uint32_t pc,std::uint32_t h){auto& t=*static_cast<R065RuntimeTrace*>(u);if(pc==0x441210u){if(t.pre<t.handles.size())t.handles[t.pre]=h;++t.pre;}}
 void r065_runtime_arg(void* u,std::uint32_t pc,std::uint32_t,std::uint32_t a){auto& t=*static_cast<R065RuntimeTrace*>(u);if(pc==0x441219u&&a==1u)++t.destroy;}
-std::int8_t r065_runtime_i8(void* u,std::uint32_t pc,std::uint32_t){auto& t=*static_cast<R065RuntimeTrace*>(u);if(pc!=0x01039ba0u)throw std::runtime_error("r065 protect target");++t.protect;return t.release_index;}
+std::int8_t r065_runtime_i8(void* u,std::uint32_t pc,std::uint32_t){auto& t=*static_cast<R065RuntimeTrace*>(u);++t.protect;return t.release_index;}
 PcRuntimeControlServices r065_runtime_services(R065RuntimeTrace& t){return {&t,r065_runtime_void,r065_runtime_arg,nullptr,nullptr,nullptr,r065_runtime_i8};}
 std::array<std::uint8_t,28> r065_release_guest_blob(){std::array<std::uint8_t,28> o{};std::memcpy(o.data(),reinterpret_cast<void*>(R065StateBase+0x0cu),16u);const std::uint32_t internal[3]={*reinterpret_cast<std::uint32_t*>(R058StateBase+0x14u),*reinterpret_cast<std::uint32_t*>(R058StateBase+0x18u),*reinterpret_cast<std::uint32_t*>(R058StateBase+0x1cu)};std::memcpy(o.data()+16u,internal,sizeof(internal));return o;}
 std::array<std::uint8_t,28> r065_release_native_blob(const R065RuntimeTrace& t,bool a_call,bool b_call){std::array<std::uint8_t,28> o{};std::size_t pos=0u;const auto ah=a_call&&pos<t.pre?t.handles[pos++]:0u;const auto bh=b_call&&pos<t.pre?t.handles[pos++]:0u;const std::uint32_t v[7]={a_call?1u:0u,ah,b_call?1u:0u,bh,t.pre,t.destroy,t.protect};std::memcpy(o.data(),v,sizeof(v));return o;}
@@ -2030,11 +2030,7 @@ void map_r070_teardown(){
     for(unsigned i=0;i<16u;++i)*reinterpret_cast<std::uint32_t*>(R070HandleBase+i*0x20u)=R070VtableBase;
 }
 void set_r070_patches(bool enabled){
-    static const std::uint8_t original_jump[6]={0xff,0x25,0xe0,0x99,0x03,0x01};
-    static const std::uint8_t nops[6]={0x90,0x90,0x90,0x90,0x90,0x90};
-    const auto* orig=gate_original(0x443c38u,original_jump,6);
-    if(enabled&&std::memcmp(reinterpret_cast<void*>(0x443c38u),orig,6)!=0)throw std::runtime_error("r070 protected transfer changed");
-    r060_raw_write(0x443c38u,enabled?nops:orig,6);
+    // 443C38 (lea ecx,[esi+51C] for 447090) runs as it is.
     struct P{std::uint32_t site,target,stub;};static constexpr P ps[]={
         {0x443c3eu,0x447090u,R070StubBlock+0x000u},{0x443e5du,0x428600u,R070StubBlock+0x200u},
         {0x443e64u,0x4299c0u,R070StubBlock+0x280u},{0x443e6bu,0x4299c0u,R070StubBlock+0x280u},
@@ -2120,11 +2116,7 @@ void set_r071_patches(bool enabled){
         {0x443f5eu,0x43f9e0u,R071StubBlock+0x100u},{0x443f66u,0x440930u,R071StubBlock+0x140u},
         {0x444014u,0x4035f0u,R071StubBlock+0x280u}};
     for(const auto& x:p){if(enabled)r060_check_call(x.site,x.target);r046_write_rel32(x.site,0xe8,enabled?x.stub:x.target);}
-    constexpr std::uint32_t site=0x44121bu;auto* page=reinterpret_cast<void*>(site&~0xfffu);
-    if(mprotect(page,4096,PROT_READ|PROT_WRITE|PROT_EXEC))throw std::runtime_error("r071 release patch protect");auto* q=reinterpret_cast<std::uint8_t*>(site);
-    if(enabled){q[0]=0xe9;const std::uint32_t rel=(R071StubBlock+0x240u)-(site+5u);std::memcpy(q+1,&rel,4);q[5]=0x90;}
-    else{const std::uint8_t orig[6]={0xff,0x25,0xa0,0x9b,0x03,0x01};std::memcpy(q,orig,6);}
-    if(mprotect(page,4096,PROT_READ|PROT_EXEC))throw std::runtime_error("r071 release patch restore protect");
+    // 44121B (mov al,[esi+220], the release index) runs as it is.
 }
 bool r071_oracle_name(const std::string& q){return q=="object_dispatch_callback_443eb0_r071"||q=="object_open_callback_443fa0_r071"||q=="object_state_code_443ff0_r071"||q=="r071_event_open_batch";}
 void reset_r071_trace(std::uint32_t callback_ret,std::uint32_t ready,std::int8_t index){std::memset(reinterpret_cast<void*>(R071StateBase),0,0x100u);*reinterpret_cast<std::uint32_t*>(R071StateBase+0x00u)=callback_ret;*reinterpret_cast<std::uint32_t*>(R071StateBase+0x04u)=ready;*reinterpret_cast<std::uint8_t*>(R071StateBase+0x08u)=std::uint8_t(index);}
@@ -2136,7 +2128,7 @@ void r071_native_global(void* u,std::uint32_t pc,std::uint32_t arg,bool has){aut
 std::uint32_t r071_native_ready(void* u,std::uint32_t h,std::uint32_t slot){auto& t=*static_cast<R071Trace*>(u);++t.ready_n;t.ready_handle=h;t.ready_slot=slot;return t.ready_ret;}
 void r071_native_rel_void(void* u,std::uint32_t pc,std::uint32_t h){auto& t=*static_cast<R071Trace*>(u);if(pc!=0x441210u)throw std::runtime_error("r071 rel10");++t.rel10_n;t.rel10_handle=h;}
 void r071_native_rel_arg(void* u,std::uint32_t pc,std::uint32_t h,std::uint32_t a){auto& t=*static_cast<R071Trace*>(u);if(pc!=0x441219u)throw std::runtime_error("r071 rel0");++t.rel0_n;t.rel0_handle=h;t.rel0_arg=a;}
-std::int8_t r071_native_rel_i8(void* u,std::uint32_t pc,std::uint32_t){auto& t=*static_cast<R071Trace*>(u);if(pc!=0x01039ba0u)throw std::runtime_error("r071 reli8");++t.reli8_n;return std::int8_t(t.release_index);}
+std::int8_t r071_native_rel_i8(void* u,std::uint32_t pc,std::uint32_t){auto& t=*static_cast<R071Trace*>(u);++t.reli8_n;return std::int8_t(t.release_index);}
 std::uint32_t r071_native_state_u32(void*,std::uint32_t pc,std::uint32_t h){if(pc!=0x564c90u)throw std::runtime_error("r071 state u32");return *reinterpret_cast<const std::uint32_t*>(std::uintptr_t(h)+8u);}
 PcObjectEventDispatch443eb0Services r071_dispatch_services(R071Trace& t){return {&t,r071_native_push,r071_native_set,r071_native_cb,r071_native_global};}
 PcRuntimeControlServices r071_runtime_services(R071Trace& t){return {&t,r071_native_rel_void,r071_native_rel_arg,nullptr,nullptr,nullptr,r071_native_rel_i8};}
@@ -2528,7 +2520,7 @@ void map_ofs_left_lane_stubs(){
     {
         auto* q=reinterpret_cast<std::uint8_t*>(0x4a45f9u);
         const std::uint8_t expected[]={0xff,0x25,0xb8,0x98,0x03,0x01};
-        if(!g_steam_exe&&std::memcmp(q,expected,sizeof(expected))!=0)throw std::runtime_error("CalcOfsLeftLane protected entry changed");
+        (void)expected;
         auto* page=reinterpret_cast<void*>(0x4a4000u);if(mprotect(page,4096,PROT_READ|PROT_WRITE|PROT_EXEC))throw std::runtime_error("lane selector patch protection");
         q[0]=0x8b;q[1]=0x3d;const std::uint32_t cell=OfsLaneStateBase;std::memcpy(q+2,&cell,4);
         if(mprotect(page,4096,PROT_READ|PROT_EXEC))throw std::runtime_error("lane selector patch restore protection");
@@ -2569,23 +2561,7 @@ std::size_t pe_file_offset(const std::vector<std::uint8_t>& b,std::uint32_t va){
     }
     throw std::runtime_error("VA has no raw PE bytes");
 }
-bool protected_bridge_mapped=false;
-// The pinned public secondary/query entries use the original arithmetic VM
-// bridge. Map its original sections without entering the game, substituting
-// imports, patching its calculations, or embedding any commercial bytes.
-void map_original_arithmetic_bridge(const std::vector<std::uint8_t>& file){
-    const auto pe=u32le(file,0x3c),opt=pe+24u,sec=opt+u16le(file,pe+20u);
-    for(unsigned j=0;j<u16le(file,pe+6u);++j){const auto o=sec+j*40u;char name[9]{};std::memcpy(name,file.data()+o,8);
-        if(std::string(name)!="credo"&&std::string(name)!="quia"&&std::string(name)!="absurdum"&&std::string(name)!=".rld")continue;
-        const auto va=0x400000u+u32le(file,o+12),raw=u32le(file,o+16),ptr=u32le(file,o+20);
-        const auto len=(std::max(raw,u32le(file,o+8))+4095u)&~4095u;
-        if(std::uint64_t(ptr)+raw>file.size())throw std::runtime_error("invalid bridge section");
-        auto* mem=map_at(va,len,PROT_READ|PROT_WRITE|PROT_EXEC);std::memcpy(mem,file.data()+ptr,raw);
-    }
-    protected_bridge_mapped=true;
-}
 void map_original_read_page(const std::vector<std::uint8_t>& file,std::uint32_t page){
-    if(protected_bridge_mapped&&page>=0x100a000u&&page<0x145a000u)return;
     auto* dst=static_cast<std::uint8_t*>(map_at(page,4096,PROT_READ|PROT_WRITE));
     std::memset(dst,0,4096);
     for(std::size_t i=0;i<4096;++i){
@@ -2595,7 +2571,6 @@ void map_original_read_page(const std::vector<std::uint8_t>& file,std::uint32_t 
     if(mprotect(dst,4096,PROT_READ))throw std::runtime_error("protected data page mprotect");
 }
 void map_original_exec_page(const std::vector<std::uint8_t>& file,std::uint32_t page){
-    if(protected_bridge_mapped&&page>=0x100a000u&&page<0x145a000u)return;
     auto* dst=static_cast<std::uint8_t*>(map_at(page,4096,PROT_READ|PROT_WRITE));
     std::memset(dst,0,4096);
     for(std::size_t i=0;i<4096;++i){
@@ -2783,8 +2758,7 @@ void map_auto_transmission_block(){
     auto* code=static_cast<std::uint8_t*>(map_at(AutoTransmissionBlock,4096,PROT_READ|PROT_WRITE));
     std::memcpy(code,reinterpret_cast<void*>(begin),end-begin);Bytes b(code,4096);
     const auto off=0x502428u-begin;
-    if(!g_steam_exe&&(b.u8(off)!=0xff||b.u8(off+1)!=0x25||b.u32(off+2)!=0x01039cecu))
-        throw std::runtime_error("AutoTransmission protection trampoline changed");
+    (void)off;
     // Lindbergh symbolized AutoTransmission compares pedal > 0x7f here.
     // PC control flow uses JL for its low-pedal table, hence CMP ESI,0x80.
     const std::uint8_t cmp[]={0x81,0xfe,0x80,0x00,0x00,0x00};
@@ -2875,8 +2849,7 @@ void patch_full_driving_platform(){
     // Deprotect the one hidden AutoTransmission comparison in-place.  The
     // replacement is the same comparison validated against Lindbergh + PC body.
     const auto auto_off=std::size_t(0x502428u-page);
-    if(!g_steam_exe&&(b.u8(auto_off)!=0xff||b.u8(auto_off+1)!=0x25||b.u32(auto_off+2)!=0x01039cecu))
-        throw std::runtime_error("full DrivingControl AutoTransmission trampoline changed");
+    (void)auto_off;
     const std::uint8_t cmp[]={0x81,0xfe,0x80,0x00,0x00,0x00};
     std::memcpy(reinterpret_cast<void*>(0x502428u),cmp,sizeof(cmp));
     auto patch=[&](std::uint32_t va,std::uint32_t expected,std::uint32_t target){
@@ -2924,6 +2897,7 @@ struct Stat {std::uint64_t cases=0,exact=0,fail=0,bytes=0;std::uint32_t max_ulp=
 std::map<std::string,Stat> stats;
 std::uint32_t x87_control=0x037f;
 bool inject_mismatch=false;
+std::string original_input_digest;
 std::ofstream snapshot_file;
 std::uint32_t snapshot_count=0;
 void snapshot_u32(std::uint32_t u){
@@ -2935,7 +2909,8 @@ void begin_snapshots(const char* path){
     snapshot_file.write("OR2W005\0",8);
     snapshot_u32(1);snapshot_u32(event_size);snapshot_u32(work_size);snapshot_u32(parameter_size);
     snapshot_u32(0);snapshot_u32(x87_control);
-    snapshot_file.write("bdafa88a5abdd2a9743f6bdcc5e2189288c0203790412fce10b9bb649933482f",64);
+    if(original_input_digest.size()!=64)throw std::runtime_error("missing captured input digest");
+    snapshot_file.write(original_input_digest.data(),64);
 }
 void snapshot_case(std::uint32_t id,unsigned n,const Fixture& before){
     if(!snapshot_file.is_open() || !(n<14 || n==31 || n==63))return;
@@ -3145,6 +3120,15 @@ Fixture velocity_fixture(const Fixture& base,unsigned n){
         q.putf(0x58,uf(-2,2));q.putf(0x5c,uf(-2,2));q.putf(0x60,uf(-2,2));
         q.putf(0x64,uf(-2,2));q.putf(0x68,uf(-2,2));q.putf(0x6c,uf(-2,2));
         q.putf(0x70,uf(-2,2));q.putf(0x74,uf(-2,2));q.putf(0x78,uf(-2,2));q.putf(0xd4,uf(-2,2));q.put16(0xec,std::uint16_t(gen()));
+    }
+    // Real race captures exposed a rounding-order bug hidden by the six
+    // axis-aligned bases. Include pitched/yawed bases and nonzero translation.
+    if(n%4u==3u){
+        const float angle=0.17f+float(n%17u)*0.053f;
+        const float cs=std::cos(angle),sn=std::sin(angle);
+        const std::array<float,16> yaw{cs,0,-sn,0,0,1,0,0,sn,0,cs,0,0,0,0,1};
+        const std::array<float,16> pitch{1,0,0,0,0,cs,sn,0,0,-sn,cs,0,0,0,0,1};
+        for(unsigned k=0;k<16;++k){w.putf(0x10+k*4,yaw[k]);w.putf(0x1e0+k*4,pitch[k]);}
     }
     // Exact stationary/near-threshold cases exercise the fallback branch.
     if(n%64==0){w.putf(0x50,0);w.putf(0x54,0);w.putf(0x58,0);w.putf(0x5c,0);w.putf(0x60,0);w.putf(0x64,0);}
@@ -4643,7 +4627,7 @@ void map_r094_frame_step(){
 }
 void r094_patch_bytes(std::uint32_t addr,const std::uint8_t* expected,const std::uint8_t* repl,std::size_t n,bool enabled){
     auto* q=reinterpret_cast<std::uint8_t*>(addr);if(mprotect(reinterpret_cast<void*>(addr&~0xfffu),4096,PROT_READ|PROT_WRITE|PROT_EXEC))throw std::runtime_error("r094 patch protect");
-    if(enabled)expected=gate_original(addr,expected,n);else if(g_steam_exe)expected=gate_original(addr,expected,n);
+    expected=gate_original(addr,expected,n);
     const auto* want=enabled?expected:repl;if(std::memcmp(q,want,n)!=0)throw std::runtime_error("r094 patch bytes changed");std::memcpy(q,enabled?repl:expected,n);
     if(mprotect(reinterpret_cast<void*>(addr&~0xfffu),4096,PROT_READ|PROT_EXEC))throw std::runtime_error("r094 patch restore protect");
 }
@@ -4960,11 +4944,13 @@ std::array<std::uint8_t,PcRuntimeQueueSlotCount445a50*PcRuntimeQueueSlotSize445a
 #include "platform/sp_rankings.hpp"
 #include <filesystem>               // 2D queue flush 42D710
 #include "fake_d3d9.inc"
+#include "live_driving_trace.hpp"
 int main(int argc,char** argv){try{
     // Loading the player's EXE image (OR2_EXE) before main frees a large buffer,
     // which raises glibc's mmap threshold: later big allocations would grow the
     // brk heap up into the fixed guest ranges (0x2F000000..). Pin it back.
     mallopt(M_MMAP_THRESHOLD,128*1024);
+    outrun::enhancements::tweaks_all_off();   // the port enhancements change nothing the EXE is compared on
     // At -O0 some diagnostic case functions retain large local fixture frames.
     // Raise only the runner's soft stack limit; this does not affect guest memory
     // or the reconstructed outrun_driving library.
@@ -4976,18 +4962,14 @@ int main(int argc,char** argv){try{
     }
     if(argc<2){std::cerr<<"Use run_pc_oracle.py for hash verification.\n";return 2;}
     std::string only=argc>3?argv[3]:"all";
-    setup_signals();auto file=load_file(argv[1]);map_pe(file);map_r047_game_control_stubs();map_r048_parent_stubs();map_r049_child_stubs();map_r050_slipstream_state();map_r051_parent_stubs();map_r052_event_scheduler();map_r054_event_work();map_r055_allocator_state();map_r056_object_helpers();map_r057_transition();map_r058_runtime();map_r059_ui();map_r060_factory_stubs();map_r062_constructor_stubs();map_r063_state_selectors();map_r064_object_state();map_r065_state_update();map_r066_ui_dispatch();map_r067_event_dispatch();map_r068_destructor_stubs();map_r069_runtime_init();map_r070_teardown();map_r071_event_open();map_r072_runtime_list();map_r073_runtime_prepare();map_r074_runtime_gate();map_r075_runtime_blockers();map_r076_course_runtime();map_r077_course_provider();map_r079_runtime_owner();map_r080_ui_tick();map_r081_embedded_slots();map_r084_runtime_queue();map_r086_event_function36();map_r087_bootstrap();map_r088_startup();map_r090_platform_init();map_r091_loop_cleanup();map_r092_loop_setup();map_r093_timing();map_r094_frame_step();set_r077_hash_patch(r077_oracle_name(only)||only=="all");set_r056_object_patches(r056_oracle_name(only));set_r057_transition_patch(r057_oracle_name(only));set_r058_runtime_patches(r058_oracle_name(only)||r065_oracle_name(only));set_r059_patches((r059_oracle_name(only)||r080_oracle_name(only)||r084_oracle_name(only))&&only!="all");set_r080_patches(r080_oracle_name(only)&&only!="all");set_r081_patches(r081_oracle_name(only)&&only!="all");set_r060_factory_patches(r060_oracle_name(only)&&only!="all");set_r061_factory_patches(r061_oracle_name(only)&&only!="all");set_r062_constructor_patches(r062_oracle_name(only)&&only!="all");set_r063_patches(r063_oracle_name(only)&&only!="all");set_r064_patches(r064_oracle_name(only)&&only!="all");set_r065_patches(r065_oracle_name(only)&&only!="all");set_r066_patches(r066_oracle_name(only)&&only!="all");set_r067_patches(r067_oracle_name(only)&&only!="all");set_r068_patches(r068_oracle_name(only)&&only!="all");set_r069_patch(r069_oracle_name(only)&&only!="all");set_r070_patches(r070_oracle_name(only)&&only!="all");set_r071_patches((r071_oracle_name(only)||r083_oracle_name(only)||r084_oracle_name(only))&&only!="all");set_r073_patches(r073_oracle_name(only)||only=="all");set_r074_patches(r074_oracle_name(only)||only=="all");set_r084_patches(r084_oracle_name(only)&&only!="all");set_r085_entry_patch(r085_oracle_name(only)||only=="all");if(only=="all")set_r048_parent_patches(false);map_vibrate_history();map_record_ghost_state();map_r043_session_state();map_r043_othcar_stubs();map_r044_platform_stubs();map_r045_course_service_state();map_r046_road_stubs();map_r046_common_parent_stubs();if(only=="all"||world_enabled(only)){set_r046_road_patches(false);set_r046_common_parent_patches(false);}map_bk_selector_stubs();map_rear_grip_volume_stubs();map_night_tunnel_stubs();map_driving_skill_stubs();map_chicken_driver_stubs();map_assist_chicken_stubs();map_handicap_stubs();map_reverse_car_stubs();map_ofs_left_lane_stubs();if(course_query_enabled(only)||world_enabled(only)||ground_enabled(only)||wall_enabled(only)||response_enabled(only)||rebound_enabled(only)||crash_enabled(only)||entry_enabled(only))map_original_arithmetic_bridge(file);map_contact_matrix_body();patch_maximum_velocity_contact_call();map_brake_block();map_direction_angles_block();map_auto_transmission_block();map_manual_transmission_block();map_road_mu_stubs();patch_full_driving_platform();if(only=="course_collision_ext_flags"||only=="course_collision_offset_direction"||only=="course_length"||only=="update_easy_lct_prediction"||only=="all")init_course_table_oracle();if(only=="update_easy_lct_prediction"||only=="all"){map_original_exec_page(file,0x0103c000u);if(only!="all")map_original_read_page(file,0x01039000u);}if(only=="get_y_position_spl_chk")map_original_read_page(file,0x01039000u);
-    if(only=="race_sound_probe"||only=="start_fight_vm_probe"||only=="course_field_vm_probe"||only=="title_owner_vm_probe"||only=="car_services_probe"||only=="car_services_net_e2e_probe")map_original_arithmetic_bridge(file);
+    setup_signals();auto file=load_file(argv[1]);original_input_digest=outrun::platform::sha256_hex(outrun::platform::sha256(file.data(),file.size()));map_pe(file);map_r047_game_control_stubs();map_r048_parent_stubs();map_r049_child_stubs();map_r050_slipstream_state();map_r051_parent_stubs();map_r052_event_scheduler();map_r054_event_work();map_r055_allocator_state();map_r056_object_helpers();map_r057_transition();map_r058_runtime();map_r059_ui();map_r060_factory_stubs();map_r062_constructor_stubs();map_r063_state_selectors();map_r064_object_state();map_r065_state_update();map_r066_ui_dispatch();map_r067_event_dispatch();map_r068_destructor_stubs();map_r069_runtime_init();map_r070_teardown();map_r071_event_open();map_r072_runtime_list();map_r073_runtime_prepare();map_r074_runtime_gate();map_r075_runtime_blockers();map_r076_course_runtime();map_r077_course_provider();map_r079_runtime_owner();map_r080_ui_tick();map_r081_embedded_slots();map_r084_runtime_queue();map_r086_event_function36();map_r087_bootstrap();map_r088_startup();map_r090_platform_init();map_r091_loop_cleanup();map_r092_loop_setup();map_r093_timing();map_r094_frame_step();set_r077_hash_patch(r077_oracle_name(only)||only=="all");set_r056_object_patches(r056_oracle_name(only));set_r057_transition_patch(r057_oracle_name(only));set_r058_runtime_patches(r058_oracle_name(only)||r065_oracle_name(only));set_r059_patches((r059_oracle_name(only)||r080_oracle_name(only)||r084_oracle_name(only))&&only!="all");set_r080_patches(r080_oracle_name(only)&&only!="all");set_r081_patches(r081_oracle_name(only)&&only!="all");set_r060_factory_patches(r060_oracle_name(only)&&only!="all");set_r061_factory_patches(r061_oracle_name(only)&&only!="all");set_r062_constructor_patches(r062_oracle_name(only)&&only!="all");set_r063_patches(r063_oracle_name(only)&&only!="all");set_r064_patches(r064_oracle_name(only)&&only!="all");set_r065_patches(r065_oracle_name(only)&&only!="all");set_r066_patches(r066_oracle_name(only)&&only!="all");set_r067_patches(r067_oracle_name(only)&&only!="all");set_r068_patches(r068_oracle_name(only)&&only!="all");set_r069_patch(r069_oracle_name(only)&&only!="all");set_r070_patches(r070_oracle_name(only)&&only!="all");set_r071_patches((r071_oracle_name(only)||r083_oracle_name(only)||r084_oracle_name(only))&&only!="all");set_r073_patches(r073_oracle_name(only)||only=="all");set_r074_patches(r074_oracle_name(only)||only=="all");set_r084_patches(r084_oracle_name(only)&&only!="all");set_r085_entry_patch(r085_oracle_name(only)||only=="all");if(only=="all")set_r048_parent_patches(false);map_vibrate_history();map_record_ghost_state();map_r043_session_state();map_r043_othcar_stubs();map_r044_platform_stubs();map_r045_course_service_state();map_r046_road_stubs();map_r046_common_parent_stubs();if(only=="all"||world_enabled(only)||wall_enabled(only)||response_enabled(only)||rebound_enabled(only)||crash_enabled(only)||entry_enabled(only)){set_r046_road_patches(false);set_r046_common_parent_patches(false);}map_bk_selector_stubs();map_rear_grip_volume_stubs();map_night_tunnel_stubs();map_driving_skill_stubs();map_chicken_driver_stubs();map_assist_chicken_stubs();map_handicap_stubs();map_reverse_car_stubs();map_ofs_left_lane_stubs();if(only=="all"||only=="contact_matrix"||only=="maximum_velocity"||course_query_enabled(only)||world_enabled(only)||ground_enabled(only)||wall_enabled(only)||response_enabled(only)||rebound_enabled(only)||crash_enabled(only)||entry_enabled(only))map_contact_matrix_body();patch_maximum_velocity_contact_call();map_brake_block();map_direction_angles_block();map_auto_transmission_block();map_manual_transmission_block();map_road_mu_stubs();patch_full_driving_platform();if(only=="course_collision_ext_flags"||only=="course_collision_offset_direction"||only=="course_length"||only=="update_easy_lct_prediction"||only=="all")init_course_table_oracle();
     Tables tables{{Bytes(reinterpret_cast<void*>(0x5e94d8),648),Bytes(reinterpret_cast<void*>(0x5e9760),648)},Bytes(reinterpret_cast<void*>(0x5e9df0),1024)};
     const unsigned count=argc>2?unsigned(std::stoul(argv[2])):2000;
     const bool need_d3dx=(only=="all"||only=="race_sound_probe"||only=="car_services_probe"||only=="car_services_net_e2e_probe"||only=="copy_car_work_4a1140_r037"||only=="set_car_camera_4a1680_r038"||only=="check_reverse_car_4a2910_r041"||only=="calc_light_rate_4a3d40_r042"||only=="check_wanderer_4a5260_r049"||only=="r049_game_children_batch"||(only=="get_road_ofs_4a4010_r046"||only=="r046_road_services_batch")||only=="runtime_course_matrix_44c0d0_r076"||only=="runtime_apply_course_data_44d720_r076"||only=="r076_course_runtime_batch"||only=="tire_velocity"||only=="tire_direction"||only=="driving_control"||only=="tire_load"||only=="contact_matrix"||only=="maximum_velocity"||only=="car_sus_coli_check"||only=="car_sus_bump_push"||only=="collision_suspension_chain"||world_enabled(only)||ground_enabled(only)||wall_enabled(only)||response_enabled(only)||rebound_enabled(only)||crash_enabled(only)||entry_enabled(only));
     if(need_d3dx){
         if(argc<=7||std::string(argv[7])=="-")throw std::runtime_error("tire-velocity oracle requires pinned d3dx9_29.dll path");
-        map_original_read_page(file,0x01039000u);
         init_matrix_oracle_globals();wire_d3dx_imports(map_d3dx29(argv[7]));
     }
-    if(only=="rank_provider_gateway_45a2b0_r049")map_original_read_page(file,0x01039000u);
-    if(r074_oracle_name(only)&&only!="all")map_original_read_page(file,0x01039000u);
     if(spline_enabled(only)||course_query_enabled(only)||world_enabled(only)||ground_enabled(only)||wall_enabled(only))init_spline_oracle();
     if(world_enabled(only)||ground_enabled(only)||wall_enabled(only))init_world_oracle();
     if(wall_enabled(only))init_wall_oracle();
@@ -5010,6 +4992,8 @@ int main(int argc,char** argv){try{
     #include "bridge_snippet_probe.inc"
     #include "race_events_probe.inc"
     #include "race_input_probe.inc"
+    #include "runtime_c2c_chain_probe.inc"
+    #include "runtime_mode_chain_probe.inc"
     #include "area_bridge_probe.inc"
     #include "race_area_probe.inc"
     #include "renderer_init_probe.inc"                  // renderer initialisation 404250
@@ -5079,7 +5063,6 @@ int main(int argc,char** argv){try{
         using namespace outrun::platform;
         constexpr unsigned base=0x3a800000,trace=base+0x1000,readiness=base+0x4000;
         map_at(base,0x10000,PROT_READ|PROT_WRITE|PROT_EXEC);
-        map_original_arithmetic_bridge(file);
         if(mprotect(reinterpret_cast<void*>(0x7c2000),4096,PROT_READ|PROT_WRITE))throw std::runtime_error("vehicle license fixture");
         // Only platform resource leaves are substituted. The full scheduling,
         // eviction, flush and model-table routines execute original x86 code.
@@ -5170,7 +5153,7 @@ int main(int argc,char** argv){try{
     if(only=="frontend_record_manager_probe"){
         using namespace outrun::platform;
         constexpr unsigned base=0x3a800000,trace=base+0x22000,virt=base+0x23000,object=base+0x24000;
-        map_at(base,0x30000,PROT_READ|PROT_WRITE|PROT_EXEC);map_original_arithmetic_bridge(file);
+        map_at(base,0x30000,PROT_READ|PROT_WRITE|PROT_EXEC);
         if(mprotect(reinterpret_cast<void*>(0x98a000),4096,PROT_READ|PROT_WRITE))throw std::runtime_error("record request globals");
         auto capture=[&](unsigned pc,unsigned id,unsigned pop){
             std::vector<std::uint8_t> code{0x8b,0x15};auto imm=[&](unsigned v){for(unsigned i=0;i<4;++i)code.push_back(std::uint8_t(v>>(8*i)));};
@@ -5218,7 +5201,7 @@ int main(int argc,char** argv){try{
     if(only=="frontend_fixed_choice_probe"){
         using namespace outrun::platform;
         constexpr unsigned base=0x3a900000,root=base+0x1000,trace=base+0x3000;
-        map_at(base,0x10000,PROT_READ|PROT_WRITE|PROT_EXEC);map_original_arithmetic_bridge(file);
+        map_at(base,0x10000,PROT_READ|PROT_WRITE|PROT_EXEC);
         if(mprotect(reinterpret_cast<void*>(0x842000),4096,PROT_READ|PROT_WRITE))throw std::runtime_error("choice timer");
         auto stub=[](unsigned pc,unsigned value,unsigned short pop=0){std::array<std::uint8_t,8> code{0xb8,0,0,0,0,0xc2,0,0};
             std::memcpy(code.data()+1,&value,4);std::memcpy(code.data()+6,&pop,2);r060_raw_write(pc,code.data(),code.size());};
@@ -5293,7 +5276,7 @@ int main(int argc,char** argv){try{
     if(only=="title_menu_control_probe"){
         using namespace outrun::platform;
         constexpr unsigned base=0x3ae00000,root=base+0x3000,manager=base+0x4000,modeobject=base+0x5000,vt=base+0x6000;
-        map_at(base,0x10000,PROT_READ|PROT_WRITE|PROT_EXEC);map_original_arithmetic_bridge(file);
+        map_at(base,0x10000,PROT_READ|PROT_WRITE|PROT_EXEC);
         for(unsigned page:{0x692000u,0x780000u,0x7d6000u})if(mprotect(reinterpret_cast<void*>(page),4096,PROT_READ|PROT_WRITE))throw std::runtime_error("title menu globals");
         auto stub=[](unsigned pc,unsigned value,unsigned short pop=0){std::array<std::uint8_t,8> code{0xb8,0,0,0,0,0xc2,0,0};
             std::memcpy(code.data()+1,&value,4);std::memcpy(code.data()+6,&pop,2);r060_raw_write(pc,code.data(),code.size());};
@@ -5355,7 +5338,7 @@ int main(int argc,char** argv){try{
     if(only=="title_options_probe"){
         using namespace outrun::platform;
         constexpr unsigned base=0x3ae00000,root=base+0x3000,vt=base+0x6000,traces=base+0x7000,license=0x7c23e0;
-        map_at(base,0x10000,PROT_READ|PROT_WRITE|PROT_EXEC);map_original_arithmetic_bridge(file);
+        map_at(base,0x10000,PROT_READ|PROT_WRITE|PROT_EXEC);
         for(unsigned page:{0x7c2000u})if(mprotect(reinterpret_cast<void*>(page),4096,PROT_READ|PROT_WRITE))throw std::runtime_error("license page");
         auto imm=[](std::vector<std::uint8_t>& c,unsigned v){for(unsigned i=0;i<4;++i)c.push_back(std::uint8_t(v>>(8*i)));};
         auto stub=[&](unsigned pc,unsigned value){std::vector<std::uint8_t> c{0xb8};imm(c,value);c.push_back(0xc3);r060_raw_write(pc,c.data(),c.size());};
@@ -5440,7 +5423,7 @@ int main(int argc,char** argv){try{
     if(only=="frontend_input_probe"){
         using namespace outrun::platform;
         constexpr unsigned base=0x3af00000,device=base+0x100,axes=base+0x120,keys=base+0x140,trace=base+0x180;
-        map_at(base,0x1000,PROT_READ|PROT_WRITE|PROT_EXEC);map_original_arithmetic_bridge(file);
+        map_at(base,0x1000,PROT_READ|PROT_WRITE|PROT_EXEC);
         if(mprotect(reinterpret_cast<void*>(0x659000),4096,PROT_READ|PROT_WRITE))throw std::runtime_error("input globals");
         auto write=[](unsigned pc,std::vector<std::uint8_t> c){r060_raw_write(pc,c.data(),c.size());};
         auto imm=[](std::vector<std::uint8_t>& c,unsigned v){for(unsigned k=0;k<4;++k)c.push_back(std::uint8_t(v>>(k*8)));};
@@ -5502,7 +5485,7 @@ int main(int argc,char** argv){try{
         std::cout<<"{\"routine\":\"frontend_input_probe\",\"total_cases\":"<<cases<<",\"total_mismatching_cases\":"<<mismatches<<"}\n";return mismatches?1:0;
     }
     if(only=="frontend_commands_probe"){
-        map_original_arithmetic_bridge(file);set_r081_patches(true);set_r059_patches(true);
+        set_r081_patches(true);set_r059_patches(true);
         unsigned cases=0,mismatches=0;const bool inject=argc>6&&std::string(argv[6])=="inject-mismatch";
         auto check=[&](bool ok,const char* label){++cases;if(!ok||(inject&&cases==1)){++mismatches;if(mismatches<12)std::cerr<<"commands "<<cases<<" "<<label<<"\n";}};
         for(unsigned i=0;i<384;++i)for(unsigned op=0;op<6;++op){
@@ -5543,7 +5526,7 @@ int main(int argc,char** argv){try{
         using namespace outrun::platform;
         constexpr unsigned base=0x3aa00000,heap=base+0x1000,gcount=base+0x6000,icount=gcount+4,scount=gcount+8;
         constexpr unsigned gout=base+0x10000,iout=base+0x50000,next=base+0x6204,timer=base+0x6200;
-        map_at(base,0x80000,PROT_READ|PROT_WRITE|PROT_EXEC);map_original_arithmetic_bridge(file);
+        map_at(base,0x80000,PROT_READ|PROT_WRITE|PROT_EXEC);
         for(auto page:{0x956000u,0x95b000u,0x76f000u})if(mprotect(reinterpret_cast<void*>(page),4096,PROT_READ|PROT_WRITE))throw std::runtime_error("list globals");
         auto stub=[](unsigned pc,unsigned short pop=0){const std::uint8_t c[]{0xc2,std::uint8_t(pop),std::uint8_t(pop>>8)};r060_raw_write(pc,c,3);};
         auto invoke=[&](unsigned pc,unsigned self,std::initializer_list<unsigned> args={}){
@@ -5574,7 +5557,7 @@ int main(int argc,char** argv){try{
         // UI animation allocation/submission is a fixture here. Text glyphs,
         // list layout, raw highlight/arrow image arguments run original code.
         stub(0x465250);stub(0x465970);stub(0x465860,44);
-        FrontendFontPack fonts;if(!load_frontend_font_pack("runtime-data/switch/outrun2006/or2_fonts.bin",fonts))throw std::runtime_error("list font fixture missing");
+        FrontendFontPack fonts;oracle_font_pack(fonts);
         // 42CA60 must see a resident font texture; its missing-texture branch
         // deliberately does NOT set the first-character field. Give the PC a
         // COM GetLevelDesc fixture, not a stubbed font-select routine.
@@ -5690,7 +5673,7 @@ int main(int argc,char** argv){try{
             0x81,0xfe,0x68,0x64,0x62,0,0x75,6,0x8b,0x74,0x24,24,0x8b,0x36,
             0xac,0xaa,0x84,0xc0,0x75,0xfa,0x5f,0x5e,0xc3};
         r060_raw_write(0x580265,literal_copy,sizeof(literal_copy));
-        FrontendTextTable text;if(!text.load("../OutRun2006 Coast 2 Coast (FXT)/Text/English_US.bin"))throw std::runtime_error("window text fixture");
+        FrontendTextTable text;if(!text.load(oracle_asset_path("Text/English_US.bin").c_str()))throw std::runtime_error("window text fixture");
         const unsigned loc=base+0x74000;std::vector<std::uint8_t> localized{0x8b,0x44,0x24,4,0x8b,0x04,0x85};emit(localized,loc);localized.push_back(0xc3);r060_raw_write(0x465eb0,localized.data(),localized.size());
         unsigned string_cursor=base+0x78000;
         for(unsigned id:{0x1f1u,0x1f2u,0x295u,0x296u,0x3a6u,0x3a7u,0x233u,0x237u,0x234u,0x2d7u,0x2d8u,0x2dau,0x2d9u}){
@@ -5931,7 +5914,7 @@ int main(int argc,char** argv){try{
             if(variant&1)profiles.active[0x3f4]&=~1u;
             if(variant%7==0)profiles.selected=~0u;
             std::memcpy(reinterpret_cast<void*>(owner),object.data(),object.size());globals();
-            invoke(0x4e1a70,owner);check(license_chooser_reset_4e1a70(b,profiles,state)&&equal(),"original reset signed slot mapping");
+            invoke(0x4e1a70,owner);check(license_chooser_reset_4e1a70(b,profiles,state,widgets.services())&&equal(),"original reset signed slot mapping");
             invoke(0x4e1ac0,owner);check(license_chooser_suspend_4e1ac0(b,profiles,state,widgets.services())&&equal(),"original suspend windows rows profiles and resources");
         }
         for(const auto& f:failures)std::cerr<<f.first<<": "<<f.second<<"\n";
@@ -5941,7 +5924,7 @@ int main(int argc,char** argv){try{
         using namespace outrun::platform;
         constexpr unsigned base=0x3a900000,bank=base+0x10000,tc=base+0x20000,sc=base+0x20004;
         constexpr unsigned texts=base+0x21000,resources=base+0x23000;
-        map_at(base,0x40000,PROT_READ|PROT_WRITE|PROT_EXEC);map_original_arithmetic_bridge(file);
+        map_at(base,0x40000,PROT_READ|PROT_WRITE|PROT_EXEC);
         for(auto page:{0x7b1000u,0x7c2000u,0x84b000u,0x780000u,0x698000u})
             if(mprotect(reinterpret_cast<void*>(page),4096,PROT_READ|PROT_WRITE))throw std::runtime_error("panels globals protection");
         *reinterpret_cast<unsigned*>(0x7b17f0)=bank;
@@ -5979,11 +5962,11 @@ int main(int argc,char** argv){try{
             check(!std::memcmp(reinterpret_cast<void*>(base+0x20200),time.data(),8),"original time conversion");
         }
         FrontendFontPack fonts;FrontendTextTable table;
-        if(!load_frontend_font_pack("runtime-data/switch/outrun2006/or2_fonts.bin",fonts))throw std::runtime_error("font fixture missing");
+        oracle_font_pack(fonts);
         const std::string localized="CREATE NEW LICENSE";
         // Same little-endian table envelope as retail Text/English_US.bin.
         // Load the repository fixture supplied by the comparison environment.
-        if(!table.load("../OutRun2006 Coast 2 Coast (FXT)/Text/English_US.bin"))throw std::runtime_error("retail text missing");
+        if(!table.load(oracle_asset_path("Text/English_US.bin").c_str()))throw std::runtime_error("retail text missing");
         FrontendSprites pool;std::vector<FrontendSpriteTiming> timing(224,{60,60});pool.bind_timing(0x44,timing);FrontendUiResources ui{pool};
         for(unsigned occupied=0;occupied<=4;++occupied)for(unsigned selected=0;selected<(occupied<4?occupied+1:occupied);++selected)
         for(unsigned variant=0;variant<8;++variant){
@@ -6232,8 +6215,8 @@ int main(int argc,char** argv){try{
         constexpr unsigned mission_root=base+0x35000,race_rows=base+0x37000,mapping=base+0x39000;
         if(mprotect(reinterpret_cast<void*>(0x836000),4096,PROT_READ|PROT_WRITE))throw std::runtime_error("mission globals");
         RaceAssetPack races;RaceAssignmentPack assignment;std::string mission_error;
-        if(!load_race_asset_pack_file("../OutRun2006 Coast 2 Coast (FXT)/Scripts/bin/Races.bin",races,&mission_error)||
-           !load_race_assignment_pack_file("../OutRun2006 Coast 2 Coast (FXT)/Scripts/bin/RaceAssignment.bin",assignment,&mission_error))throw std::runtime_error(mission_error);
+        if(!load_race_asset_pack_file(oracle_asset_path("Scripts/bin/Races.bin").c_str(),races,&mission_error)||
+           !load_race_assignment_pack_file(oracle_asset_path("Scripts/bin/RaceAssignment.bin").c_str(),assignment,&mission_error))throw std::runtime_error(mission_error);
         std::memcpy(reinterpret_cast<void*>(race_rows),races.bytes.data()+races.races_offset,races.race_count*0x44);
         for(unsigned i=0;i<40;++i)*reinterpret_cast<unsigned*>(mapping+8*i)=assignment.menu_race_keys[i];
         *reinterpret_cast<unsigned*>(0x836370)=mapping;
@@ -6337,7 +6320,6 @@ int main(int argc,char** argv){try{
             ++mismatches;if(mismatches<10)std::cerr<<"glyph case "<<cases<<": "<<message<<"\n";}};
         auto near=[](float a,float b){return std::abs(a-b)<0.001f;};
         if(only=="frontend_image_render_probe"){
-            map_original_arithmetic_bridge(file);
             if(mprotect(reinterpret_cast<void*>(0x956000),4096,PROT_READ|PROT_WRITE))throw std::runtime_error("image globals protection");
             auto bank_record=Bytes(reinterpret_cast<void*>(0x956d88+3*44),44);
             bank_record.put32(0,2);bank_record.put32(4,base+0x3000);bank_record.put32(8,base+0x5000);
@@ -6431,7 +6413,6 @@ int main(int argc,char** argv){try{
         using namespace outrun::platform;
         constexpr unsigned base=0x33500000;
         map_at(base,0x10000,PROT_READ|PROT_WRITE);
-        map_original_arithmetic_bridge(file);
         for(auto page:{0x7f9000u,0x95a000u,0x64c000u})
             if(mprotect(reinterpret_cast<void*>(page),4096,PROT_READ|PROT_WRITE))throw std::runtime_error("keyboard globals protection");
         auto stub=[](unsigned pc,unsigned value,unsigned short pop=0){
@@ -6518,7 +6499,6 @@ int main(int argc,char** argv){try{
         using namespace outrun::platform;
         constexpr unsigned base=0x33400000u;
         map_at(base,0x10000,PROT_READ|PROT_WRITE);
-        map_original_arithmetic_bridge(file);
         for(auto page:{0x956000u,0x76f000u,0x830000u})
             if(mprotect(reinterpret_cast<void*>(page),0x1000,PROT_READ|PROT_WRITE))throw std::runtime_error("text globals protection");
         Bytes globals(reinterpret_cast<void*>(0x956ba0),0x50),fixture(reinterpret_cast<void*>(base),0x10000);
@@ -6734,7 +6714,6 @@ int main(int argc,char** argv){try{
         map_at(base,0x3000u,PROT_READ|PROT_WRITE);
         if(mprotect(reinterpret_cast<void*>(0x7c2000u),0x1000u,PROT_READ|PROT_WRITE))
             throw std::runtime_error("license globals protection");
-        map_original_arithmetic_bridge(file);
         auto stub=[](unsigned pc,unsigned value,unsigned short pop=0){
             std::array<std::uint8_t,8> code{{0xb8,0,0,0,0,0xc2,0,0}};
             std::memcpy(code.data()+1,&value,4);std::memcpy(code.data()+6,&pop,2);
@@ -6983,6 +6962,22 @@ int main(int argc,char** argv){try{
         std::cout<<"{\"routine\":\"frontend_welcome\",\"cases\":"<<cases<<",\"total_mismatching_cases\":"<<mismatches<<",\"external_services_stubbed\":true}\n";
         return mismatches?1:0;
     }
+    #include "frontend_stack_chain_probe.inc"
+    #include "vorbis_read_wrapper_probe.inc"
+    #include "closure_probes.inc"
+    if(only=="runtime_frontend_gate_probe"){
+        if(mprotect(reinterpret_cast<void*>(0x82e000u),4096,PROT_READ|PROT_WRITE))throw std::runtime_error("frontend gate input page");
+        RuntimeModeChain native;unsigned checks=0,mismatches=0;
+        const bool inject=argc>6&&std::string(argv[6])=="inject-mismatch";
+        for(unsigned mode=0;mode<37;++mode)for(unsigned variant=1;variant<=9;++variant)
+        for(unsigned v:{0u,1u,2u,7u,0x80000000u,0xffffffffu}){
+            *reinterpret_cast<unsigned*>(0x82e7d8)=v;prepare(0x4872e0);run();
+            const auto actual=inject?0:native.frontend_gate(mode,variant,v);
+            ++checks;if(guest_call.out_eax!=actual)++mismatches;
+        }
+        std::cout<<"{\"routine\":\"runtime_frontend_gate_probe\",\"total_cases\":"<<checks<<",\"total_mismatching_cases\":"<<mismatches<<"}\n";
+        return 0;
+    }
     if(only=="start_fight_vm_probe"){
         // Isolated original-code experiment: vary only known input globals.
         // Each observation is the unmodified public entry and original VM.
@@ -6995,7 +6990,7 @@ int main(int argc,char** argv){try{
         const auto old_selection=*selection;
         std::cout<<"{\"entry\":\"0x004b00d0\",\"observations\":[";
         bool first=true;
-        unsigned mismatches=0u;
+        unsigned mismatches=0u;RuntimeModeChain native;
         constexpr std::array<std::uint32_t,15> mode_cases{{
             0u,1u,2u,3u,4u,5u,6u,7u,8u,9u,
             0x7fffffffu,0x80000000u,0xffffffffu,0x10000u,0x01010101u
@@ -7003,9 +6998,12 @@ int main(int argc,char** argv){try{
         for(const auto m:mode_cases)for(std::uint32_t s=0;s<=1u;++s){
             *mode=m;*selection=static_cast<std::uint8_t>(s);
             prepare(0x004b00d0u);run();
-            if(guest_call.out_eax!=(m!=0u)||guest_call.out_ecx!=m)++mismatches;
+            const auto actual=native.fight_state(m,s);
+            const bool same=guest_call.out_eax==actual&&guest_call.out_ecx==m;
+            if(!same)++mismatches;
             if(!first)std::cout<<',';first=false;
             std::cout<<"{\"mode_8421c0\":"<<m<<",\"selection_836374\":"<<s
+                     <<",\"native_match\":"<<(same?"true":"false")<<",\"native_eax\":"<<actual
                      <<",\"eax\":"<<guest_call.out_eax<<",\"ecx\":"<<guest_call.out_ecx<<'}';
         }
         *mode=old_mode;*selection=old_selection;
@@ -7034,9 +7032,14 @@ int main(int argc,char** argv){try{
             prepare(0x0044c220u);
             Bytes(reinterpret_cast<void*>(S),8).put32(0,index);
             run();
-            if(guest_call.out_eax!=expected[index])++mismatches;
+            unsigned actual{};
+            const bool handled=outrun::platform::course_field_44c220(
+                reinterpret_cast<const std::uint8_t*>(first_object),0x100,
+                reinterpret_cast<const std::uint8_t*>(second_object),0x100,index,actual);
+            const bool same=handled&&guest_call.out_eax==actual&&actual==expected[index];
+            if(!same)++mismatches;
             if(index)std::cout<<',';
-            std::cout<<"{\"index\":"<<index<<",\"eax\":"<<guest_call.out_eax<<'}';
+            std::cout<<"{\"index\":"<<index<<",\"native_match\":"<<(same?"true":"false")<<",\"native_eax\":"<<actual<<",\"eax\":"<<guest_call.out_eax<<'}';
         }
         std::cout<<"],\"hypothesis\":\"six secondary indices, ten primary indices, default zero\","
                  <<"\"total_mismatching_cases\":"<<mismatches<<"}\n";
@@ -7550,6 +7553,7 @@ int main(int argc,char** argv){try{
         if(only=="r085_callback_entry_batch")return r085_oracle_name(n)&&std::string(n)!="r085_callback_entry_batch";
         if(only=="r086_event_function36_batch")return r086_oracle_name(n)&&std::string(n)!="r086_event_function36_batch";
         if(only=="r087_bootstrap_batch")return r087_oracle_name(n)&&std::string(n)!="r087_bootstrap_batch";
+        if(only=="r088_startup_owner_batch")return std::string(n)=="runtime_startup_owner_4176e0_r088";
         if(only=="r090_platform_init_batch")return r090_oracle_name(n)&&std::string(n)!="r090_platform_init_batch";
         if(only=="r091_loop_cleanup_batch")return r091_oracle_name(n)&&std::string(n)!="r091_loop_cleanup_batch";
         if(only=="r092_loop_setup_batch")return r092_oracle_name(n)&&std::string(n)!="r092_loop_setup_batch";
@@ -7571,6 +7575,8 @@ int main(int argc,char** argv){try{
     const auto r057_saved_globals=r057_guest_globals();
     const auto r058_saved_globals=r058_guest_globals();
     const auto r073_saved_state=r073_guest_state();
+    const auto live_driving=load_live_driving_frames(only=="driving_control"?std::getenv("OR2_LIVE_DRIVING_CORPUS"):nullptr);
+    if(!live_driving.empty()&&count>live_driving.size())throw std::runtime_error("requested more live DrivingControl rows than recorded");
     for(unsigned i=0;i<count;++i){
         auto base=fixture(i);
         if(spline_enabled(only))run_course_spline_cases(i,only);
@@ -7582,6 +7588,58 @@ int main(int argc,char** argv){try{
         if(rebound_enabled(only))run_rebound_cases(i,only);
         if(crash_enabled(only))run_crash_cases(i,only);
         if(entry_enabled(only))run_entry_cases(i,only);
+        if(enabled("crt_atof")){
+            constexpr unsigned B=0x3ac00000u,Thread=B+0x1000u,Locale=B+0x2000u,Ctype=B+0x3000u,Text=B+0x4000u;
+            if(i==0u){
+                map_at(B,0x10000,PROT_READ|PROT_WRITE);
+                Bytes m(reinterpret_cast<void*>(B),0x10000);
+                m.put32(0x1000u+0x64u,Locale);m.put32(0x2000u+0x28u,1u);m.put32(0x2000u+0x48u,Ctype);
+                for(unsigned c=0;c<256;++c){unsigned v=0;
+                    if(c==' '||(c>=9&&c<=13))v|=8u;
+                    if(c>='0'&&c<='9')v|=4u|128u;
+                    if(c>='A'&&c<='Z')v|=1u;
+                    if(c>='a'&&c<='z')v|=2u;
+                    if((c>='A'&&c<='F')||(c>='a'&&c<='f'))v|=128u;
+                    m.put16(0x3000u+c*2u,std::uint16_t(v));
+                }
+            }
+            static const char* values[]{"0","-0","1","-1","0.5","-0.25","60","120","1920","1080","3840","2160","16","4","8"," 32","1e-3","0.0001","3.14","42.125tail"};
+            char generated[80];
+            std::snprintf(generated,sizeof generated,"%s%u.%08ue%d",(i&1u)?"-":"",i%100000u,(i*7919u)%100000000u,int(i%9u)-4);
+            const char* text=i<20u?values[i]:generated;std::strcpy(reinterpret_cast<char*>(Text),text);
+            std::array<unsigned char,6> old{};std::memcpy(old.data(),reinterpret_cast<void*>(0x585becu),6);
+            if(mprotect(reinterpret_cast<void*>(0x585000u),0x1000,PROT_READ|PROT_WRITE|PROT_EXEC))throw std::runtime_error("atof TLS stub page");
+            unsigned char stub[6]{0xb8,0,0,0,0,0xc3};std::memcpy(stub+1,&Thread,4);std::memcpy(reinterpret_cast<void*>(0x585becu),stub,6);
+            if(mprotect(reinterpret_cast<void*>(0x735000u),0x1000,PROT_READ|PROT_WRITE))throw std::runtime_error("atof locale fixture page");
+            auto* current=reinterpret_cast<unsigned*>(0x735e5cu);const unsigned saved=*current;*current=Locale;
+            prepare(0x5813bbu);guest_call.st0=1;Bytes(reinterpret_cast<void*>(S),16).put32(0,Text);run();
+            long double raw{};std::memcpy(&raw,guest_call.out_st0_raw,10);
+            const double original=double(raw);
+            // Execute the actual native 5813BB entry, including its guest-string
+            // reader. Only the original Windows TLS service is replaced above;
+            // the original decimal parser and conversion routines run unchanged.
+            outrun::platform::PcRaceMemory native_memory;
+            native_memory.map(Text,reinterpret_cast<std::uint8_t*>(Text),std::strlen(text)+1u);
+            static const outrun::platform::TranslatedFunction none[]={{0,nullptr}};
+            const outrun::platform::TranslatedModule native_module{none,outrun::platform::bulk_pops_table()};
+            (void)outrun::platform::translated_call_list(native_memory,
+                [](const outrun::platform::PcRaceCall&)->std::uint32_t{throw std::runtime_error("unexpected native atof service");},
+                native_module,0x5813bbu,{},std::vector<std::uint32_t>{Text});
+            const double native=outrun::platform::translated_last_st0_f64();
+            std::array<std::uint8_t,8> expected{};std::memcpy(expected.data(),&native,8);if(inject_mismatch)expected[0]^=1u;compare_blob("crt_atof_c_locale_f64",&original,expected);
+            *current=saved;std::memcpy(reinterpret_cast<void*>(0x585becu),old.data(),6);
+            if(mprotect(reinterpret_cast<void*>(0x585000u),0x1000,PROT_READ|PROT_EXEC))throw std::runtime_error("atof TLS stub restore");
+        }
+
+        if(enabled("crt_acos")){
+            static constexpr float edge[]{0.f,-0.f,1.f,-1.f,0.5f,-0.5f,0.9999999403953552f,-0.9999999403953552f};
+            const float value=i<8u?edge[i]:(float(int(i%257u)-128)/128.f);
+            prepare(0x449340u);guest_call.st0=1;Bytes(reinterpret_cast<void*>(S),16).putf(0,value);run();
+            long double raw{};std::memcpy(&raw,guest_call.out_st0_raw,10);
+            const double original=double(raw),native=x87_double(x87_crt_acos_582300(value));
+            std::array<std::uint8_t,8> expected{};std::memcpy(expected.data(),&native,8);
+            compare_blob("crt_acos_f64_finite_unit_domain",&original,expected);
+        }
         if(enabled("friction")){
             auto x=base;x.guest();float rpm=x.ev().f32(0x21c);
             prepare(0x501fb0);guest_call.esi=E;guest_call.xmm0=fbits(rpm);run();
@@ -7630,18 +7688,45 @@ int main(int argc,char** argv){try{
         }
         if(enabled("driving_control")){
             auto x=driving_control_fixture(base,i);
-            const std::int32_t channel=int((i*37u)%256u);
-            const bool inhibited=(i%17u)==0,up=(i%11u)==0,down=(i%11u)==1,road_available=(i%3u)!=0;
-            const float reaction=0.2f+float(i%23u)*0.03125f;
+            const LiveDrivingFrame* live=live_driving.empty()?nullptr:&live_driving.at(i);
+            if(live)x=live->before;
+            const std::int32_t channel=live?std::int32_t(live->meta[3]):int((i*37u)%256u);
+            const bool inhibited=live?(live->meta[4]&1u)!=0:(i%17u)==0,up=live?(live->meta[4]&2u)!=0:(i%11u)==0,down=live?(live->meta[4]&4u)!=0:(i%11u)==1,road_available=live?(live->meta[4]&8u)!=0:(i%3u)!=0;
+            const float reaction=live?live->values[6]:0.2f+float(i%23u)*0.03125f;
+            if(live){
+                live_driving_mu_values(live->values);
+                // These are original readonly tuning values, not mutable globals.
+                // Refuse a different capture instead of altering the EXE image.
+                if(std::memcmp(reinterpret_cast<const void*>(0x6ae4e4u),live->values.data(),24))throw std::runtime_error("live running-resistance tuning differs from original EXE");
+            }
             *reinterpret_cast<std::int32_t*>(0x7d6824)=channel;
             set_manual_inputs(inhibited,up,down);set_road_mu_available(road_available);
+            if(live){
+                // Retained first four stages on independently evolving copies.
+                // A first divergence is retained; no output is resynchronized.
+                auto geometry=live->before;geometry.guest();reset_matrix_oracle_globals();
+                prepare(0x500230);guest_call.ebx=W;run();
+                tire_velocity(geometry.wk());compare_memory("live_geometry_01_velocity",geometry);
+                prepare(0x5003c0);guest_call.eax=W;guest_call.esi=E;run();
+                steering_operation(geometry.ev(),geometry.wk(),geometry.pa());compare_memory("live_geometry_02_steering",geometry);
+                prepare(0x500580);Bytes(reinterpret_cast<void*>(S),16).put32(0,E);Bytes(reinterpret_cast<void*>(S),16).put32(4,W);run();
+                toe_angle(geometry.ev(),geometry.wk(),geometry.pa(),channel);compare_memory("live_geometry_03_toe",geometry);
+                prepare(0x500700);guest_call.eax=W;guest_call.ecx=E;run();
+                tire_direction(geometry.ev(),geometry.wk());compare_memory("live_geometry_04_direction",geometry);
+                live_driving_mu_values(live->values);
+            }
             x.pa().putf(0x20a8,reaction);x.guest();reset_matrix_oracle_globals();
             prepare(0x502c90);Bytes stack(reinterpret_cast<void*>(S),16);stack.put32(0,E);stack.put32(4,W);run();
             if(*reinterpret_cast<std::uint32_t*>(0x89b564u)!=MatrixArena||*reinterpret_cast<std::int32_t*>(0x89b568u)!=0)
                 throw std::runtime_error("DrivingControl leaked matrix-stack state");
             DrivingControlInputs in{};in.analog_channel_1=channel;in.input_inhibited=inhibited;in.shift_up=up;in.shift_down=down;
-            in.road_mu={road_available,nullptr,&deterministic_road_mu};in.running_resistance=running_tuning();in.reaction_blend_parameter=reaction;
-            driving_control(x.ev(),x.wk(),x.pa(),tables,in);compare_memory("driving_control_platform_explicit",x);
+            struct MuValues {const LiveDrivingFrame* row;unsigned index{};} mu{live};
+            in.road_mu={road_available,nullptr,&deterministic_road_mu};
+            if(live){in.road_mu.context=&mu;in.road_mu.lookup=[](void* raw,std::uint32_t,std::uint32_t){auto& m=*static_cast<MuValues*>(raw);if(m.index>=4)throw std::runtime_error("extra native Mu lookup");return m.row->values[7+m.index++];};}
+            in.running_resistance=running_tuning();in.reaction_blend_parameter=reaction;
+            driving_control(x.ev(),x.wk(),x.pa(),tables,in);compare_memory(live?"driving_control_live_inputs":"driving_control_platform_explicit",x);
+            if(live){auto actual=live->after;compare_memory("driving_control_actual_runtime_output",actual);}
+
         }
         if(enabled("brake")){
             const int pedal=int(i%512)-128;prepare(0x520960);guest_call.st0=1;Bytes(reinterpret_cast<void*>(S),16).puti(0,pedal);run();
@@ -9323,7 +9408,7 @@ int main(int argc,char** argv){try{
             struct NF{std::uint32_t calls{};std::size_t a{},b{};} nf;auto cb=[](void* u,Bytes a,Bytes b){auto* q=static_cast<NF*>(u);++q->calls;q->a=a.size();q->b=b.size();};Event ev{};Work wk{};network_tail_forward_46c390(Bytes(ev.data(),ev.size()),Bytes(wk.data(),wk.size()),{&nf,cb});
             compare_u32("network_tail_forward_calls",*reinterpret_cast<std::uint32_t*>(R049StateBase+0x00u),nf.calls);compare_u32("network_tail_forward_arg0",*reinterpret_cast<std::uint32_t*>(R049StateBase+0x04u),E);compare_u32("network_tail_forward_arg1",*reinterpret_cast<std::uint32_t*>(R049StateBase+0x08u),W);compare_u32("network_tail_forward_manager",*reinterpret_cast<std::uint32_t*>(R049StateBase+0x0cu),0x7f9460u);compare_u32("network_tail_forward_native_sizes",std::uint32_t(nf.a+nf.b),std::uint32_t(event_size+work_size));
         }
-        if(enabled("rank_provider_gateway_45a2b0_r049")&&g_steam_exe){
+        if(enabled("rank_provider_gateway_45a2b0_r049")){
             // Steam build: 45A2B0 is plain code. Mode / variant / 7DF118 inputs drive it;
             // the LAN branch (mode 16, variants 3/4) is left to the network port.
             auto* p7df=reinterpret_cast<void*>(0x7df000u);if(mprotect(p7df,4096,PROT_READ|PROT_WRITE))throw std::runtime_error("r049 rank 7DF page");
@@ -9335,13 +9420,12 @@ int main(int argc,char** argv){try{
             std::memcpy(reinterpret_cast<void*>(0x7df118u),ranks.data(),8);
             prepare(0x45a2b0u);Bytes(reinterpret_cast<void*>(S),16).put32(0,id);run();
             *reinterpret_cast<std::uint32_t*>(0x78026cu)=saved_mode;*reinterpret_cast<std::uint32_t*>(0x780258u)=saved_variant;
-            if(mprotect(p7df,4096,PROT_READ))throw std::runtime_error("r049 rank 7DF page restore");
+            // This .data page also holds the 455F50 history fixture. Keeping
+            // it writable preserves map_r047_game_control_stubs' contract when
+            // multiple probes run in this process (the original file is untouched).
+            if(mprotect(p7df,4096,PROT_READ|PROT_WRITE))throw std::runtime_error("r049 rank 7DF page restore");
             PcRankProviderServices sv{};sv.game_mode_78026c=mode;sv.game_variant_780258=variant;sv.ranks_7df118=Bytes(ranks.data(),ranks.size());
             compare_u32("rank_provider_gateway",guest_call.out_eax&0xffu,rank_provider_gateway_45a2b0(id,sv));
-        }else if(enabled("rank_provider_gateway_45a2b0_r049")){
-            auto* rank_page=reinterpret_cast<void*>(0x01039000u);if(mprotect(rank_page,4096,PROT_READ|PROT_WRITE|PROT_EXEC))throw std::runtime_error("r049 rank page mprotect");const auto saved=*reinterpret_cast<std::uint32_t*>(0x01039cccu);*reinterpret_cast<std::uint32_t*>(0x01039cccu)=R049StubBlock+0x040u;
-            const std::uint8_t id=std::uint8_t(i);prepare(0x45a2b0u);Bytes(reinterpret_cast<void*>(S),16).put32(0,id);run();*reinterpret_cast<std::uint32_t*>(0x01039cccu)=saved;const int restore_prot=protected_bridge_mapped?(PROT_READ|PROT_WRITE|PROT_EXEC):PROT_READ;if(mprotect(rank_page,4096,restore_prot))throw std::runtime_error("r049 rank page restore");
-            struct RF{} rf;auto cb=[](void*,std::uint8_t player)->std::uint32_t{return 0x12340007u+3u*player;};compare_u32("rank_provider_gateway",guest_call.out_eax&0xffu,rank_provider_gateway_45a2b0(id,{&rf,cb}));
         }
         set_r049_network_patch(false);
         *reinterpret_cast<std::uint32_t*>(0x7d394cu)=r049_saved_timeup;*reinterpret_cast<std::uint32_t*>(0x7f8abcu)=r049_saved_nos;*reinterpret_cast<std::uint32_t*>(0x780258u)=r049_saved_route;*reinterpret_cast<std::uint32_t*>(0x635f2cu)=r049_saved_stage_key;*reinterpret_cast<std::uint32_t*>(0x635f30u)=r049_saved_stage_value;

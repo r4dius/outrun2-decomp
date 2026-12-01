@@ -14,7 +14,6 @@ if(only=="pmt_loader_probe"){
     if(!cars)throw std::runtime_error("set OR2_CARS_DIR to the retail Cars directory");
     constexpr unsigned base=0x3a800000,window=0x5c000000;
     map_at(base,0x10000,PROT_READ|PROT_WRITE|PROT_EXEC);map_at(window,0x2000000,PROT_READ|PROT_WRITE);
-    map_original_arithmetic_bridge(file);
     init_matrix_oracle_globals();wire_d3dx_imports(map_d3dx29(argv[7]));
     {   auto* iat=reinterpret_cast<void*>(0x596000u);
         if(mprotect(iat,4096,PROT_READ|PROT_WRITE))throw std::runtime_error("loader IAT");
@@ -78,7 +77,6 @@ if(only=="pmt_loader_probe"){
     } native;
     PcShaderCache cache{};
     PcShaderGlobals globals{};globals.mode_89edbc=g32(0x89edbc);globals.override_89edd4=g32(0x89edd4);
-    globals.generated_key_1039ec0=g32(0x1039ec0);
     std::map<std::uint32_t,std::uint32_t> guest_ordinal;std::uint32_t guest_objects=0,heap_mark=fake_d3d9::heap_top();
     auto guest_id=[&](std::uint32_t p)->std::uint32_t{if(!p)return 0;auto it=guest_ordinal.find(p);
         if(it==guest_ordinal.end())throw std::runtime_error("guest pointer is not a fake device object");return it->second;};
@@ -133,6 +131,7 @@ if(only=="pmt_loader_probe"){
         std::cerr<<"D3DXDeclaratorFromFVF sweep: "<<fvf_cases<<" FVFs, "<<fvf_bad<<" differences"<<char(10);
         cases+=fvf_cases;mismatches+=fvf_bad;
     }
+    outrun::enhancements::set_tweak(outrun::enhancements::Tweak::DoubleSideShadingFix,false);   // double_side_shading_fix: the PC's 40E140
     {   // 40E140 shader linker and 40DE10 configuration word sweeps.
         unsigned link_cases=0,link_bad=0,config_cases=0,config_bad=0;
         std::uint32_t rng=0x4f523035u;auto next=[&]{rng=rng*1664525u+1013904223u;return rng;};

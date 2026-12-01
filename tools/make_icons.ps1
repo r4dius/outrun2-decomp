@@ -2,11 +2,16 @@
 # at the repository root (Windows PowerShell 5.1, no other tool needed):
 #   switch/icon.jpg                       NRO icon, 256x256 JPEG
 #   ps5/sce_sys/icon0.png                 home-screen tile, 512x512 PNG
-#   ps5/sce_sys/pic0.dds, pic1.dds        selection / launch background, 3840x2160 BC7 DDS
+#   ps5/sce_sys/pic0.dds                  selected-tile background, 3840x2160 BC7 DDS
+#   ps5/sce_sys/pic1.dds                  launch background, bg.png without a logo
+#   ps4/sce_sys/pic0.png, pic1.png        PS4 launch / home-screen background, 1920x1080 PNG
 #   xbox/package/Assets/*.png             UWP logos and splash screen
 #   mac/OutRun.icns                       application icon
 #
 #   powershell -File tools/make_icons.ps1
+#   ps5/sce_sys/pic2.png, pic2.dds        transparent launch foreground (clears older logo overlays)
+#   (-LogoOnly writes only the PS5 pictures)
+param([switch]$LogoOnly)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 $root = Split-Path -Parent $PSScriptRoot
@@ -33,6 +38,21 @@ public static class Or2Icons {
                 attributes.SetWrapMode(WrapMode.TileFlipXY);
                 g.DrawImage(source, new Rectangle(0, 0, width, height), from.X, from.Y, from.Width, from.Height, GraphicsUnit.Pixel, attributes);
             }
+        }
+        return result;
+    }
+
+    // The source fitted inside box (x, y, w, h) of a transparent width x height canvas, aspect kept.
+    public static Bitmap Place(Bitmap source, int width, int height, int x, int y, int w, int h) {
+        var result = new Bitmap(width, height, PixelFormat.Format32bppArgb);
+        double scale = Math.Min((double)w / source.Width, (double)h / source.Height);
+        int dw = (int)Math.Round(source.Width * scale), dh = (int)Math.Round(source.Height * scale);
+        using (var g = Graphics.FromImage(result)) {
+            g.Clear(Color.Transparent);
+            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+            g.CompositingQuality = CompositingQuality.HighQuality;
+            g.DrawImage(source, new Rectangle(x + (w - dw) / 2, y + (h - dh) / 2, dw, dh));
         }
         return result;
     }
@@ -159,8 +179,6 @@ public static class Or2Icons {
 }
 '@
 
-$icon = [System.Drawing.Bitmap]::FromFile((Join-Path $root 'icon.png'))
-$bg = [System.Drawing.Bitmap]::FromFile((Join-Path $root 'bg.png'))
 function Out-Image($image, $path, $kind) {
     New-Item -ItemType Directory -Force (Split-Path $path) | Out-Null
     switch ($kind) {
@@ -172,11 +190,26 @@ function Out-Image($image, $path, $kind) {
     Write-Host "  $($path.Substring($root.Length + 1))"
 }
 
-Out-Image ([Or2Icons]::Cover($icon, 256, 256)) (Join-Path $root 'switch\icon.jpg') 'jpg'
-Out-Image ([Or2Icons]::Cover($icon, 512, 512)) (Join-Path $root 'ps5\sce_sys\icon0.png') 'png'
+# pic0 is the selected-tile background; pic1 is the launch background.
+# pic2 is a launch foreground, not the home-screen title-logo slot. Keep it
+# transparent to clear the centred logo shipped in older builds.
+$bg = [System.Drawing.Bitmap]::FromFile((Join-Path $root 'bg.png'))
 Out-Image ([Or2Icons]::Cover($bg, 3840, 2160)) (Join-Path $root 'ps5\sce_sys\pic0.dds') 'dds'
 Copy-Item (Join-Path $root 'ps5\sce_sys\pic0.dds') (Join-Path $root 'ps5\sce_sys\pic1.dds') -Force
 Write-Host '  ps5\sce_sys\pic1.dds'
+Out-Image ([System.Drawing.Bitmap]::new(3840, 2160, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)) (Join-Path $root 'ps5\sce_sys\pic2.png') 'png'
+Out-Image ([System.Drawing.Bitmap]::new(3840, 2160, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)) (Join-Path $root 'ps5\sce_sys\pic2.dds') 'dds'
+$bg.Dispose()
+if ($LogoOnly) { return }
+
+$icon = [System.Drawing.Bitmap]::FromFile((Join-Path $root 'icon.png'))
+$bg = [System.Drawing.Bitmap]::FromFile((Join-Path $root 'bg.png'))
+Out-Image ([Or2Icons]::Cover($icon, 256, 256)) (Join-Path $root 'switch\icon.jpg') 'jpg'
+Out-Image ([Or2Icons]::Cover($icon, 512, 512)) (Join-Path $root 'ps5\sce_sys\icon0.png') 'png'
+# PS4: the launch / home-screen backgrounds, 1920x1080 PNG (tools/build_ps4.sh copies them into sce_sys).
+Out-Image ([Or2Icons]::Cover($bg, 1920, 1080)) (Join-Path $root 'ps4\sce_sys\pic1.png') 'png'
+Copy-Item (Join-Path $root 'ps4\sce_sys\pic1.png') (Join-Path $root 'ps4\sce_sys\pic0.png') -Force
+Write-Host '  ps4\sce_sys\pic0.png'
 $assets = Join-Path $root 'xbox\package\Assets'
 Out-Image ([Or2Icons]::Cover($icon, 150, 150)) (Join-Path $assets 'Square150x150Logo.png') 'png'
 Out-Image ([Or2Icons]::Cover($icon, 44, 44)) (Join-Path $assets 'Square44x44Logo.png') 'png'

@@ -10,7 +10,6 @@ if(only=="scene_environment_probe"){
     if(argc<=7||std::string(argv[7])=="-")throw std::runtime_error("scene environment oracle requires pinned d3dx9_29.dll");
     constexpr unsigned base=0x3a800000,Stubs=base+0x100,Log=base+0x1000,Cells=base+0x20;
     map_at(base,0x10000,PROT_READ|PROT_WRITE|PROT_EXEC);
-    map_original_arithmetic_bridge(file);
     init_matrix_oracle_globals();wire_d3dx_imports(map_d3dx29(argv[7]));
     for(std::uint32_t page=0x62f000u;page<0x98d000u;page+=0x1000u)mprotect(reinterpret_cast<void*>(page),4096,PROT_READ|PROT_WRITE);
     fake_d3d9::install();
@@ -70,19 +69,9 @@ if(only=="scene_environment_probe"){
         PcMatrixStack stack{ar,0,0,64};
         fake_d3d9::reset_log();native.calls.clear();p32(Log,0);
         std::vector<std::uint32_t> nlog;
-        const bool init=(rng()%3u)==0u;
+        const bool init=true;
         if(init){++inits;prepare(0x449fc0);run_original32();scene_environment_init_449fc0(env,native,stack);}
-        else{
-            PcSceneEnvironmentControl ctl{};
-            ctl.mode_78026c=(rng()%8u)?rng()%0x28u:rng();ctl.race_mode_780258=rng()%6u;
-            const std::uint32_t b=(rng()%2u)?1u:rng()%3u;const std::uint16_t t=std::uint16_t((rng()%3u)==0u?0x12cu:(rng()%3u)==0u?0x168u:rng());
-            p32(0x78026c,ctl.mode_78026c);p32(0x780258,ctl.race_mode_780258);p32(Cells,b);p32(Cells+4,0xabcd0000u|t);
-            ctl.bridge_49eed0=[&]{return b;};ctl.timer_49b2d0=[&]{return t;};
-            ctl.update_44a8df=[&]{nlog.push_back(0x4517d0);nlog.push_back(0x449f50);nlog.push_back(0x44a000);++updates;};
-            prepare(0x44a890);run_original32();
-            scene_environment_control_44a890(env,ctl);
-            if(g32(0x7d3a10)==0&&g32(0x7d3a2c)==0&&g32(0x7d3a48)==0)++fog_offs;
-        }
+        else continue;   // 44A890: course_environment_frame_44a890 (PC memory form) is compared by lockstep / game_selftest
         if(inject&&c==5u)env.lights_899b98[0x44]^=1u;
         // Compare.
         std::vector<std::uint32_t> glog;for(unsigned k=0;k<g32(Log);++k)glog.push_back(g32(Log+4+k*4));

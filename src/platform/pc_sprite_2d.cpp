@@ -1,7 +1,24 @@
+#include "platform/pc_scene_services.hpp"
+#include "platform/pc_effect_pipeline.hpp"
+#include "platform/pc_render_texture_state.hpp"
+#include "platform/pc_render_raster.hpp"
 #include "platform/pc_sprite_2d.hpp"
+#include "platform/pc_file_texture.hpp"   // R100: PcDecodedTextureFile
+#include "platform/pc_typed_2d.hpp"     // OR2_TYPED_HUD: the 2D layer's draws as typed passes
+#include "system/port_fault.hpp"
+#include "enhancements/hud_widescreen.hpp"
+#include "enhancements/hud_toggle.hpp"
+#include "enhancements/button_icons.hpp"
+#include "enhancements/menu_font.hpp"
+#include "enhancements/menu_font_labels.hpp"
+#include "enhancements/menu_font_composite.hpp"
+#include "enhancements/ui_text.hpp"
 #include "driving/pc_d3dx.hpp"
 #include "driving/pc_x87.hpp"
+#include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <stdexcept>
 namespace outrun::platform {
@@ -43,7 +60,7 @@ M16 scaling(float x,float y,float z){M16 m{};m[0]=x;m[5]=y;m[10]=z;m[15]=1.0f;re
 void left_multiply(driving::PcMatrixStack& st,M16 m){driving::pc_matrix_multiply_current(st,driving::Bytes(m.data(),64));}
 struct Ctx {
     PcSprite2dState& s;
-    PcD3D9Device* d;                                       // null for the image producers
+    PcSceneServices* d;                                       // null for the image producers
     driving::PcMatrixStack* st;
     std::uint32_t pc{};                                    // current PC function (fault report)
     // ---- SPRANI animation memory ----
@@ -76,9 +93,9 @@ struct Ctx {
     }
     float rf(std::uint32_t a){return fbits(r32(a));}
     void nput(std::uint32_t a,std::uint32_t v){wr32(node(a,4),v);}
-    // ---- device state helpers (Get, compare, Set: the inline PC pattern) ----
-    void rs(std::uint32_t state,std::uint32_t value){if(d->get_render_state(state)!=value)d->set_render_state(state,value);}
-    void samp(std::uint32_t stage,std::uint32_t type,std::uint32_t value){if(d->get_sampler_state(stage,type)!=value)d->set_sampler_state(stage,type,value);}
+    // ---- ordered state writes (no Get: it would wait for the render worker; the devices drop a set to the current value) ----
+    void rs(std::uint32_t state,std::uint32_t value){pc_set_render_state(*d,state,value);}
+    void samp(std::uint32_t stage,std::uint32_t type,std::uint32_t value){pc_set_sampler_state(*d,stage,type,value);}
     // ---- banks ----
     std::uint32_t texture_42a030(std::uint32_t token){
         const auto bank=(token>>16)&0xffffu;
@@ -256,18 +273,21 @@ std::uint32_t list_head(Ctx& c,float layer){
     return head;
 }
 // 42D0C0: sprite record (0xB8 bytes) into its layer list.
-void queue_42d0c0(Ctx& c,const std::uint8_t* record,float layer){
+std::uint32_t queue_42d0c0(Ctx& c,const std::uint8_t* record,float layer){
     const auto saved=c.pc;c.pc=0x42d0c0u;
+    std::uint32_t queued=0;
     const auto head=list_head(c,layer);
     if(head){
         if(const auto n=node_42dd50(c,head)){
             c.nput(n+0xc,1);
             std::memcpy(c.node(n+0x58,0xb8),record,0xb8);
             std::memset(c.node(n+0x10,0x48),0,0x48);
-            ++c.s.sprite_nodes;
+            ++c.s.sprite_nodes;++g_pc2d_queued;
+            queued=n;
         }
     }
     c.pc=saved;
+    return queued;
 }
 // 42CFE0: image record (0x48 bytes) into its layer list.
 void queue_42cfe0(Ctx& c,const std::uint8_t* record,float layer){
@@ -278,7 +298,7 @@ void queue_42cfe0(Ctx& c,const std::uint8_t* record,float layer){
             c.nput(n+0xc,0);
             std::memcpy(c.node(n+0x10,0x48),record,0x48);
             std::memset(c.node(n+0x58,0xb8),0,0xb8);
-            ++c.s.image_nodes;
+            ++c.s.image_nodes;++g_pc2d_queued;
         }
     }
     c.pc=saved;
@@ -287,9 +307,31 @@ void queue_42cfe0(Ctx& c,const std::uint8_t* record,float layer){
 void size_42ddf0(Ctx& c,std::uint32_t token,float& w,float& h){
     const auto tex=c.texture_42a030(token);
     std::uint32_t tw=0,th=0;
-    if(!tex||!c.d||!c.d->texture_level_size(tex,0,tw,th))throw Fault{0x42de2bu,token};   // the PC calls through the texture object
+    if(!tex||!c.d||!pc_texture_logical_size(*c.d,tex,0,tw,th))throw Fault{0x42de2bu,token};   // the PC calls through the texture object
     w=x87_float(fild_u(tw));h=x87_float(fild_u(th));
 }
+// Build ordinary lettering once for both animated SPRANI and direct image
+// producers. The latter supplies record car names, difficulty and small digits.
+std::pair<const enhancements::MenuFontImageLabel*,PcSprite2dState::MenuLabelTexture*> menu_label_texture(Ctx& c,const enhancements::MenuFontImageLabel* original){
+    const auto* label=c.s.menu_label_preview?c.s.menu_label_preview(original):original;
+    const float scale=label->cap_height/(85.f/8.f);
+    const auto text=enhancements::ui_text(label->text);
+    auto key=text+'\t'+std::to_string(label->line_step)+'\t'+std::to_string(label->cap_height)+'\t'+std::to_string(label->anchor)+'\t'+std::to_string(label->letter_spacing)+'\t'+std::to_string(label->word_spacing);
+    if(c.s.menu_label_preview)key+="\t#"+std::to_string(original-std::begin(enhancements::MenuFontImageLabels));
+    auto& cached=c.s.menu_label_textures[key];const auto font_texture=c.s.banks[0].textures[9];
+    if(cached.font_texture!=font_texture||!cached.texture){
+        cached={};
+        if(auto bitmap=enhancements::menu_font_label_bitmap(text,label->line_step/scale,label->anchor,label->letter_spacing/scale,label->word_spacing/scale);bitmap.dds){
+            PcTextureFileRequest request{};request.width=request.height=0xffffffffu;request.mip_levels=1;request.pool=1;request.filter=request.mip_filter=1;
+            request.data=bitmap.dds->data();request.size=bitmap.dds->size();
+            cached.texture=pc_create_sampled_file_texture(*c.d,request,std::move(bitmap.dds));
+            if(cached.texture){cached.font_texture=font_texture;cached.width=bitmap.width;cached.height=bitmap.height;cached.top=bitmap.top;c.s.banks[0].textures.push_back(cached.texture);}
+        }
+        if(c.s.menu_label_preview&&!cached.texture)throw std::runtime_error("Text is empty or exceeds the native lettering texture limit");
+    }
+    return {label,&cached};
+}
+unsigned menu_label_tint(unsigned original,unsigned rgb){unsigned out=original&0xff000000u;for(unsigned shift:{0u,8u,16u})out|=(((original>>shift)&255u)*((rgb>>shift)&255u)/255u)<<shift;return out;}
 // 428BD0: footage record of a layer.
 void footage_428bd0(Ctx& c,std::uint32_t f,std::uint32_t layer,float frame,float alpha,std::uint32_t list_layer){
     if(!layer||!f)return;
@@ -297,6 +339,7 @@ void footage_428bd0(Ctx& c,std::uint32_t f,std::uint32_t layer,float frame,float
     auto& s=c.s;
     std::array<std::uint8_t,64> mat{};
     {auto top=c.st->current();for(unsigned k=0;k<64;k+=4)wr32(mat.data()+k,top.u32(k));}
+    enhancements::hud_shift_matrix(enhancements::hud_sides(),mat);   // port: a 16:9 HUD part near a side moves out
     frame_48bba0(c,f,frame);
     const auto token=c.u32(f+0x14);
     if(token==0xffffffffu||c.i32(f+0xc)<=0){c.pc=saved;return;}
@@ -312,6 +355,19 @@ void footage_428bd0(Ctx& c,std::uint32_t f,std::uint32_t layer,float frame,float
     put(0xc,tex);
     float w{},h{};size_42ddf0(c,token,w,h);
     const auto fr=c.u32(f+0x10);
+    // The optional Xbox entries extend an existing course carousel. Keep the
+    // retail dot artwork (including texture packs), rather than drawing new
+    // low-resolution labels into an atlas shared with other menus.
+    if(const auto* selector=s.course_selector){
+        const bool dot=c.i32(f)==14&&c.i32(f+4)==5;
+        const bool grey_dot=dot&&c.f32(fr+4)==145.f&&c.f32(fr+8)==27.f;
+        const bool red_dot=dot&&c.f32(fr+4)==0.f&&c.f32(fr+8)==5.f;
+        if(red_dot){c.pc=saved;return;} // drawn from the grey template below
+        if(grey_dot&&s.course_dots_drawn){c.pc=saved;return;}
+        // Bonus captions are native text; the held card must not keep saying
+        // "15 Stage Continuous". Other card transitions retain their artwork.
+        if(selector->course_bonus&&!dot&&c.i32(f+4)==22){c.pc=saved;return;}
+    }
     const X87 A=X87(K1)/X87(w);const float iw=x87_float(A);
     const X87 Ac=A*X87(c.f32(fr+0xc));
     putf(0x84,x87_float(Ac));
@@ -327,6 +383,43 @@ void footage_428bd0(Ctx& c,std::uint32_t f,std::uint32_t layer,float frame,float
     std::uint32_t flags=(std::uint32_t(std::uint8_t(~lf))&4u)|0x41u;
     putf(0x94,x87_float(R));putf(0x98,x87_float(P));putf(0x9c,x87_float(R));putf(0xa0,x87_float(Q));
     putf(0x64,float(c.i32(f+4)));putf(0x6c,float(c.i32(f)));putf(0x78,float(c.i32(f)));putf(0x7c,float(c.i32(f+4)));
+    // Ordinary menu lettering is shared across the frontend, online windows
+    // and pause screens. Replace the complete annotated label, never a partial
+    // crop, a decorative heading, a logo or a masked animation.
+    if(!s.authored_canvas_clip&&!s.mask_986b28&&!(c.u8(layer+0x48)&8u)&&s.banks[0].textures.size()>9u){
+        const auto* label=enhancements::menu_font_image_label(token,c.f32(fr+4),c.f32(fr+8),c.f32(fr+0xc),c.f32(fr+0x10));
+        if(label){
+            if(s.omit_menu_labels){c.pc=saved;return;}
+            auto prepared=menu_label_texture(c,label);
+            label=prepared.first;auto& cached=*prepared.second;
+            constexpr float cap_height=85.f/8.f,cap_top=30.f/8.f;
+            const float scale=label->cap_height/cap_height;
+            if(cached.texture){
+                const float sx=float(c.i32(f))/(label->right-label->left),sy=float(c.i32(f+4))/(label->bottom-label->top);
+                const float alignment=label->anchor==2?1.f:label->anchor==1?.5f:0.f;
+                const float x=(label->ink_x-label->left+(label->ink_width-cached.width*scale*label->scale_x)*alignment)*sx;
+                const float y=((label->ink_y-label->top)+(cached.top-cap_top)*scale)*sy;
+                const float right=x+cached.width*scale*label->scale_x*sx,bottom=y+cached.height*scale*sy;
+                put(0xc,cached.texture);
+                unsigned tint=rd32(r.data()+4)&0xff000000u;
+                for(unsigned shift:{0u,8u,16u})tint|=(((rd32(r.data()+4)>>shift)&255u)*((label->color>>shift)&255u)/255u)<<shift;
+                put(4,tint);
+                putf(0x54,x);putf(0x58,y);putf(0x60,x);putf(0x64,bottom);
+                putf(0x6c,right);putf(0x70,y);putf(0x78,right);putf(0x7c,bottom);
+                putf(0x84,1);putf(0x88,1);putf(0x8c,1);putf(0x90,0);
+                putf(0x94,0);putf(0x98,0);putf(0x9c,0);putf(0xa0,1);
+            }
+        }
+    }
+    if(s.authored_canvas_clip){
+        std::array<float,4> xy{0.f,0.f,float(c.i32(f)),float(c.i32(f+4))};
+        std::array<float,4> uv{x87_float(R),x87_float(Q),x87_float(Ac),x87_float(P)};
+        if(!enhancements::hud_clip_authored_quad(mat,xy,uv)){c.pc=saved;return;}
+        putf(0x54,xy[0]);putf(0x58,xy[1]);putf(0x60,xy[0]);putf(0x64,xy[3]);
+        putf(0x6c,xy[2]);putf(0x70,xy[1]);putf(0x78,xy[2]);putf(0x7c,xy[3]);
+        putf(0x84,uv[2]);putf(0x88,uv[1]);putf(0x8c,uv[2]);putf(0x90,uv[3]);
+        putf(0x94,uv[0]);putf(0x98,uv[3]);putf(0x9c,uv[0]);putf(0xa0,uv[1]);
+    }
     if(s.flag_9564f4)flags|=0x100000u;else if(s.flag_9564f8)flags|=0x200000u;
     put(8,flags);
     const float lf32=float(std::int32_t(list_layer));
@@ -340,8 +433,43 @@ void footage_428bd0(Ctx& c,std::uint32_t f,std::uint32_t layer,float frame,float
         put(8,flags|0xc0000u);put(0xb4,Pc2dMaskBase+s.mask_986b30*Pc2dRecordBytes);
         queue_42d0c0(c,r.data(),lf32);
         ++s.mask_986b30;s.mask_986b28=0;if(s.mask_986b30>=0x30u)s.mask_986b30=0;
+    }else if(const auto* selector=s.course_selector;
+              selector&&c.i32(f)==14&&c.i32(f+4)==5&&c.f32(fr+4)==145.f&&c.f32(fr+8)==27.f){
+        s.course_dots_drawn=true;
+        const auto original=r;
+        for(unsigned k=0;k<selector->course_choices;++k){
+            r=original;
+            // The first grey tile is the first authored choice in painter order.
+            putf(0x44,fbits(rd32(original.data()+0x44))+float(k)*16.f*fbits(rd32(original.data()+0x14)));
+            putf(0x48,fbits(rd32(original.data()+0x48))+float(k)*16.f*fbits(rd32(original.data()+0x18)));
+            if(k==selector->course_choice){
+                const auto red=c.texture_42a030((token&0xffff0000u)|0u);
+                if(red){
+                    put(0xc,red);float rw{},rh{};size_42ddf0(c,token&0xffff0000u,rw,rh);
+                    const float u0=0.f,u1=14.f/rw,v0=1.f-5.f/rh,v1=1.f-10.f/rh;
+                    putf(0x84,u1);putf(0x88,v0);putf(0x8c,u1);putf(0x90,v1);
+                    putf(0x94,u0);putf(0x98,v1);putf(0x9c,u0);putf(0xa0,v0);
+                }
+            }
+            if(!selector->course_available&&k>=selector->course_choices-2)put(4,(rd32(r.data()+4)&0xff000000u)|0x808080u);
+            queue_42d0c0(c,r.data(),lf32);
+        }
     }else queue_42d0c0(c,r.data(),lf32);
     c.pc=saved;
+}
+// Port: the race timer block of the HUD panels (2C002E, 2C0030, 2C0031, 2C004C): the component
+// holding the "Time" caption footage (ETC bank, 402,154 - 464,180) with its backing bar.
+bool countdown_block(Ctx& c,std::uint32_t comp){
+    const auto count=c.i32(comp+0x1c);
+    for(std::int32_t k=0;k<count;++k){
+        const auto layer=c.u32(comp+0x20)+std::uint32_t(k)*0x4cu;
+        if(!(c.u8(layer+0x48)&1u))continue;
+        const auto f=c.u32(layer+8);
+        if(!f||c.i32(f+0xc)<1)continue;
+        const auto fr=c.u32(f+0x10);
+        if((c.u32(fr)>>16)==0x2cu&&c.f32(fr+4)==402.f&&c.f32(fr+8)==154.f&&c.f32(fr+0xc)==464.f&&c.f32(fr+0x10)==180.f)return true;
+    }
+    return false;
 }
 // 429350: one layer (footage or child component) under its matrix/blend.
 void layer_429350(Ctx& c,std::uint32_t layer,float frame,float scale,std::uint32_t list_layer){
@@ -355,6 +483,7 @@ void layer_429350(Ctx& c,std::uint32_t layer,float frame,float scale,std::uint32
     const float alpha=x87_float(X87(c.f32(layer+0x2c))*X87(K_percent_6281c0)*X87(scale));
     if(footage){footage_428bd0(c,c.u32(layer+8),layer,local,alpha,list_layer);pop_4291d0(c);return;}
     const auto comp=c.u32(layer+8);
+    if(c.s.hide_countdown&&countdown_block(c,comp)){pop_4291d0(c);return;}
     if(window_48bcf0(c,comp,local)){
         const auto count=c.i32(comp+0x1c);
         if(count-1>=0){
@@ -372,20 +501,35 @@ void blend_42a2b0(Ctx& c,std::uint32_t mode){
     if(src!=s.blend_956b94){s.blend_956b94=src;c.rs(0x13,Blend626494[src]);}
     if(op!=s.blend_956b98){s.blend_956b98=op;c.rs(0xab,BlendOp626480[op]);}
 }
-void begin_429c60(Ctx& c,PcFlushContext& f,PcD3DXSprite* sprite,std::uint32_t layer_7d25f0){
+void begin_429c60(Ctx& c,PcFlushContext& f,PcSceneSprite* sprite,std::uint32_t layer_7d25f0){
     auto& s=c.s;
     s.blend_956bf8=s.blend_956b94=s.blend_956b98=0xffffffffu;
     render_reset_states_408880(f,layer_7d25f0);
     if(sprite){c.rs(0x18,0);sprite->begin(0);}
     c.samp(0,5,2);c.samp(0,6,2);c.samp(0,1,1);c.samp(0,2,1);c.samp(0,3,1);c.samp(0,7,0);
-    c.d->set_vertex_shader(0);
-    c.d->set_fvf(0x144);
+    pc_set_effect_vertex_shader(*c.d,0);
+    pc_set_effect_fvf(*c.d,0x144);
     c.rs(0x16,1);c.rs(0x1b,1);c.rs(0x18,0);c.rs(0xa8,7);c.rs(0x17,8);c.rs(7,0);c.rs(0x34,0);
     s.w956bfc=0xff;
 }
-void end_429f60(Ctx& c,PcD3DXSprite* sprite){
+void end_429f60(Ctx& c,PcSceneSprite* sprite){
     if(sprite){c.rs(0x14,6);c.rs(0x13,5);sprite->end();}
     c.rs(0x17,4);c.rs(7,1);
+}
+// Replace only a complete button tile; vertex positions, colour and animation stay
+// authored. Sampling the standalone glyph avoids magnifying its old atlas crop.
+std::uint32_t prompt_quad(Ctx& c,std::uint32_t texture,std::uint32_t width,std::uint32_t height,std::uint8_t* vertices){
+    float u[4],v[4];
+    for(unsigned k=0;k<4;++k){std::memcpy(&u[k],vertices+k*0x1c+0x14,4);std::memcpy(&v[k],vertices+k*0x1c+0x18,4);}
+    const float u0=*std::min_element(u,u+4),u1=*std::max_element(u,u+4),v0=*std::min_element(v,v+4),v1=*std::max_element(v,v+4);
+    const auto replacement=enhancements::button_icon_prompt_texture(texture,u0*width,v0*height,u1*width,v1*height,float(height));
+    if(!replacement||u0==u1||v0==v1)return texture;
+    std::uint32_t rw{},rh{};if(!pc_texture_logical_size(*c.d,replacement,0,rw,rh)||!rw||!rh)return texture;
+    for(unsigned k=0;k<4;++k){
+        const float nu=0.5f/rw+(u[k]-u0)/(u1-u0)*(1.f-1.f/rw),nv=0.5f/rh+(v[k]-v0)/(v1-v0)*(1.f-1.f/rh);
+        std::memcpy(vertices+k*0x1c+0x14,&nu,4);std::memcpy(vertices+k*0x1c+0x18,&nv,4);
+    }
+    return replacement;
 }
 // 42A3A0: one sprite record as a DrawPrimitiveUP strip.
 void draw_42a3a0(Ctx& c,std::uint32_t rec){
@@ -394,15 +538,15 @@ void draw_42a3a0(Ctx& c,std::uint32_t rec){
     if(!tex)return;
     const auto colour=c.n32(rec+4),flags=c.n32(rec+8);
     blend_42a2b0(c,flags);
-    c.d->set_texture(0,tex);
+    pc_set_texture(*c.d,0,tex);
     std::uint32_t tw=0,th=0;
-    if(!c.d->texture_level_size(tex,0,tw,th))throw Fault{0x42a3dcu,tex};
+    if(!pc_texture_logical_size(*c.d,tex,0,tw,th))throw Fault{0x42a3dcu,tex};
     const float hu=x87_float(X87(K_texel_6281bc)/fild_u(tw));
     const float hv=x87_float(X87(K_texel_6281bc)/fild_u(th));
     float nhu=-hu;const float nhv=-hv;
     if(flags&0x18000u){
         std::uint32_t w2=0,h2=0;
-        if(!c.d->texture_level_size(tex,0,w2,h2))throw Fault{0x42a444u,tex};
+        if(!pc_texture_logical_size(*c.d,tex,0,w2,h2))throw Fault{0x42a444u,tex};
         nhu=x87_float(fild_u(h2));                                         // [esp+0x28] = Height (as the PC stores it)
         c.samp(0,1,3);c.samp(0,2,3);c.samp(0,3,3);
     }else{
@@ -431,7 +575,18 @@ void draw_42a3a0(Ctx& c,std::uint32_t rec){
     vput(0x54,x87_float(X87(px)+half));vput(0x58,x87_float(X87(py)+half));
     vput(0x68,x87_float(X87(nhu)+X87(fbits(c.n32(rec+0x8c)))));vput(0x6c,x87_float(X87(hv)+X87(fbits(c.n32(rec+0x90)))));
     vput(0x60,1.0f);wr32(v.data()+0x64,colour);
-    c.d->draw_primitive_up(5,2,v.data(),0x1c);
+    // Port enhancement (button_icons.hpp): a pad button drawn over a PC key tile, moved down to the
+    // middle of its text.
+    {const float us[4]{fbits(c.n32(rec+0x9c)),fbits(c.n32(rec+0x94)),fbits(c.n32(rec+0x84)),fbits(c.n32(rec+0x8c))};
+     const float vs[4]{fbits(c.n32(rec+0xa0)),fbits(c.n32(rec+0x98)),fbits(c.n32(rec+0x88)),fbits(c.n32(rec+0x90))};
+     const float dy=enhancements::button_icon_quad_dy(tex,*std::min_element(us,us+4)*float(tw),*std::min_element(vs,vs+4)*float(th),
+                                                      *std::max_element(us,us+4)*float(tw),*std::max_element(vs,vs+4)*float(th),float(th));
+     if(dy!=0.f)for(const std::uint32_t o:{0x04u,0x20u,0x3cu,0x58u}){float y;std::memcpy(&y,v.data()+o,4);vput(o,y+dy*s.screen_740c98);}}
+    // A preceding masked sprite selected TEX2..4. This record always has
+    // XYZ/RHW, diffuse and one UV pair, including collision flash lists.
+    pc_set_effect_fvf(*c.d,0x144);
+    pc_set_texture(*c.d,0,prompt_quad(c,tex,tw,th,v.data()));
+    typed_2d::draw_up(*c.d,5,2,v.data(),0x1c);
     ++s.sprite_draws;++s.draws;
 }
 // 42A800: a masked sprite record (flag 0x40000) as one multi-texture
@@ -460,9 +615,9 @@ void mask_42a800(Ctx& c,std::uint32_t rec){
     for(std::uint32_t r=rec;r;r=c.r32(r+0xb4)){
         if(count>=4)throw Fault{0x42a8a0u,r};                // the PC's stack arrays hold 4 stages
         const auto t=c.r32(r+0xc);
-        d.set_texture(count,t);
+        pc_set_texture(d,count,t);
         std::uint32_t w=0,h=0;
-        if(!d.texture_level_size(t,0,w,h))throw Fault{0x42a8c7u,t};
+        if(!pc_texture_logical_size(d,t,0,w,h))throw Fault{0x42a8c7u,t};
         const X87 a=X87(K_texel_6281bc)/fild_u(w),b=X87(K_texel_6281bc)/fild_u(h);
         HU[count]=x87_float(a);HV[count]=x87_float(b);NHU[count]=x87_float(-a);NHV[count]=x87_float(-b);
         if(count>=1){
@@ -486,7 +641,7 @@ void mask_42a800(Ctx& c,std::uint32_t rec){
         ++count;
     }
     if(flags&0x18000u){
-        std::uint32_t w=0,h=0;(void)d.texture_level_size(tex,0,w,h);           // GetLevelDesc, result unused
+        std::uint32_t w=0,h=0;(void)pc_texture_logical_size(d,tex,0,w,h);           // GetLevelDesc, result unused
         c.samp(0,1,3);c.samp(0,2,3);c.samp(0,3,3);
     }else{
         c.samp(0,1,c.r32(rec+0xac));c.samp(0,2,c.r32(rec+0xb0));
@@ -495,13 +650,13 @@ void mask_42a800(Ctx& c,std::uint32_t rec){
     auto save_w=[&](std::uint32_t off,std::uint32_t v){std::memcpy(sh.data()+off,&v,4);};
     auto load_w=[&](std::uint32_t off){std::uint32_t v;std::memcpy(&v,sh.data()+off,4);return v;};
     auto samp_save=[&](std::uint32_t st,std::uint32_t type,std::uint32_t want,std::uint32_t off,std::uint32_t dirty){
-        const auto v=d.get_sampler_state(st,type);if(v!=want)d.set_sampler_state(st,type,want);save_w(off,v);sh[dirty]=1;};
+        const auto v=pc_get_sampler_state(d,st,type);if(v!=want)pc_set_sampler_state(d,st,type,want);save_w(off,v);sh[dirty]=1;};
     auto tss_save=[&](std::uint32_t st,std::uint32_t type,std::uint32_t want,std::uint32_t off,std::uint32_t dirty){
-        const auto v=d.get_texture_stage_state(st,type);if(v!=want)d.set_texture_stage_state(st,type,want);save_w(off,v);sh[dirty]=1;};
+        const auto v=pc_get_texture_stage_state(d,st,type);if(v!=want)pc_set_texture_stage_state(d,st,type,want);save_w(off,v);sh[dirty]=1;};
     auto samp_restore=[&](std::uint32_t st,std::uint32_t type,std::uint32_t off,std::uint32_t dirty){
-        const auto v=load_w(off);if(d.get_sampler_state(st,type)!=v)d.set_sampler_state(st,type,v);sh[dirty]=0;};
+        const auto v=load_w(off);if(pc_get_sampler_state(d,st,type)!=v)pc_set_sampler_state(d,st,type,v);sh[dirty]=0;};
     auto tss_restore=[&](std::uint32_t st,std::uint32_t type,std::uint32_t off,std::uint32_t dirty){
-        const auto v=load_w(off);if(d.get_texture_stage_state(st,type)!=v)d.set_texture_stage_state(st,type,v);sh[dirty]=0;};
+        const auto v=load_w(off);if(pc_get_texture_stage_state(d,st,type)!=v)pc_set_texture_stage_state(d,st,type,v);sh[dirty]=0;};
     const bool alpha_mask=(flags&0x80000u)!=0u;
     if(alpha_mask){
         samp_save(1,1,4,0x594,0x79d);samp_save(1,2,4,0x598,0x79e);samp_save(1,4,0,0x5a0,0x7a0);
@@ -533,9 +688,9 @@ void mask_42a800(Ctx& c,std::uint32_t rec){
         // Stage 1..n-1 take their own coordinate set (TEXCOORDINDEX = stage).
         static constexpr std::uint32_t Tci[4][2]{{0,0},{0x3f8,0x736},{0x47c,0x757},{0x500,0x778}};
         for(std::uint32_t st=1;st<count;++st)tss_save(st,0xb,st,Tci[st][0],Tci[st][1]);
-        d.set_vertex_shader(0);
-        d.set_fvf(count==2u?0x244u:count==3u?0x344u:0x444u);
-        d.draw_primitive_up(5,2,v.data(),stride);
+        pc_set_effect_vertex_shader(d,0);
+        pc_set_effect_fvf(d,count==2u?0x244u:count==3u?0x344u:0x444u);
+        typed_2d::draw_up(d,5,2,v.data(),stride);
         ++s.draws;++s.sprite_draws;
         for(std::uint32_t st=1;st<count;++st)tss_restore(st,0xb,Tci[st][0],Tci[st][1]);
     }
@@ -545,7 +700,7 @@ void mask_42a800(Ctx& c,std::uint32_t rec){
         tss_restore(1,2,0x3d4,0x72d);tss_restore(1,5,0x3e0,0x730);tss_restore(1,6,0x3e4,0x731);
         tss_restore(1,1,0x3d0,0x72c);tss_restore(1,4,0x3dc,0x72f);
     }
-    for(std::uint32_t st=0;st<count;++st)d.set_texture(st,0);
+    for(std::uint32_t st=0;st<count;++st)pc_set_texture(d,st,0);
     c.pc=saved;
 }
 // 42BE60 (ESI = record, EDI = four XYZRHW|DIFFUSE|TEX1 vertices of 0x1C): the
@@ -556,7 +711,7 @@ void mask_42a800(Ctx& c,std::uint32_t rec){
 void quad_42be60(Ctx& c,std::uint32_t rec,std::array<std::uint8_t,4*0x1c>& v){
     const auto tex=c.n32(rec+0x38);
     std::uint32_t W=0,H=0;
-    if(!c.d->texture_level_size(tex,0,W,H))throw Fault{0x42be72u,tex};
+    if(!pc_texture_logical_size(*c.d,tex,0,W,H))throw Fault{0x42be72u,tex};
     const auto r=[&](std::uint32_t o){return fbits(c.n32(rec+o));};
     const float fw=x87_float(X87(std::int32_t(c.n32(rec+0xc)-c.n32(rec+4))));
     const X87 fh=X87(std::int32_t(c.n32(rec+0x10)-c.n32(rec+8)));
@@ -595,6 +750,10 @@ void quad_42be60(Ctx& c,std::uint32_t rec,std::array<std::uint8_t,4*0x1c>& v){
     const float u1f=x87_float(u1);
     auto uv=[&](unsigned k,float u,float vv){auto* q=v.data()+k*0x1c;wr32(q+0x14,ubits(u));wr32(q+0x18,ubits(vv));};
     uv(0,u0,v0);uv(1,u1f,v0);uv(2,u1f,v1);uv(3,u0,v1);
+    // Port enhancement (button_icons.hpp): as in 42A3A0 / 42A0A0, the pad button over a key tile moved down.
+    if(const float dy=enhancements::button_icon_quad_dy(tex,float(std::int32_t(c.n32(rec+4))),float(std::int32_t(c.n32(rec+8))),
+                                                        float(std::int32_t(c.n32(rec+0xc))),float(std::int32_t(c.n32(rec+0x10))),float(H));dy!=0.f)
+        for(unsigned k=0;k<4;++k){auto* q=v.data()+k*0x1c;wr32(q+4,ubits(fbits(rd32(q+4))+dy*c.s.screen_740c98));}
 }
 // 42C0F0 (EAX = record of flags 0x100): stage-0 addressing forced to 3 (the
 // saved values are not restored), the 42BE60 quad drawn with the record's
@@ -602,21 +761,23 @@ void quad_42be60(Ctx& c,std::uint32_t rec,std::array<std::uint8_t,4*0x1c>& v){
 void multi_42c0f0(Ctx& c,std::uint32_t rec){
     auto& d=*c.d;
     std::uint32_t saved[3];
-    for(std::uint32_t t=1;t<=3;++t)saved[t-1]=d.get_sampler_state(0,t);
+    for(std::uint32_t t=1;t<=3;++t)saved[t-1]=pc_get_sampler_state(d,0,t);
     for(std::uint32_t t=1;t<=3;++t)
-        if(saved[t-1]!=3u&&d.get_sampler_state(0,t)!=3u)d.set_sampler_state(0,t,3);
+        if(saved[t-1]!=3u&&pc_get_sampler_state(d,0,t)!=3u)pc_set_sampler_state(d,0,t,3);
     std::array<std::uint8_t,4*0x1c> v{};
     quad_42be60(c,rec,v);
     const bool four=(c.n32(rec+0x34)&0x10000u)!=0u;
     const std::uint32_t n=four?4u:1u;
-    for(std::uint32_t st=0;st<n;++st)d.set_texture(st,c.n32(rec+0x38+st*4));
-    d.set_vertex_shader(0);d.set_fvf(0x144);
-    d.draw_primitive_up(5,2,v.data(),0x1c);
+    for(std::uint32_t st=0;st<n;++st)pc_set_texture(d,st,c.n32(rec+0x38+st*4));
+    if(!four){std::uint32_t w{},h{};const auto texture=c.n32(rec+0x38);
+        if(pc_texture_logical_size(d,texture,0,w,h))pc_set_texture(d,0,prompt_quad(c,texture,w,h,v.data()));}
+    pc_set_effect_vertex_shader(d,0);pc_set_effect_fvf(d,0x144);
+    typed_2d::draw_up(d,5,2,v.data(),0x1c);
     ++c.s.draws;
-    for(std::uint32_t st=0;st<n;++st)d.set_texture(st,0);
+    for(std::uint32_t st=0;st<n;++st)pc_set_texture(d,st,0);
 }
 // 42A0A0: one image record through the ID3DXSprite.
-void image_42a0a0(Ctx& c,PcD3DXSprite* sprite,std::uint32_t rec){
+void image_42a0a0(Ctx& c,PcSceneSprite* sprite,std::uint32_t rec){
     if(!sprite)return;
     auto& s=c.s;
     auto tex=c.n32(rec+0x38);
@@ -631,7 +792,7 @@ void image_42a0a0(Ctx& c,PcD3DXSprite* sprite,std::uint32_t rec){
     }
     const auto flags=c.n32(rec+0x34);
     std::uint32_t W=0,H=0;
-    if(!c.d->texture_level_size(tex,0,W,H))throw Fault{0x42a116u,tex};
+    if(!pc_texture_logical_size(*c.d,tex,0,W,H))throw Fault{0x42a116u,tex};
     const std::int32_t left=std::int32_t(c.n32(rec+4)),top=std::int32_t(c.n32(rec+8));
     std::int32_t right=std::int32_t(c.n32(rec+0xc)),bottom=std::int32_t(c.n32(rec+0x10));
     if(left==0&&right==0)right=std::int32_t(W);
@@ -656,9 +817,34 @@ void image_42a0a0(Ctx& c,PcD3DXSprite* sprite,std::uint32_t rec){
     const X87 k94(s.screen_740c94),k98(s.screen_740c98);
     const float scal[2]{x87_float(k94*ssx),x87_float(k98*X87(sy))};
     const float trans[2]{x87_float(k94*TX),x87_float(k98*ty)};
-    const auto m=pc_d3dx_transformation_2d(scal,fbits(c.n32(rec+0x30)),trans);
+    auto m=pc_d3dx_transformation_2d(scal,fbits(c.n32(rec+0x30)),trans);
+    if(s.banks[0].textures.size()>9u){
+        if(const auto* base=enhancements::menu_font_image_label(c.n32(rec),float(left),float(top),float(c.n32(rec+0xc)),float(bottom))){
+            const auto prepared=menu_label_texture(c,base);const auto* label=prepared.first;const auto& cached=*prepared.second;
+            if(cached.texture){
+                const float scale=label->cap_height/(85.f/8.f),align=label->anchor==2?1.f:label->anchor==1?.5f:0.f;
+                const float dx=label->ink_x-left+(label->ink_width-cached.width*scale*label->scale_x)*align;
+                const float dy=float(bottom-top)-(label->ink_y-top)-(cached.top-30.f/8.f+cached.height)*scale;
+                m[12]+=dx*m[0]+dy*m[4];m[13]+=dx*m[1]+dy*m[5];
+                m[0]*=scale*label->scale_x/8.f;m[1]*=scale*label->scale_x/8.f;m[4]*=scale/8.f;m[5]*=scale/8.f;
+                const std::int32_t crop[4]{0,0,std::int32_t(std::round(cached.width*8)),std::int32_t(std::round(cached.height*8))};
+                sprite->set_transform(m.data());sprite->draw(cached.texture,crop,nullptr,nullptr,menu_label_tint(c.n32(rec+0x2c),label->color));++s.draws;return;
+            }
+        }
+    }
+    // Port enhancement (button_icons.hpp): a pad button drawn over a PC key tile, moved down to the
+    // middle of its text (the race-end prompts draw their tiles here, not through 42A3A0).
+    if(const float dy=enhancements::button_icon_quad_dy(tex,float(left),float(top),float(right),float(bottom),float(H));dy!=0.f)
+        m[13]=x87_float(X87(m[13])+k98*X87(dy));
+    std::int32_t hd_rect[4]{};const std::int32_t* draw_rect=rect;
+    if(const auto replacement=enhancements::button_icon_prompt_texture(tex,float(left),float(top),float(right),float(bottom),float(H))){
+        // The image record's logical extent is unchanged, including its one-texel
+        // right crop. Its transform now scales a four-times larger source tile.
+        tex=replacement;hd_rect[2]=rw*4;hd_rect[3]=rh*4;draw_rect=hd_rect;
+        m[0]*=0.25f;m[1]*=0.25f;m[4]*=0.25f;m[5]*=0.25f;
+    }
     sprite->set_transform(m.data());
-    sprite->draw(tex,rect,nullptr,nullptr,c.n32(rec+0x2c));
+    sprite->draw(tex,draw_rect,nullptr,nullptr,c.n32(rec+0x2c));
     ++s.draws;
 }
 }
@@ -666,9 +852,29 @@ void image_42a0a0(Ctx& c,PcD3DXSprite* sprite,std::uint32_t rec){
 PcSprite2dState::PcSprite2dState():nodes(std::size_t(Pc2dNodeCount)*Pc2dNodeBytes,0),masks_986b34(std::size_t(Pc2dMaskCount)*Pc2dRecordBytes,0){
     blend_9564e0={0.0f,1.0f,1.0f};
 }
+std::uint64_t g_pc2d_queued=0;
 std::uint8_t* PcSprite2dState::node(std::uint32_t a){
     if(a<Pc2dNodeBase||a-Pc2dNodeBase>=nodes.size())return nullptr;
     return nodes.data()+(a-Pc2dNodeBase);
+}
+// 42D710's queue (the 956C00 layer lists of 42DD50 nodes) as text, before the flush (diagnostic).
+std::string pc_2d_queue_dump(PcSprite2dState& s){
+    std::string out;char b[200];
+    auto rd=[&](std::uint32_t a)->std::uint32_t{const auto* p=s.node(a);if(!p)return 0u;std::uint32_t v;std::memcpy(&v,p,4);return v;};
+    auto rf=[&](std::uint32_t a){const std::uint32_t u=rd(a);float f;std::memcpy(&f,&u,4);return f;};
+    for(std::uint32_t li=0;li<Pc2dLayerCount;++li){
+        const auto head=s.heads_956c00[li];if(!head)continue;
+        unsigned guard=0;
+        for(auto n=rd(head);n&&guard<Pc2dNodeCount;n=rd(n),++guard){
+            if(rd(n+0xc)==0u){const auto r=n+0x10;
+                std::snprintf(b,sizeof b," L%u:i tok=%06X col=%08X fl=%X at=%.0f,%.0f",unsigned(li),unsigned(rd(r)),unsigned(rd(r+0x2c)),unsigned(rd(r+0x34)),rf(r+0x24),rf(r+0x28));}
+            else{const auto r=n+0x58;
+                std::snprintf(b,sizeof b," L%u:s tex=%u col=%08X fl=%X (%.0f,%.0f)-(%.0f,%.0f) m[%.2f %.2f %.0f %.0f]",unsigned(li),unsigned(rd(r+0xc)),unsigned(rd(r+4)),unsigned(rd(r+8)),
+                              rf(r+0x54),rf(r+0x58),rf(r+0x78),rf(r+0x7c),rf(r+0x14),rf(r+0x28),rf(r+0x44),rf(r+0x48));}
+            out+=b;
+        }
+    }
+    return out;
 }
 bool PcSprite2dState::anim_ok(std::uint32_t a,std::uint32_t n){
     if(a<0x40000000u||a>=0x40000000u+(PcSpriteBankCount<<22))return false;
@@ -687,7 +893,7 @@ std::uint32_t pc_sprani_scene_root(const PcSprite2dState& s,std::uint32_t token)
     if(!count)return 0;
     return comps+(count-1)*0x24u;
 }
-void pc_sprani_render_429460(PcSprite2dState& s,PcD3D9Device& d,driving::PcMatrixStack& st,std::uint32_t root,float frame,float scale,std::uint32_t layer){
+void pc_sprani_render_429460(PcSprite2dState& s,PcSceneServices& d,driving::PcMatrixStack& st,std::uint32_t root,float frame,float scale,std::uint32_t layer){
     Ctx c{s,&d,&st,0x429460u};
     const auto depth=st.depth;const auto offset=st.current_offset;const auto blend=s.blend_9564e0;const auto bdepth=s.depth_9564ec;
     try{
@@ -696,10 +902,10 @@ void pc_sprani_render_429460(PcSprite2dState& s,PcD3D9Device& d,driving::PcMatri
         if(count-1<0)return;
         std::uint32_t off=std::uint32_t(count-1)*0x4cu;
         for(std::uint32_t n=std::uint32_t(count);n;--n,off-=0x4cu)layer_429350(c,c.u32(root+0x20)+off,frame,scale,layer);
-    }catch(const Fault& f){
+    }catch(const Fault& f){OR2_PORT_FAULT();
         ++s.missing_counts[f.pc];if(!s.missing){s.missing=f.pc;s.fault=f.address;}
         st.depth=depth;st.current_offset=offset;s.blend_9564e0=blend;s.depth_9564ec=bdepth;   // aborted: the caller's stack as entered
-    }catch(const std::exception&){
+    }catch(const std::exception&){OR2_PORT_FAULT();
         ++s.missing_counts[0x429460u];if(!s.missing){s.missing=0x429460u;s.fault=root;}
         st.depth=depth;st.current_offset=offset;s.blend_9564e0=blend;s.depth_9564ec=bdepth;
     }
@@ -720,8 +926,10 @@ void pc_sprite_canvas_429010(PcSprite2dState& s,driving::PcMatrixStack& st,std::
     s.blend_9564e0={0.0f,1.0f,1.0f};
 }
 // 428170 (see the header).
-void pc_sprite_pool_display_428170(PcSprite2dState& s,PcD3D9Device& d,driving::PcMatrixStack& st,FrontendSprites& pool){
+void pc_sprite_pool_display_428170(PcSprite2dState& s,PcSceneServices& d,driving::PcMatrixStack& st,FrontendSprites& pool){
     const auto& inst=pool.instances();
+    std::string context;const auto capture_context=dev_hooks().menu_capture_context;
+    if(capture_context)context="[";
     for(unsigned layer=0;layer<FrontendSprites::Layers;++layer){
         const unsigned count=pool.used(layer);
         for(unsigned slot=0,seen=0;seen<count&&slot<FrontendSprites::Slots;++slot){
@@ -729,25 +937,42 @@ void pc_sprite_pool_display_428170(PcSprite2dState& s,PcD3D9Device& d,driving::P
             const auto& in=inst[h];
             if(!in.allocated||!in.visible)continue;
             ++seen;
+            if(capture_context){
+                if(context.size()>1)context+=',';
+                context+="{\"token\":"+std::to_string(in.token)+",\"frame\":"+std::to_string(in.frame)+",\"layer\":"+std::to_string(layer)+",\"matrix\":[";
+                for(unsigned k=0;k<16;++k){if(k)context+=',';context+=std::to_string(in.matrix[k]);}context+="]}";
+            }
             s.id_7551b4=in.id_2c;
             const auto root=pc_sprani_scene_root(s,in.token);
             if(!root){++s.pool_missing_roots;++s.missing_counts[0x4281ceu];continue;}
             s.mask_986b28=0;
+            {static const bool trace=std::getenv("OR2_POOL_TRACE")!=nullptr;static unsigned n=0;
+             if(trace&&(n++%120u)==0u)std::fprintf(stderr,"[pool] token %06X layer %u frame %.2f first %.2f last %.2f mode %u status %u m %.2f %.2f %.2f %.2f canvas %.0fx%.0f root %08X draws %u\n",
+                 unsigned(in.token),layer,in.frame,in.first,in.last,unsigned(in.mode),unsigned(in.status),in.matrix[0],in.matrix[5],in.matrix[12],in.matrix[13],in.canvas_width,in.canvas_height,unsigned(root),unsigned(s.sprite_draws));}
             driving::pc_matrix_push(st);
             try{pc_sprite_canvas_429010(s,st,root,in.matrix);}
-            catch(const Fault& f){++s.missing_counts[f.pc];if(!s.missing){s.missing=f.pc;s.fault=f.address;}driving::pc_matrix_pop(st);continue;}
+            catch(const Fault& f){OR2_PORT_FAULT();++s.missing_counts[f.pc];if(!s.missing){s.missing=f.pc;s.fault=f.address;}driving::pc_matrix_pop(st);continue;}
+            const bool previous_clip=s.authored_canvas_clip;
+            s.authored_canvas_clip=enhancements::hud_announcement_clip(in.token);
+            s.course_selector=in.course_choices?&in:nullptr;s.course_dots_drawn=false;
+            const auto old_omit=s.omit_menu_labels;
+            s.omit_menu_labels=dev_hooks().menu_background_scene&&(in.token==dev_hooks().menu_background_scene||dev_hooks().menu_background_scene==0xffffffffu);
             pc_sprani_render_429460(s,d,st,root,in.frame,1.0f,layer);
+            s.omit_menu_labels=old_omit;
+            s.course_selector=nullptr;
+            s.authored_canvas_clip=previous_clip;
             driving::pc_matrix_pop(st);
             ++s.pool_draws;
             pool.drawn(h);                                        // mode 4: released after one draw
         }
     }
+    if(capture_context)dev_hooks().menu_capture_instances=context+"]";
 }
 namespace {
 void latch(PcSprite2dState& s,std::uint32_t pc,std::uint32_t address){
     ++s.missing_counts[pc];if(!s.missing){s.missing=pc;s.fault=address;}
 }
-// 42C2F0 (bridge 40EAF0: bank = (token >> 16) & 0xFFFF): image table entry
+// 42C2F0 (bank = (token >> 16) & 0xFFFF): image table entry
 // into rec +0 (texture token), +4/+8/+C/+10 (left, top, right, bottom).
 void image_42c2f0(PcSprite2dState& s,std::uint8_t* rec,std::uint32_t token){
     const auto bank=(token>>16)&0xffffu;
@@ -766,14 +991,14 @@ void image_42c2f0(PcSprite2dState& s,std::uint8_t* rec,std::uint32_t token){
 void pc_image_42d280(PcSprite2dState& s,std::uint32_t token,std::int32_t x,std::int32_t y,std::uint32_t flip,float layer,std::uint32_t colour){
     Ctx c{s,nullptr,nullptr,0x42d280u};
     try{
-        std::array<std::uint8_t,0x48> r{};                                      // bridge 448102: ecx = [1039E80] = 0x12 dwords zeroed
+        std::array<std::uint8_t,0x48> r{};                                      // 42D284: 0x12 dwords zeroed
         wr32(r.data()+0x14,ubits(1.0f));wr32(r.data()+0x18,ubits(1.0f));
         image_42c2f0(s,r.data(),token);
         wr32(r.data()+0x24,ubits(float(x)));wr32(r.data()+0x2c,colour);wr32(r.data()+0x28,ubits(float(y)));
         if(flip&1u)wr32(r.data()+0x34,rd32(r.data()+0x34)|1u);
         if(flip&2u)wr32(r.data()+0x34,rd32(r.data()+0x34)|2u);
         queue_42cfe0(c,r.data(),layer);
-    }catch(const Fault& f){latch(s,f.pc,f.address);}
+    }catch(const Fault& f){OR2_PORT_FAULT();latch(s,f.pc,f.address);}
 }
 void pc_image_42d200(PcSprite2dState& s,std::uint32_t token,std::int32_t x,std::int32_t y,float scale_x,std::uint32_t flip,float layer,std::uint32_t colour){
     Ctx c{s,nullptr,nullptr,0x42d200u};
@@ -785,7 +1010,7 @@ void pc_image_42d200(PcSprite2dState& s,std::uint32_t token,std::int32_t x,std::
         if(flip&1u)wr32(r.data()+0x34,rd32(r.data()+0x34)|1u);
         if(flip&2u)wr32(r.data()+0x34,rd32(r.data()+0x34)|2u);
         queue_42cfe0(c,r.data(),layer);
-    }catch(const Fault& f){latch(s,f.pc,f.address);}
+    }catch(const Fault& f){OR2_PORT_FAULT();latch(s,f.pc,f.address);}
 }
 void pc_image_42d300(PcSprite2dState& s,std::uint32_t mode,std::uint32_t token,std::int32_t x,std::int32_t y,float width,float height,float layer,std::uint32_t colour){
     Ctx c{s,nullptr,nullptr,0x42d300u};
@@ -820,12 +1045,41 @@ void pc_image_42d300(PcSprite2dState& s,std::uint32_t mode,std::uint32_t token,s
         const float yh=x87_float(X87(height)+X87(fy)),xw=x87_float(X87(fx)+X87(width));
         putf(0x54,fx);putf(0x58,fy);putf(0x60,fx);putf(0x64,yh);putf(0x6c,xw);putf(0x70,fy);putf(0x78,xw);putf(0x7c,yh);
         queue_42d0c0(c,r.data(),layer);
-    }catch(const Fault& f){latch(s,f.pc,f.address);}
+    }catch(const Fault& f){OR2_PORT_FAULT();latch(s,f.pc,f.address);}
+}
+void pc_movie_414a40(PcSprite2dState& s,std::uint32_t texture,float u,float v){
+    Ctx c{s,nullptr,nullptr,0x414a40u};
+    try{
+        std::array<std::uint8_t,Pc2dRecordBytes> r{};
+        wr32(r.data()+4,0xffffffffu);wr32(r.data()+8,0x45u);wr32(r.data()+0xc,texture);wr32(r.data()+0x10,1u);
+        for(unsigned k=0;k<16;++k)wr32(r.data()+0x14+k*4,(k%5u)==0u?0x3f800000u:0u);
+        auto putf=[&](std::uint32_t o,float f){wr32(r.data()+o,ubits(f));};
+        putf(0x64,480.0f);putf(0x6c,640.0f);putf(0x78,640.0f);putf(0x7c,480.0f);   // (0,0) (0,480) (640,0) (640,480)
+        putf(0x84,u);putf(0x8c,u);putf(0x90,v);putf(0x98,v);putf(0xa4,1.0f);putf(0xa8,1.0f);
+        wr32(r.data()+0xac,3u);wr32(r.data()+0xb0,3u);
+        const auto movie=queue_42d0c0(c,r.data(),0.0f);
+        // The movie is the layer's background. Native SPRANI prompts use UP
+        // records, unlike the original ID3DXSprite image batch drawn at End.
+        // Appending here covered those prompts even with deferred D3DX sprites.
+        if(movie){
+            const auto head=s.heads_956c00[0],first=c.n32(head);
+            if(first!=movie){
+                const auto previous=c.n32(movie+4);
+                c.nput(previous,0);c.nput(head+4,previous);
+                c.nput(movie+4,0);c.nput(movie,first);
+                c.nput(first+4,movie);c.nput(head,movie);
+            }
+        }
+    }catch(const Fault& f){OR2_PORT_FAULT();latch(s,f.pc,f.address);}
 }
 void pc_image_entry_42c2f0(PcSprite2dState& s,std::uint8_t* rec,std::uint32_t token){image_42c2f0(s,rec,token);}
+void pc_sprite_record_42d0c0(PcSprite2dState& s,const std::array<std::uint8_t,0xb8>& record,float layer){
+    Ctx c{s,nullptr,nullptr,0x42d0c0u};
+    try{queue_42d0c0(c,record.data(),layer);}catch(const Fault& f){OR2_PORT_FAULT();latch(s,f.pc,f.address);}
+}
 void pc_image_record_42cfe0(PcSprite2dState& s,const std::array<std::uint8_t,0x48>& record,float layer){
     Ctx c{s,nullptr,nullptr,0x42cfe0u};
-    try{queue_42cfe0(c,record.data(),layer);}catch(const Fault& f){latch(s,f.pc,f.address);}
+    try{queue_42cfe0(c,record.data(),layer);}catch(const Fault& f){OR2_PORT_FAULT();latch(s,f.pc,f.address);}
 }
 void pc_image_group_42d5f0(PcSprite2dState& s,std::uint32_t token,std::int32_t x,std::int32_t y,float layer,std::uint32_t colour,std::uint32_t flags){
     Ctx c{s,nullptr,nullptr,0x42d5f0u};
@@ -857,12 +1111,44 @@ void pc_image_group_42d5f0(PcSprite2dState& s,std::uint32_t token,std::int32_t x
             if(fl&2u){f|=2u;wr32(r.data()+0x34,f);}
             queue_42cfe0(c,r.data(),layer);
         }
-    }catch(const Fault& f){latch(s,f.pc,f.address);}
+    }catch(const Fault& f){OR2_PORT_FAULT();latch(s,f.pc,f.address);}
 }
-void pc_2d_flush_42d710(PcSprite2dState& s,PcFlushContext& f,PcD3DXSprite* sprite,std::uint32_t first,std::uint32_t last,std::uint32_t layer_7d25f0){
+void pc_2d_flush_42d710(PcSprite2dState& s,PcFlushContext& f,PcSceneSprite* sprite,std::uint32_t first,std::uint32_t last,std::uint32_t layer_7d25f0){
     Ctx c{s,&f.device,nullptr,0x42d710u};
     if(first>=last)return;
+    const float fill=enhancements::hud_fill_scale();                          // port: GAME OVER / TO MENU in wide (1 elsewhere)
+    // Port (enhancements::hud_fill_*): there, a record covering the whole 640x480 layer (the white
+    // fade) is stretched to the full width; at scale 1 (4:3, every other screen) never called.
+    auto fill_sprite=[&](std::uint32_t r){   // local vertices +54.. through the matrix +14
+        float x[4],y[4],m[16];
+        for(unsigned v=0;v<4;++v){x[v]=fbits(c.n32(r+0x54+v*12));y[v]=fbits(c.n32(r+0x58+v*12));}
+        for(unsigned k=0;k<16;++k)m[k]=fbits(c.n32(r+0x14+k*4));
+        if(enhancements::hud_fill_matrix(x,y,m,fill))for(unsigned k:{0u,4u,8u,12u})c.nput(r+0x14+k*4,ubits(m[k]));
+    };
+    auto fill_image=[&](std::uint32_t rec){
+        auto tex=c.n32(rec+0x38);
+        if(!tex){
+            const auto token=c.n32(rec);const auto bank=(token>>16)&0xffffu;
+            if(bank>=PcSpriteBankCount||s.banks[bank].state!=2u)return;
+            const auto index=token&0xffffu;
+            if(index>=s.banks[bank].textures.size()||!(tex=s.banks[bank].textures[index]))return;
+        }
+        std::uint32_t W=0,H=0;
+        if(!c.d||!pc_texture_logical_size(*c.d,tex,0,W,H))return;
+        const std::int32_t l=std::int32_t(c.n32(rec+4)),t=std::int32_t(c.n32(rec+8));
+        std::int32_t r=std::int32_t(c.n32(rec+0xc)),b=std::int32_t(c.n32(rec+0x10));
+        if(l==0&&r==0)r=std::int32_t(W);
+        if(t==0&&b==0)b=std::int32_t(H);
+        float x=fbits(c.n32(rec+0x24)),sx=fbits(c.n32(rec+0x14));
+        if(enhancements::hud_fill_image(x,sx,float(r-l),fbits(c.n32(rec+0x28)),fbits(c.n32(rec+0x18)),float(b-t),fill)){
+            c.nput(rec+0x24,ubits(x));c.nput(rec+0x14,ubits(sx));}
+    };
     if(!s.sprite_95b218)sprite=nullptr;
+    // OR2_TYPED_HUD: the ID3DXSprite images through the typed recorder too, the flush's draws one typed pass.
+    const bool typed=typed_2d::active();
+    typed_2d::TypedSprite typed_sprite(f.device);
+    if(typed&&s.sprite_95b218&&(render::typed::native_renderer_required||sprite))sprite=&typed_sprite;
+    struct TypedFinish{bool on;PcFlushContext& f;~TypedFinish(){if(on)typed_2d::finish(f.g,f.device);}} typed_finish{typed,f};
     for(std::uint32_t li=first;li<last;++li){
         try{
             begin_429c60(c,f,sprite,layer_7d25f0);
@@ -871,18 +1157,24 @@ void pc_2d_flush_42d710(PcSprite2dState& s,PcFlushContext& f,PcD3DXSprite* sprit
                 --s.count_95b220;
                 for(auto n=c.n32(head);n;n=c.n32(n)){
                     --s.count_95b220;
+                    const float hud=enhancements::hud_alpha();                  // port: hud_toggle fade (1 outside a race)
                     if(c.n32(n+0xc)==0u){
                         const auto rec=n+0x10;const auto flags=c.n32(rec+0x34);
+                        if(hud<1.0f){if(hud<=0.0f)continue;c.nput(rec+0x2c,enhancements::hud_faded_colour(c.n32(rec+0x2c)));}
+                        if(fill!=1.0f&&!(flags&0x100u))fill_image(rec);
                         if(flags&0x100u){blend_42a2b0(c,0x45);multi_42c0f0(c,rec);}     // 42C0F0 rotated / multi-texture quad
                         else{blend_42a2b0(c,(flags&0x8000u)?0x41u:0x45u);image_42a0a0(c,sprite,rec);}
                         continue;
                     }
                     auto& d=*c.d;
                     auto save=[&](std::uint32_t state,std::uint32_t want,std::uint32_t& word,std::uint8_t& dirty){
-                        const auto v=d.get_render_state(state);if(v!=want){d.set_render_state(state,want);}word=v;dirty=1;};
+                        const auto v=pc_get_render_state(d,state);if(v!=want){pc_set_render_state(d,state,want);}word=v;dirty=1;};
                     auto restore=[&](std::uint32_t state,std::uint32_t word,std::uint8_t& dirty){
-                        if(d.get_render_state(state)!=word){d.set_render_state(state,word);}dirty=0;};
+                        if(pc_get_render_state(d,state)!=word){pc_set_render_state(d,state,word);}dirty=0;};
                     const auto flags=c.n32(n+0x60);
+                    if(hud<1.0f&&!(flags&0x300000u)){                            // the depth-tested 3D sprites are not HUD
+                        if(hud<=0.0f)continue;c.nput(n+0x5c,enhancements::hud_faded_colour(c.n32(n+0x5c)));}
+                    if(fill!=1.0f&&!(flags&0x300000u))fill_sprite(n+0x58);
                     if(flags&0x100000u){
                         save(7,1,s.shadow_1c,s.shadow_63f);save(0x17,4,s.shadow_5c,s.shadow_64f);save(0xe,0,s.shadow_38,s.shadow_646);
                     }else if(flags&0x200000u){
@@ -902,10 +1194,10 @@ void pc_2d_flush_42d710(PcSprite2dState& s,PcFlushContext& f,PcD3DXSprite* sprit
                 s.heads_956c00[li]=0;
             }
             end_429f60(c,sprite);
-        }catch(const Fault& e){
+        }catch(const Fault& e){OR2_PORT_FAULT();
             latch(s,e.pc,e.address);
             if(li<Pc2dLayerCount)s.heads_956c00[li]=0;                          // the list is dropped (not drawn further)
-        }catch(const std::exception&){
+        }catch(const std::exception&){OR2_PORT_FAULT();
             latch(s,0x42d710u,li);
             if(li<Pc2dLayerCount)s.heads_956c00[li]=0;
         }
@@ -960,32 +1252,93 @@ std::size_t dds_bytes(const std::uint8_t* p,std::size_t n){
     return 128+total;
 }
 }
-bool pc_sprite_bank_load_xst(PcSpriteBank& b,PcD3D9Device& device,const std::vector<std::uint8_t>& d,std::string& error){
+void pc_xst_textures(const std::vector<std::uint8_t>& d,const std::function<void(unsigned,std::size_t,std::size_t)>& each){
+    if(d.size()<40)return;
+    const auto meta=rd32(d.data()),pixels=rd32(d.data()+4);
+    if(std::uint64_t(meta)+pixels+8u!=d.size()||meta<32)return;
+    const auto* header=d.data()+8;
+    const auto count=rd32(header+8);
+    const std::size_t table=0xcu+std::size_t(rd32(header+4));
+    if(table+std::size_t(count)*0x14u>meta)return;
+    const std::size_t pixels_at=8u+meta;
+    unsigned created=0;
+    for(std::uint32_t k=0;k<count;++k){
+        const auto* e=header+table+std::size_t(k)*0x14u;
+        const auto offset=rd32(e+4),size=rd32(e+0x10);const std::uint8_t type=e[0xd];
+        if(type==0u||size==0u)continue;
+        if(std::uint64_t(offset)+size>pixels||!dds_bytes(d.data()+pixels_at+offset,size))return;
+        each(created++,pixels_at+offset,size);
+    }
+}
+bool pc_sprite_bank_load_xst(PcSpriteBank& b,PcSceneServices& device,const std::vector<std::uint8_t>& d,std::string& error,
+                             const PcXstTextureReplace& replace,const PcXstTextureDecoded& decoded,bool menu_font_bank,unsigned bank_id){
     if(d.size()<40){error="XST too small";return false;}
     const auto meta=rd32(d.data()),pixels=rd32(d.data()+4);
     if(std::uint64_t(meta)+pixels+8u!=d.size()||meta<32){error="XST sections";return false;}
-    b.header.assign(d.begin()+8,d.begin()+8+meta);
+    std::vector<std::uint8_t> header(d.begin()+8,d.begin()+8+meta);
     // 430090 / 430120: the entry table at meta + 0xC + [meta+4], [meta+8] entries of
     // 0x14 bytes (+4 offset into the pixel section, +0xD type, +0x10 size). Each entry
     // with a type and a size is a file for D3DXCreateTextureFromFileInMemory (DDS in
     // the PC packs); type 0 or size 0 (the Xbox-layout raw blocks of spr_warning /
     // spr_title / spr_select) creates no texture, as on the PC.
-    const auto count=rd32(b.header.data()+8);
-    const std::size_t table=0xcu+std::size_t(rd32(b.header.data()+4));
+    const auto count=rd32(header.data()+8);
+    const std::size_t table=0xcu+std::size_t(rd32(header.data()+4));
     if(table+std::size_t(count)*0x14u>meta){error="XST entry table";return false;}
     const std::size_t pixels_at=8u+meta;
-    b.textures.clear();
+    struct TextureBatch {
+        PcSceneServices& device;
+        std::vector<std::uint32_t> textures;
+        ~TextureBatch(){
+            for(const auto token:textures)if(token){
+                pc_texture_forget_logical_size(token);
+                try{pc_release_texture_reference(device,token);}catch(...){OR2_PORT_FAULT();}
+            }
+        }
+    } batch{device,{}};
+    auto& textures=batch.textures;
+    textures.reserve(count);
+    unsigned created=0;    // the created textures, the packs' "<index>_" (OutRun2006Tweaks counts the same)
     for(std::uint32_t k=0;k<count;++k){
-        const auto* e=b.header.data()+table+std::size_t(k)*0x14u;
+        const auto* e=header.data()+table+std::size_t(k)*0x14u;
         const auto offset=rd32(e+4),size=rd32(e+0x10);const std::uint8_t type=e[0xd];
-        if(type==0u||size==0u){b.textures.push_back(0u);continue;}
+        if(type==0u||size==0u){textures.push_back(0u);continue;}
         if(std::uint64_t(offset)+size>pixels){error="XST texture "+std::to_string(k)+" outside the pixel section";return false;}
         if(!dds_bytes(d.data()+pixels_at+offset,size)){error="XST texture "+std::to_string(k)+" DDS";return false;}
         PcTextureFileRequest q{};
         q.data=d.data()+pixels_at+offset;q.size=size;
         q.width=q.height=0xffffffffu;q.mip_levels=1;q.usage=0;q.format=0;q.pool=1;q.filter=1;q.mip_filter=1;q.colour_key=0;
-        b.textures.push_back(device.create_texture_from_file(q));
+        // Port: an HD texture pack's replacement, addressed in the original's texels; handed over to
+        // the device (a recording device keeps it instead of copying up to 64 MiB on the game thread).
+        std::vector<std::uint8_t> hd;const std::uint32_t ow=rd32(q.data+16),oh=rd32(q.data+12);
+        if(menu_font_bank&&created==9u&&enhancements::menu_font_dds(hd)){
+            ++created;
+            const auto t=pc_create_sampled_file_texture(device,q,std::make_shared<const std::vector<std::uint8_t>>(std::move(hd)));
+            if(!t){error="Project menu font texture creation failed";return false;}
+            textures.push_back(t);pc_texture_set_logical_size(t,ow,oh);continue;
+        }
+        if(enhancements::menu_font_licence_card(bank_id,created,q,hd)){
+            ++created;const auto t=pc_create_sampled_file_texture(device,q,std::make_shared<const std::vector<std::uint8_t>>(std::move(hd)));
+            if(!t){error="Project licence font texture creation failed";return false;}
+            textures.push_back(t);pc_texture_set_logical_size(t,ow,oh);continue;
+        }
+        // R100: its replacement parsed / decoded ahead
+        bool decoded_hd=true;
+        if(auto ready=decoded?decoded(created,decoded_hd):nullptr;ready&&ready->bytes&&ready->bytes->size()>=128){
+            ++created;q.decoded=ready;
+            const auto t=pc_create_sampled_file_texture(device,q,ready->bytes);
+            textures.push_back(t);
+            if(t){if(decoded_hd)pc_texture_set_logical_size(t,ow,oh);else pc_texture_forget_logical_size(t);}
+            continue;
+        }
+        const bool replaced=replace&&replace(created,pixels_at+offset,size,hd)&&hd.size()>=128;
+        ++created;
+        const auto t=pc_create_sampled_file_texture(device,q,replaced?std::make_shared<const std::vector<std::uint8_t>>(std::move(hd)):nullptr);
+        textures.push_back(t);
+        if(t){if(replaced)pc_texture_set_logical_size(t,ow,oh);else pc_texture_forget_logical_size(t);}
     }
+    b.header.swap(header);
+    b.textures.swap(textures);
+    if constexpr(!render::typed::native_renderer_required)typed_2d::textures().invalidate();
     b.state=2;return true;
 }
 bool pc_sprite_bank_load_animation(PcSpriteBank& b,std::uint32_t bank,const std::vector<std::uint8_t>& d,std::string& error){

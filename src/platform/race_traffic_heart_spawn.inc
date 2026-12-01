@@ -1,5 +1,5 @@
     // ==== Heart Attack request objects and cars (463950 pre-actions, escorts, gates) ==========
-    // 46E4A0(v): the protected entry swaps [64E08C] (traffic enabled) with v, returning the old value.
+    // 46E4A0(v): swaps [64E08C] (traffic enabled) with v, returning the old value.
     std::uint32_t traffic_gate_46e4a0(std::uint32_t v){const std::uint32_t old=u32(0x64e08cu);p32(0x64e08cu,v);return old;}
     std::uint32_t language_4493c0(){return u32(0x7d2698u);}
     // 45B000(eax record, ecx hint): place a record on the road at its section word (+4):

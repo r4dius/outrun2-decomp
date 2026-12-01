@@ -45,9 +45,13 @@ int main(){try{
     rejects_unchanged(f,[&]{auto s=f.stack();s.current_offset=1024;calc_friction_status(b.sub(0,0x1000),b.sub(0x1000,0x800),1,s,c);},"bad current matrix accepted");
     rejects_unchanged(f,[&]{auto s=f.stack();pc_matrix_multiply_current(s,b.sub(0x4100,63));},"short multiplication source accepted");
     rejects_unchanged(f,[&]{auto s=f.stack();pc_matrix_store_rotation(s,b.sub(0x4100,43));},"short rotation output accepted");
-    // A NaN angle propagates through FSINCOS as on the PC (osage chains, rob_osage_probe); infinities and |x| >= 2^63 are refused.
-    for(float v:{std::numeric_limits<float>::infinity(),-std::numeric_limits<float>::infinity(),0x1p63f})
-        rejects_unchanged(f,[&]{auto s=f.stack();pc_matrix_rotate_y(s,v);},"out-of-domain FSINCOS accepted");
+    // Outside the x87 trig domain the hardware rules apply, as on the PC: an infinity gives the
+    // QNaN indefinite, |x| >= 2^63 leaves the operand (FSIN / FCOS set C2 and keep ST0).
+    for(float v:{std::numeric_limits<float>::infinity(),-std::numeric_limits<float>::infinity(),0x1p63f}){
+        auto s=f.stack();pc_matrix_identity(s);pc_matrix_rotate_y(s,v);
+        const float cs=x87_float(x87_cos(X87(v))),got=s.current().f32(0);
+        require(std::isnan(cs)?std::isnan(got):got==cs,"out-of-domain FSINCOS: the hardware result");
+    }
     for(int mode:{-1,3,2147483647})set_collision_timer(Bytes(nullptr,0),mode,255);
     set_collision_timer(Bytes(nullptr,0),0,1);set_collision_timer(Bytes(nullptr,0),1,0);
     for(int mode:{0,1,2}){b.puti(0xdec,-1);set_collision_timer(b,mode,2);require(b.i32(0xdec)==(mode==2?120:180),"timer threshold");b.puti(0xdec,181);set_collision_timer(b,mode,2);require(b.i32(0xdec)==181,"timer reduced");}

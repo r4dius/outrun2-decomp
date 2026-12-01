@@ -1,5 +1,6 @@
 #pragma once
 #include "frontend_license_widgets.hpp"
+#include <vector>
 namespace outrun::platform {
 struct NativeRuntimeContext;
 // Owned objects for the real key-21/key-24 factories. Runtime, pool, fonts and
@@ -16,6 +17,12 @@ class FrontendLicenseOwners {
     std::uint8_t editing_existing_{};
     bool keyboard_focus_{};
     std::array<std::uint32_t,2> fault_{};
+    // 4E0DD0 (the chooser entered from the network lobby screens 12/13): the
+    // remote player's licence record [[7D68AC]+18+[659940]*4] in the network
+    // layer's memory, refreshed every frame (refresh_special).
+    LicenseSpecialProfileSource special_{};
+    std::vector<driving::PcNativeHandleBinding> special_bindings_;
+    void refresh_special();
     void* platform_user_{};
     bool (*platform_call_)(void*,unsigned,const unsigned*,std::size_t,unsigned&){};
     std::string save_directory_;
@@ -34,6 +41,9 @@ public:
     void persistence(std::string directory,bool enabled=true);
     // 416420 for owners outside the license screens (Showroom purchases).
     bool save_active();
+    // 4164D0 (common.dat only) for callers outside the license screens (the online Register / Login
+    // screen, key 30): its result (1, or the save's PC result); no destination: 1, nothing written.
+    unsigned save_common();
     unsigned save_calls()const{return save_calls_;}
     unsigned delete_calls()const{return delete_calls_;}
     int persistence_error()const{return persistence_error_;}

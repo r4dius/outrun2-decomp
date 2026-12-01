@@ -28,8 +28,9 @@ void main(){
         if(mode==3)f=(fog_colour.w-d)/max(fog_colour.w-fog_params.y,1e-20);
         else if(mode==1)f=exp(-fog_params.z*d);
         else if(mode==2)f=exp(-(fog_params.z*d)*(fog_params.z*d));
+        else if(mode>=5){f=clamp((fw-fog_params.y)*fog_params.z,0.0,1.0);if(mode==6)f*=fog_colour.w;}   // port: near fade, view depth past FOGSTART times FOGDENSITY (6: times FOGEND)
         else f=in_fog;
-        f=clamp(f,0.0,1.0);c.rgb=mix(fog_colour.rgb,c.rgb,f);}
+        f=clamp(f,0.0,1.0);c.rgb=mix(fog_colour.rgb,c.rgb,f);if(mode==5)c.a=f;else if(mode==6)c.a*=f;}   // port: fog modes 5 / 6 = near fade (pc_render_flush 404700): the alpha (5) or its scale (6)
     if(c==vec4(0.0))discard;
     out_colour=c;
 }
