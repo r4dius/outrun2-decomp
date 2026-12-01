@@ -13,7 +13,7 @@
 //             ONLINE NOTICES, DEBUG COURSE
 //             (Off or one of the 30 stages: every Time Attack race runs it, tweaks.hpp debug_course)
 //   FIXES     WIDE CULLING, LENS FLARE, SUN FLARE, PARTICLES, 2-SIDED LIGHT, FIREWORKS, NEAR PLANE,
-//             DRAW ORDER, RIGHT FORK, PEGASUS SOUND, REAR SCENERY, WATER BACKDROP,
+//             DRAW ORDER, RIGHT FORK, PEGASUS SOUND, REAR SCENERY, WATER BACKDROP, REFLECTION FREEZE,
 //             COURSE GEOMETRY, COURSE TEXTURES
 // The game's own Options windows get rows too (settings_rows.cpp SettingsAccess::extra_*), the
 // pages Controls and Audio, never opened from the root:
@@ -55,7 +55,7 @@ enum class EnhancementsRow : std::uint8_t {
     OutRunMiles, NoTimer, C2cManual, HideOnlineText, Holly2, CdTitle, CdShuffle, Upnp, ServerNotices, OnlineChat,
     DebugCourse, RearScenery, ArcadeHud,
     PackSlot0, PackSlot1, PackSlot2, PackSlot3, PackSlot4, PackSlot5, PackSlot6, PackSlot7,   // HdPacks' rows
-    WaterBackdropFix,
+    WaterBackdropFix,ReflectionFreeze,
     CourseGeometryFixes,
     CourseTextureFixes, TrafficShadows, GlowQuality, SunStrength, GlowStrength, SmallObjects,
     Diagnostics, DiagPreset, DiagRendering, DiagPasses, DiagUpdates, DiagResources, DiagReport, DiagTracking, DiagTiming, DiagCounters, DiagProfile, DiagAttribution, DiagObjectConstants, DiagNodeGroups, DiagCpuInputs,

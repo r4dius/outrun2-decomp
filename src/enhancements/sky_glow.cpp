@@ -6,6 +6,7 @@
 
 namespace outrun::enhancements {
 bool sky_glow_on(){return tweak_on(Tweak::SkyGlow);}
+bool glow_exposure_on(){return sky_glow_on()||glow_strength()>0u;}
 bool sky_glow_exposure_op(std::uint32_t op,std::uint32_t arg){return op==0x10101230u&&arg==0x4c00u;}
 void sky_glow_exposure_fragment(std::vector<std::uint32_t>& out,bool ps14,bool arcade){
     if(arcade){

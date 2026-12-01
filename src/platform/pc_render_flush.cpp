@@ -307,7 +307,7 @@ struct Flush {
                 if(prepared_observers)return Exclusion::Attribution;
                 if(DevSwitches&&std::getenv("OR2_PMT_SKIP"))return Exclusion::PmtSkip;
                 if(g_ordered_material_programs||g_ordered_material_validate)return Exclusion::OrderedMaterials;
-                if(!enhancements::sky_glow_on())return Exclusion::GlowDisabled;
+                if(!enhancements::glow_exposure_on())return Exclusion::GlowDisabled;
                 if(!c.prepared_recipes->matches(d.prepared_recipe_support()))return Exclusion::SupportMismatch;
                 return Exclusion::Count;
             }();
@@ -911,7 +911,7 @@ struct Flush {
         return false;
     }
     u32 pixel_program_variant()const{
-        return (g.pixel_shader_14()?1u:0u)|(enhancements::sky_glow_on()?2u:0u)|
+        return (g.pixel_shader_14()?1u:0u)|(enhancements::glow_exposure_on()?2u:0u)|
             (restore_light_range?4u:0u)|(arcade_combiner?8u:0u);
     }
     void pixel_shader_40b200(){
@@ -974,7 +974,7 @@ struct Flush {
             if(!px.alpha_test)return;
             rs(RS_COLORWRITEENABLE,skip_final?px.colour_write_rgb:px.colour_write);
             // Port: sky_glow (40B027 / 40B039: 0x80).
-            rs(RS_ALPHAREF,enhancements::sky_glow_on()?enhancements::sky_glow_alpha_ref(writes_exposure(),g.sky_exposure):0x80u);
+            rs(RS_ALPHAREF,enhancements::glow_exposure_on()?enhancements::sky_glow_alpha_ref(writes_exposure(),g.sky_exposure):0x80u);
             return;
         }
         if(px.applied_mode==px.mode)return;
@@ -1263,7 +1263,7 @@ struct Flush {
             mc.colour_index=mat.colour_index;mc.object_key=object_key;
         }
         // Port: sky_glow ignores 408F56's bit: the exposure stage is always linked.
-        const std::uint8_t skip_final=enhancements::sky_glow_on()?0u:std::uint8_t((mat.layer[0].flags>>8)&1u);
+        const std::uint8_t skip_final=enhancements::glow_exposure_on()?0u:std::uint8_t((mat.layer[0].flags>>8)&1u);
         auto& sh=g.shader();
         if(std::uint8_t(sh.skip_final_word)!=skip_final){sh.set_skip_final(skip_final);px.dirty=1;}
         OR2_PERF_ZONE("408C80: 40AF80 pixel");
@@ -1407,7 +1407,7 @@ struct Flush {
             mc.colour_index=mat.colour_index;mc.object_key=object_key;
         }
         // Port: sky_glow ignores 408F56's bit: the exposure stage is always linked.
-        const std::uint8_t skip_final=enhancements::sky_glow_on()?0u:std::uint8_t((mat.layer[0].flags>>8)&1u);
+        const std::uint8_t skip_final=enhancements::glow_exposure_on()?0u:std::uint8_t((mat.layer[0].flags>>8)&1u);
         auto& sh=g.shader();
         if(std::uint8_t(sh.skip_final_word)!=skip_final){sh.set_skip_final(skip_final);px.dirty=1;}
         OR2_PERF_ZONE("408C80: 40AF80 pixel");
@@ -1498,7 +1498,7 @@ struct Flush {
             // and address-V / skip-final bits. Restrict address V to wrap/clamp;
             // mirror-once would require the original sampler normalization.
             const auto address_v=(layer.flags>>13)&7u;
-            const auto skip=enhancements::sky_glow_on()?0u:((layer.flags>>8)&1u);
+            const auto skip=enhancements::glow_exposure_on()?0u:((layer.flags>>8)&1u);
             const auto& anchor=batch.variants[0];
             u32 alternate=0;
             const bool eligible=slot<batch.variants.size()&&(mat.flags&~0x07800000u)==0x5408u&&
@@ -1822,7 +1822,7 @@ struct Flush {
         if(cpu_attribution::active())return decline(Reason::Cpu);
         if(scenery_occlusion::allowed.load(std::memory_order_relaxed))return decline(Reason::Occlusion);
         if(!gameplay_diag::surface_batch_diagnostics_allowed())return decline(Reason::Diagnostics);
-        if(!enhancements::sky_glow_on())return decline(Reason::SkyGlow);
+        if(!enhancements::glow_exposure_on())return decline(Reason::SkyGlow);
         if((DevSwitches&&std::getenv("OR2_PMT_SKIP")))return decline(Reason::PmtSkip);
         const auto selected=pc_native_course_select(bank,e,flags);if(!selected.mesh)return decline(Reason::Selection);
         const auto object=u32(selected.object-bank.native_course->objects.data()),mesh=u32(selected.mesh-selected.object->meshes.data());
@@ -2373,7 +2373,7 @@ struct Flush {
                         a.flags&=~0x07800000u;b.flags&=~0x07800000u;
                         a.layer[0].flags&=~0x4100u;b.layer[0].flags&=~0x4100u;
                         a.layer[0].texture=b.layer[0].texture=0;a.layer[0].lod_bias=b.layer[0].lod_bias=0;
-                        if(std::memcmp(&a,&b,sizeof a)||(!enhancements::sky_glow_on()&&
+                        if(std::memcmp(&a,&b,sizeof a)||(!enhancements::glow_exposure_on()&&
                             ((run.source_materials[0].source.layer[0].flags^layer.flags)&0x100u)))return reject();
                     }
                     const auto texture=texture_of(bank,layer.texture);if(!texture)return reject();
@@ -2737,7 +2737,7 @@ struct Flush {
             prospective_shape::Preconditions pre;pre.source=true;pre.object_key=g.object_keys.find((std::uint64_t(first.resource)<<32)|first.object)!=g.object_keys.end();
             const auto size=g.declaration_sizes.find(shader.declaration);pre.vertex_warm=size!=g.declaration_sizes.end()&&size->second==36u;
             pre.shape_fast=g_render_cpu_shape_fast;pre.layers_fast=g_render_cpu_layers_fast;pre.ordered=g_ordered_material_programs||g_ordered_material_validate;
-            pre.glow=enhancements::sky_glow_on();pre.xbox=enhancements::tweak_on(enhancements::Tweak::XboxLighting);pre.ps14=g.pixel_shader_14();
+            pre.glow=enhancements::glow_exposure_on();pre.xbox=enhancements::tweak_on(enhancements::Tweak::XboxLighting);pre.ps14=g.pixel_shader_14();
             pre.namespace_cookie=controller.support.namespace_cookie;pre.observed_namespace=owner->namespace_cookie;
             const auto mode=exe_u(0x61e750+((material.layer[0].flags>>21)&31u)*4u);++reasons.predictions;
             const auto prediction=prospective_shape::predict(input,shader,material,first.id_high,mode,pre,g.pixel_shapes,

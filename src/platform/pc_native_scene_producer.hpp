@@ -90,7 +90,7 @@ struct PcNativeSceneQueue {
         const auto& pixel=context.g.pixel_for_native_inputs();
         {PcSceneCpuScope timing(PcSceneCpuPhase::SeedPolicy);
         policy={};policy.pixel.tail={pixel.stage[3],pixel.stage[4]};policy.pixel.stage3_bound=pixel.texture[3].bound;
-        policy.pixel.pixel14=context.g.pixel_shader_14();policy.pixel.glow=enhancements::sky_glow_on();
+        policy.pixel.pixel14=context.g.pixel_shader_14();policy.pixel.glow=enhancements::glow_exposure_on();
         policy.pixel.xbox_lighting=enhancements::tweak_on(enhancements::Tweak::XboxLighting);
         policy.pixel.arcade_light_range=enhancements::arcade_light_range();
         policy.course_geometry_fixes=enhancements::tweak_on(enhancements::Tweak::CourseGeometryFixes);

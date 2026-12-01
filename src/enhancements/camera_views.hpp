@@ -35,7 +35,7 @@
 
 namespace outrun::enhancements {
 enum class ExtraView : std::uint8_t { None, Far, High, Tv, Custom };
-struct CustomView { float height{2.0f},distance{5.5f},pitch{0.0f},fov{80.0f}; };
+struct CustomView { float height{1.75f},distance{5.5f},pitch{4.0f},fov{80.0f}; };   // defaults: the user's Switch setting (2026-12-01)
 // The CUSTOM VIEW steps (values in options.ini; the SETTINGS rows step through them).
 constexpr float CustomHeightMin=0.5f,CustomHeightMax=8.0f,CustomHeightStep=0.25f;
 constexpr float CustomDistanceMin=2.0f,CustomDistanceMax=16.0f,CustomDistanceStep=0.5f;
@@ -186,9 +186,21 @@ inline void camera_views_orbit(driving::Bytes c,driving::Bytes car){
         float rx,rz;turn(tx,tz,ex,ez,rx,rz);c.putf(0x104,rx);c.putf(0x10c,rz);return;
     }
     // The eye and the target both turn round the car: the view keeps its height and its tilt (user
-    // 2026-10-20: it dipped toward the car, the car riding high in the picture).
-    float rx,rz;turn(ex,ez,x,z,rx,rz);c.putf(0xf8,rx);c.putf(0x100,rz);
-    turn(tx,tz,x,z,rx,rz);c.putf(0x104,rx);c.putf(0x10c,rz);
+    // 2026-10-20: it dipped toward the car, the car riding high in the picture). They turn round the
+    // car's own up axis (its matrix +B0, row 1), not the world's: on a banked road or a car leaning in a
+    // turn, a turn round the world vertical took the eye on the low side under the road surface, which
+    // was then seen through (user 2026-12-01). On a flat road both axes are the same.
+    float ux=0.f,uy=1.f,uz=0.f;
+    if(car.size()>=0xd0){
+        const float ax=car.f32(0xc0),ay=car.f32(0xc4),az=car.f32(0xc8),n=std::sqrt(ax*ax+ay*ay+az*az);
+        if(n>1e-3f&&ay/n>0.5f){ux=ax/n;uy=ay/n;uz=az/n;}   // a sane up (never upside down)
+    }
+    auto spin=[&](std::size_t o){   // Rodrigues: v cos + (u x v) sin + u (u.v)(1 - cos), v from the car
+        const float vx=c.f32(o)-x,vy=c.f32(o+4)-y,vz=c.f32(o+8)-z,d=ux*vx+uy*vy+uz*vz;
+        const float wx=uy*vz-uz*vy,wy=uz*vx-ux*vz,wz=ux*vy-uy*vx;
+        c.putf(o,x+vx*cs+wx*sn+ux*d*(1.f-cs));c.putf(o+4,y+vy*cs+wy*sn+uy*d*(1.f-cs));c.putf(o+8,z+vz*cs+wz*sn+uz*d*(1.f-cs));
+    };
+    spin(0xf8);spin(0x104);
 }
 // The cockpit head turn's cabin lock (r4dius 2026-10-21: at 45 degrees the cabin moved every way).
 // The in-car eye follows the camera's own car matrix (+2C0: 483110's eased yaw, its swing), its roll

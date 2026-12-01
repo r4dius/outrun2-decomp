@@ -39,7 +39,7 @@ constexpr TweakRow TweakRows[]{
     {Row::Particles,Tweak::ParticleRenderingFix},{Row::TwoSidedLight,Tweak::DoubleSideShadingFix},{Row::Fireworks,Tweak::FireworksFix},
     {Row::NearPlane,Tweak::ZPrecisionFix},{Row::DrawOrder,Tweak::StableDrawSort},{Row::RightForkFix,Tweak::RightBunkiAnimFix},
     {Row::PegasusSound,Tweak::PegasusClopFix},{Row::RearScenery,Tweak::SceneryBehindFix},{Row::CustomMusic,Tweak::MusicWav},
-    {Row::WaterBackdropFix,Tweak::WaterBackdropFix},
+    {Row::WaterBackdropFix,Tweak::WaterBackdropFix},{Row::ReflectionFreeze,Tweak::ReflectionFreezeFix},
     {Row::CourseGeometryFixes,Tweak::CourseGeometryFixes},
     {Row::CourseTextureFixes,Tweak::CourseTextureFixes},
     {Row::OutRunMiles,Tweak::OutRunMiles},{Row::NoTimer,Tweak::NoCountdown},{Row::C2cManual,Tweak::C2cManual},
@@ -163,7 +163,7 @@ const char* enhancements_row_label(Row r){
     case Row::TwoSidedLight:return "2-SIDED LIGHT";case Row::Fireworks:return "FIREWORKS";case Row::NearPlane:return "NEAR PLANE";
     case Row::DrawOrder:return "DRAW ORDER";case Row::RightForkFix:return "RIGHT FORK";case Row::PegasusSound:return "PEGASUS SOUND";
     case Row::RearScenery:return "REAR SCENERY";
-    case Row::WaterBackdropFix:return "WATER BACKDROP";
+    case Row::WaterBackdropFix:return "WATER BACKDROP";case Row::ReflectionFreeze:return "REFLECTION FREEZE";
     case Row::CourseGeometryFixes:return "COURSE GEOMETRY";
     case Row::CourseTextureFixes:return "COURSE TEXTURES";
     case Row::CustomMusic:return "CUSTOM MUSIC";
@@ -208,8 +208,8 @@ std::vector<Row> enhancements_rows(Page p,bool race){
                        Row::C2cManual,Row::Holly2,Row::Upnp,Row::HideOnlineText,Row::OnlineChat,Row::ServerNotices};
         if(platform::DevSwitches)r.push_back(Row::DebugCourse);   // a test tool: not in shipped builds (r4dius 2026-11-01)
         break;
-    case Page::Fixes:r={Row::WideCulling,Row::LensFlare,Row::Particles,Row::TwoSidedLight,Row::Fireworks,Row::NearPlane,
-                        Row::DrawOrder,Row::RightForkFix,Row::PegasusSound,Row::RearScenery,Row::WaterBackdropFix,Row::CourseGeometryFixes,Row::CourseTextureFixes};break;
+    case Page::Fixes:r={Row::WideCulling,Row::LensFlare,Row::SunFlare,Row::Particles,Row::TwoSidedLight,Row::Fireworks,Row::NearPlane,
+                        Row::DrawOrder,Row::RightForkFix,Row::PegasusSound,Row::RearScenery,Row::WaterBackdropFix,Row::ReflectionFreeze,Row::CourseGeometryFixes,Row::CourseTextureFixes};break;
     case Page::HdPacks:{const auto n=hd_pack_keys().size();for(std::size_t i=0;i<n;++i)r.push_back(PackSlots[i]);break;}
     case Page::Controls:   // after CONFIGURATION and SENSITIVITY
         r={Row::CustomDeadZone,Row::DirectSteering};
@@ -255,7 +255,7 @@ int reflection_level(){
 }
 std::vector<std::string> enhancements_page_keys(Page p){
     switch(p){
-    case Page::Graphics:return {"hd_pack","arcade_textures","arcade_models","arcade_hud","car_lighting_pc","xbox_lighting","sun_style","sun_flare","sun_strength","sky_glow","glow_strength","glow_quality","hi_def_characters","restore_jp_clarissa",
+    case Page::Graphics:return {"hd_pack","arcade_textures","arcade_models","arcade_hud","car_lighting_pc","xbox_lighting","sun_style","sun_strength","sky_glow","glow_strength","glow_quality","hi_def_characters","restore_jp_clarissa",
                                 "car_base_shadow","traffic_shadows","traffic_shadow_distance","reflection_update_rate","reflection_resolution","draw_distance","disable_stage_culling",
                                 "disable_vehicle_lods","lod_bias","small_object_range","psp_stage_pack","render_worker"};
     case Page::Camera:return {"smooth_view_blend","custom_view","custom_view_height","custom_view_distance","custom_view_pitch","custom_view_fov",
@@ -263,9 +263,9 @@ std::vector<std::string> enhancements_page_keys(Page p){
     case Page::Game:return {"hud_toggle","menu_selection_wrap","skip_logos","random_highway_anim_sets","show_outrun_miles",
                             "disable_countdown_timer","unlock_all_cars","unlock_all_courses","c2c_manual_default","holly_course_2","upnp","hide_online_text","online_chat","server_notifications",
                             "debug_course"};
-    case Page::Fixes:return {"screen_edge_cull_fix","lens_flare_path_fix","particle_rendering_fix","double_side_shading_fix",
+    case Page::Fixes:return {"screen_edge_cull_fix","lens_flare_path_fix","sun_flare","particle_rendering_fix","double_side_shading_fix",
                              "fireworks_fix","z_precision_fix","stable_draw_sort","right_bunki_anim_fix","pegasus_clop_fix",
-                             "scenery_behind_fix","water_backdrop_fix","course_geometry_fixes","course_texture_fixes"};
+                             "scenery_behind_fix","water_backdrop_fix","reflection_freeze_fix","course_geometry_fixes","course_texture_fixes"};
     case Page::Controls:return {"steering_dead_zone","steering_curve_bypass","vibration","vibration_strength",
                                 "button_icons","allow_horn"};
     case Page::Audio:return {"music_wav","cd_switcher","cd_switcher_title","cd_switcher_shuffle"};
@@ -276,7 +276,7 @@ std::vector<std::string> enhancements_row_keys(Row r){
     switch(r){
     case Row::GlowQuality:return {"glow_quality"};
     case Row::SunStyle:return {"sun_style"};
-    case Row::SunStrength:return {"sun_flare","sun_strength"};
+    case Row::SunStrength:return {"sun_strength"};
     case Row::GlowStrength:return {"glow_strength"};
     case Row::SmallObjects:return {"small_object_range"};
     case Row::TrafficShadows:return {"traffic_shadows","traffic_shadow_distance"};
@@ -340,8 +340,9 @@ std::vector<std::string> enhancements_choices(Row r,int& index){
     if(gd::Built&&r==Row::DiagPreset){const auto m=gd::requested.load();index=gd::course_requested.load()!=15u?4:m==0?0:m==gd::bit(gd::Feature::GpuDraws)?1:m==gd::bit(gd::Feature::Render)?2:m==((std::uint64_t(1)<<gd::Count)-1)?3:4;return {"All On","GPU Draws Off","Scene Off","Minimal","Custom"};}
 
     if(r==Row::GlowQuality){const auto q=glow_quality();index=q==GlowQuality::Low?0:q==GlowQuality::Medium?1:q==GlowQuality::High?2:3;return {"Low","Medium","High","Very High"};}
-    // SUN STRENGTH: Off is sun_flare=0 (the PC's dim sun); BLOOM STRENGTH: Off skips the bloom passes.
-    if(r==Row::SunStrength){index=tweak_on(Tweak::SunFlare)?int(std::max(1u,sun_strength()/25u)):0;return {"Off","25%","50%","75%","100%"};}
+    // SUN STRENGTH: 100% is the sun as drawn, lower values only scale its glow and flare down, Off hides
+    // them (the occlusion is the Fixes page's SUN FLARE); BLOOM STRENGTH: Off skips the bloom passes.
+    if(r==Row::SunStrength){index=int(sun_strength()/25u);return {"Off","25%","50%","75%","100%"};}
     if(r==Row::GlowStrength){index=int(glow_strength()/25u);return {"Off","25%","50%","75%","100%"};}
     // SMALL OBJECTS: the size cutoff of small scenery, the PC's or 2 / 4 times farther.
     if(r==Row::SmallObjects){index=int(small_object_range());return {"Original","x2","x4"};}
@@ -430,6 +431,7 @@ bool enhancements_row_unavailable(Row r){
     if(r==Row::ArcadeHud)return !arcade_hud_available();
     if(r==Row::HdPack)return texture_packs_names().empty()&&!texture_packs_load_available()&&pack_download_missing().empty()&&!pack_download_busy();
     if(r==Row::CarLighting)return !arcade_models_available()&&!car_lighting_builtin();   // the built-in table (car_lighting_table.inc)
+    if(r==Row::GlowQuality)return !tweak_on(Tweak::SkyGlow);   // the Arcade glow's resolution (the PC glare keeps its 640x480 targets)
     return false;
 }
 bool enhancements_step(Row r,bool next){
@@ -496,8 +498,8 @@ bool enhancements_step(Row r,bool next){
     const int to=step_index(index,int(values.size()),next);if(to<0)return false;
     if(r==Row::SunStyle){set_arcade_sun_style(to!=0);save("sun_style",to?"1":"0");return true;}
     if(r==Row::SunStrength){
-        set_tweak(Tweak::SunFlare,to!=0);if(to)set_sun_strength(unsigned(to)*25u);
-        if(!tweaks_options_path().empty())write_options(tweaks_options_path(),{{"sun_flare",to?"1":"0"},{"sun_strength",std::to_string(sun_strength())}});
+        set_sun_strength(unsigned(to)*25u);
+        if(!tweaks_options_path().empty())write_options(tweaks_options_path(),{{"sun_strength",std::to_string(sun_strength())}});
         return true;
     }
     if(r==Row::GlowStrength){set_glow_strength(unsigned(to)*25u);save("glow_strength",std::to_string(unsigned(to)*25u));return true;}

@@ -161,13 +161,13 @@ private:
 //                          remappable in Options > Controls > Configuration); 0 = the
 //                          earlier direct Switch mapping
 struct Options {
-    bool reflections{true},widescreen{false},pc_input{true};outrun::enhancements::Antialiasing aa{};
+    bool reflections{true},widescreen{true},pc_input{true};outrun::enhancements::Antialiasing aa{outrun::enhancements::Antialiasing::Fxaa};
     outrun::enhancements::WideAspect wide{};bool aspect_set{};   // aspect=21:9 / 32:9 (letterboxed); aspect= wins over widescreen=
     unsigned handheld_scale{100},docked_scale{100},gpu_handheld{outrun::switch_runtime::DefaultHandheldGpuMhz},gpu_docked{0},cpu{0};
 } g_options;
 const char* const OptionsDefault=
     "# OutRun 2006 NX options (edit and restart)\n"
-    "reflections=1\nwidescreen=0\nantialiasing=0\nhandheld_scale=100\ndocked_scale=100\n"
+    "reflections=1\nwidescreen=1\nantialiasing=fxaa\nhandheld_scale=100\ndocked_scale=100\n"
     "# clocks in MHz; handheld defaults to 384, other 0 values use the system default\ngpu_handheld_mhz=384\ngpu_docked_mhz=0\ncpu_mhz=0\n";
 unsigned pick(unsigned v,std::initializer_list<unsigned> allowed){for(auto a:allowed)if(v==a)return v;return 0u;}
 void load_options(){
@@ -207,7 +207,8 @@ void load_options(){
     std::fclose(f);
     if(!g_options.reflections)rt::cube_disabled()=true;
     outrun::switch_runtime::g_widescreen=g_options.widescreen;outrun::switch_runtime::g_wide_aspect=g_options.wide;
-    if(g_options.aa==outrun::enhancements::Antialiasing::Msaa4x)g_options.aa=outrun::enhancements::Antialiasing::Msaa2x;   // no MSAA 4x on the Switch
+    // Off or FXAA only on the Switch: an older MSAA choice becomes FXAA.
+    if(g_options.aa!=outrun::enhancements::Antialiasing::Off)g_options.aa=outrun::enhancements::Antialiasing::Fxaa;
     outrun::switch_runtime::g_msaa_samples=g_options.aa==outrun::enhancements::Antialiasing::Msaa2x?2u:0u;
     outrun::switch_runtime::g_aa_mode=unsigned(g_options.aa);   // 0 off, 1 / 2 MSAA 2x / 4x, 3 FXAA
 }
@@ -531,10 +532,10 @@ void platform_keys(rt::GameHost& s,outrun::switch_runtime::SwitchRenderer* rende
         g_scale_override=cur<=50u?100u:std::max(50u,(cur-1u)/10u*10u);
         outrun::switch_runtime::g_render_scale_percent=g_scale_override;toast(video_settings());
     }
-    if((down&HidNpadButton_StickR)!=0u){   // RS: antialiasing off -> FXAA -> MSAA 2x (g_aa_mode 0, 3, 1); no MSAA 4x on the Switch
-        auto& m=outrun::switch_runtime::g_aa_mode;constexpr unsigned next[outrun::switch_runtime::AaModeCount]{3u,0u,0u,1u};
+    if((down&HidNpadButton_StickR)!=0u){   // RS: antialiasing off <-> FXAA (g_aa_mode 0, 3); no MSAA on the Switch
+        auto& m=outrun::switch_runtime::g_aa_mode;constexpr unsigned next[outrun::switch_runtime::AaModeCount]{3u,3u,3u,0u};
         m=m<outrun::switch_runtime::AaModeCount?next[m]:0u;
-        if(m==3u&&renderer&&!outrun::switch_runtime::switch_renderer_stats(*renderer).fxaa_available)m=1u;
+        if(m==3u&&renderer&&!outrun::switch_runtime::switch_renderer_stats(*renderer).fxaa_available)m=0u;
         toast(video_settings());
     }
     s.widescreen=outrun::switch_runtime::g_widescreen;

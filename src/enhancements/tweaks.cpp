@@ -46,7 +46,7 @@ const void* g_rendering_models_owner{}; // main-thread model commit owner
 struct Entry {const char* key;bool on;};
 // The defaults (also written to options.ini by tweaks_write_missing).
 std::array<Entry,std::size_t(Tweak::Count)> defaults(){
-    return {{{"screen_edge_cull_fix",!OnVita},{"skip_logos",true},{"protect_login_data",true},{"lens_flare_path_fix",true},{"sky_glow",!OnVita},{"car_base_shadow",true},{"particle_rendering_fix",true},{"double_side_shading_fix",true},{"hi_def_characters",!OnVita},{"restore_jp_clarissa",true},{"vibration",true},{"file_load_slice_fix",true},{"pegasus_clop_fix",true},{"right_bunki_anim_fix",true},{"z_precision_fix",true},{"stable_draw_sort",true},{"steering_curve_bypass",true},{"random_highway_anim_sets",true},{"music_wav",true},{"disable_stage_culling",false},{"disable_vehicle_lods",false},{"menu_selection_wrap",false},{"fireworks_fix",true},{"hud_toggle",true},{"tv_camera",false},{"extra_views",false},{"custom_view",true},{"cd_switcher",true},{"sun_flare",!OnVita},{"xbox_lighting",!OnVita},{"allow_horn",true},{"smooth_view_blend",true},{"psp_stage_pack",false},{"arcade_textures",!OnVita},{"arcade_models",!OnVita},{"render_worker",false},{"look_around",true},{"show_outrun_miles",true},{"disable_countdown_timer",false},{"c2c_manual_default",false},{"hide_online_text",true},{"cd_switcher_title",true},{"cd_switcher_shuffle",false},{"holly_course_2",true},{"upnp",true},{"server_notifications",true},{"online_chat",true},{"unlock_all_cars",false},{"unlock_all_courses",false},{"log_file",false},{"car_lighting_pc",OnVita},{"water_mipmaps",true},{"scenery_behind_fix",true},{"arcade_hud",false},{"water_backdrop_fix",true},{"course_geometry_fixes",true},{"course_texture_fixes",false},{"traffic_shadows",!Light}}};
+    return {{{"screen_edge_cull_fix",!OnVita},{"skip_logos",true},{"protect_login_data",true},{"lens_flare_path_fix",true},{"sky_glow",!OnVita},{"car_base_shadow",true},{"particle_rendering_fix",true},{"double_side_shading_fix",true},{"hi_def_characters",!OnVita},{"restore_jp_clarissa",true},{"vibration",true},{"file_load_slice_fix",true},{"pegasus_clop_fix",true},{"right_bunki_anim_fix",true},{"z_precision_fix",true},{"stable_draw_sort",true},{"steering_curve_bypass",true},{"random_highway_anim_sets",true},{"music_wav",true},{"disable_stage_culling",false},{"disable_vehicle_lods",false},{"menu_selection_wrap",false},{"fireworks_fix",true},{"hud_toggle",true},{"tv_camera",false},{"extra_views",false},{"custom_view",true},{"cd_switcher",true},{"sun_flare",!OnVita},{"xbox_lighting",!OnVita},{"allow_horn",true},{"smooth_view_blend",true},{"psp_stage_pack",false},{"arcade_textures",!OnVita},{"arcade_models",!OnVita},{"render_worker",false},{"look_around",true},{"show_outrun_miles",true},{"disable_countdown_timer",false},{"c2c_manual_default",false},{"hide_online_text",true},{"cd_switcher_title",true},{"cd_switcher_shuffle",false},{"holly_course_2",true},{"upnp",true},{"server_notifications",true},{"online_chat",true},{"unlock_all_cars",false},{"unlock_all_courses",false},{"log_file",false},{"car_lighting_pc",OnVita},{"water_mipmaps",true},{"scenery_behind_fix",true},{"arcade_hud",OnSwitch},{"water_backdrop_fix",true},{"course_geometry_fixes",true},{"course_texture_fixes",false},{"traffic_shadows",OnSwitch||!Light},{"reflection_freeze_fix",true}}};
 }
 std::array<Entry,std::size_t(Tweak::Count)>& table(){static auto t=defaults();return t;}
 std::string trim(std::string s){
@@ -60,7 +60,8 @@ bool parse_bool(const std::string& v,bool& out){
 float g_shadow_scale=1.f;
 bool g_sky_glow_fast=false;   // sky_glow=fast
 bool g_countdown_hidden=false;   // disable_countdown_timer=hide
-GlowQuality g_glow_quality=GlowQuality::High;
+constexpr GlowQuality DefaultGlowQuality=OnSwitch?GlowQuality::Medium:GlowQuality::High;   // Switch: Medium (user 2026-12-01)
+GlowQuality g_glow_quality=DefaultGlowQuality;
 bool parse_glow_quality(const std::string& value,GlowQuality& quality){
     const auto v=trim(value);
     if(v=="low"||v=="0"){quality=GlowQuality::Low;return true;}
@@ -82,8 +83,9 @@ bool parse_sun_style(const std::string& value,int& style){
 constexpr unsigned DefaultSmallObjectRange=OnVita?0u:1u;
 unsigned g_small_object_range=DefaultSmallObjectRange;
 // SUN STRENGTH / BLOOM STRENGTH: 0..100 in steps of 25 (sun_strength / glow_strength). 0 is the
-// menu's Off: the sun keeps the PC's dim occlusion (sun_flare=0) and the bloom passes are skipped.
-unsigned g_sun_strength=100,g_glow_strength=100;
+// menu's Off: no sun glow or flare / the bloom passes are skipped. 100 is the effect as drawn.
+constexpr unsigned DefaultGlowStrength=OnVita?0u:100u;   // the Vita: no bloom passes by default
+unsigned g_sun_strength=100,g_glow_strength=DefaultGlowStrength;
 bool parse_strength(const std::string& value,unsigned& out){
     const auto v=trim(value);if(v.empty()||v.find_first_not_of("0123456789")!=std::string::npos||v.size()>3)return false;
     const unsigned n=unsigned(std::stoul(v));if(n>100u)return false;out=(n+12u)/25u*25u;return true;
@@ -109,7 +111,7 @@ float g_steering_dead_zone=0.1f;   // < 0: off (the PC's)
 constexpr const char* VibrationStrengthKey="vibration_strength";
 constexpr const char* DrawDistanceKey="draw_distance";
 constexpr const char* TrafficShadowDistanceKey="traffic_shadow_distance";
-constexpr unsigned DefaultTrafficShadowDistance=90u;
+constexpr unsigned DefaultTrafficShadowDistance=OnSwitch?120u:90u;   // Switch: High (user, 2026-12-01)
 unsigned g_traffic_shadow_distance=DefaultTrafficShadowDistance;
 bool parse_traffic_shadow_distance(const std::string& value,unsigned& distance){
     const auto v=trim(value);
@@ -122,7 +124,7 @@ bool parse_traffic_shadow_distance(const std::string& value,unsigned& distance){
 // Explicit saved values are preserved; 0 selects the PC's single section.
 // DRAW DISTANCE defaults (user 2026-11-30): High (128, small objects x2) on the desktops and PS5, Medium (16, x2)
 // on the Switch, Very Low on the Vita (lod_bias 1, see DefaultLodBias).
-constexpr unsigned DefaultDrawDistance=OnVita?0u:OnSwitch?16u:128u;
+constexpr unsigned DefaultDrawDistance=OnVita?0u:128u;   // Medium (128 with culling, small objects x2) on Switch, PC and PS5
 unsigned g_draw_distance=DefaultDrawDistance;
 // lod_bias: steps added to 404B00's size exponent (coarser meshes and the small-object cutoff at
 // half the distance per step); the Vita's CPU starts at 1, elsewhere 0 (the PC).
@@ -308,11 +310,11 @@ void tweaks_reset(const std::vector<std::string>& keys){
             if(Tweak(i)==Tweak::NoCountdown)g_countdown_hidden=false;
         }
         if(done)continue;
-        if(key=="glow_quality"){g_glow_quality=GlowQuality::High;out.push_back({key,"high"});}
+        if(key=="glow_quality"){g_glow_quality=DefaultGlowQuality;out.push_back({key,OnSwitch?"medium":"high"});}
         else if(key=="sun_style"){g_arcade_sun_style=DefaultArcadeSun;out.push_back({key,DefaultArcadeSun?"1":"0"});}
         else if(key=="sun_strength"){g_sun_strength=100;out.push_back({key,"100"});}
         else if(key=="small_object_range"){g_small_object_range=DefaultSmallObjectRange;out.push_back({key,std::to_string(DefaultSmallObjectRange)});}
-        else if(key=="glow_strength"){g_glow_strength=100;out.push_back({key,"100"});}
+        else if(key=="glow_strength"){g_glow_strength=DefaultGlowStrength;out.push_back({key,std::to_string(DefaultGlowStrength)});}
         else if(key==VibrationStrengthKey){g_vibration_strength=DefaultVibrationStrength;out.push_back({key,std::to_string(DefaultVibrationStrength)});}
         else if(key==SteeringDeadZoneKey){g_steering_dead_zone=0.1f;out.push_back({key,"0.1"});}
         else if(key==DrawDistanceKey){g_draw_distance=DefaultDrawDistance;out.push_back({key,std::to_string(DefaultDrawDistance)});}
@@ -430,8 +432,11 @@ TransparencyAa transparency_aa_default(){
 TransparencyAa transparency_aa(){return g_transparency;}
 void set_transparency_aa(TransparencyAa t){g_transparency=t;}
 const char* transparency_aa_key(TransparencyAa t){return t==TransparencyAa::Off?"0":"1";}
-// The glare switch is always set: BLOOM's Off is glow_strength 0 (the frame skips the glare passes),
-// not outrun2006.ini's glare value.
+// The glare switch is always set; BLOOM STRENGTH 0 skips the glare passes (the frame inputs), so a live
+// change needs no restart. Both styles glow: BLOOM Arcade is the console's glow (sky_glow), BLOOM PC the PC's glare.
+// The retail PC never shows its glare (the ini leaves the switch at 0) and links an empty exposure fragment, so
+// the glare alone reads the whole image as bright: the scenery writes its exposure whenever a glow is drawn
+// (sky_glow.hpp glow_exposure_on). 100% is each glow as drawn; BLOOM STRENGTH only scales it down.
 std::uint32_t tweak_windowed_95af08(std::uint32_t v){
     return ((v>>8)&0xffu)==0u?(v&~0xff00u)|0x100u:v;
 }
@@ -573,17 +578,17 @@ std::vector<KeyLine> key_lines(){
         b(Tweak::ScreenEdgeCullFix,"Objects at the edges of wide screens are no longer culled early (0: 4:3 culling)."),
         b(Tweak::ProtectLoginData,"The stored online login is encrypted with a per-device key (0: plain text, as the PC)."),
         b(Tweak::LensFlarePathFix,"The lens flare loads from its real folder, so it shows (0: no lens flare, as the PC)."),
-        b(Tweak::SkyGlow,"Sky glow: Arcade Models uses the cabinet filter at 200x120. PC Models uses Fast at 160x120 or Full at a quarter of the image (0: original PC glare setting)."),
+        b(Tweak::SkyGlow,"Sky glow: Arcade Models uses the cabinet filter at 200x120. PC Models uses Fast at 160x120 or Full at a quarter of the image (0: the PC's own glare, which the retail game never shows)."),
         b(Tweak::XboxLighting,"LIGHTING Arcade: lights brighter than 1 keep their range (halved for the vertex colour, doubled back by the first texture stage), for PC and arcade models (0: PC, clipped at 1)."),
         b(Tweak::SunFlare,"The sun's brightness and flare follow how much of it the scenery hides (0: the occlusion object as the PC draws it, which the port's renderers never count: a dim sun)."),
         {"sun_style","Arcade sun visibility and screen-edge fade (0: PC sun profile).","1",DefaultArcadeSun},
         {"small_object_range","Small scenery (people, rocks, signs) kept 2 (1) or 4 (2) times farther before the size cutoff hides it (0: the PC).","1",DefaultSmallObjectRange!=0u},
-        {"sun_strength","Sun glow and flare strength in percent, 25..100 (the menu's Off is sun_flare=0).","100",true},
-        {"glow_strength","Bloom strength in percent, 0..100 by 25; 0 skips the bloom passes.","100",true},
-        {"glow_quality","Bloom sampling quality for PC and arcade models: low uses 200x120, medium uses 400x240 with the same single reduction, high uses quarter resolution, very_high uses half resolution. Lighting and sun-flare parameters stay unchanged.","high",true},
+        {"sun_strength","Sun glow and flare strength in percent, 0..100 (100: as drawn; 0: no glow or flare).","100",true},
+        {"glow_strength","Bloom strength in percent, 0..100 by 25, for BLOOM Arcade and PC; 0 skips the bloom passes.",std::to_string(DefaultGlowStrength),true},
+        {"glow_quality","Bloom sampling quality for PC and arcade models: low uses 200x120, medium uses 400x240 with the same single reduction, high uses quarter resolution, very_high uses half resolution (default: medium on Switch, high elsewhere). Lighting and sun-flare parameters stay unchanged.",OnSwitch?"medium":"high",true},
         {"car_base_shadow","The shadow under the cars; 0..1 scales its strength (0: no shadow, as the PC).","1",d[std::size_t(Tweak::CarBaseShadow)].on},
         b(Tweak::TrafficShadows,"Draw directional shadows for traffic, trailers and rivals. Works with PC assets."),
-        {TrafficShadowDistanceKey,"Traffic shadow range in camera-depth metres: Low 60, Medium 90 (default) or High 120, with a smooth fade over its outer half. Requires traffic_shadows=1.","90",true},
+        {TrafficShadowDistanceKey,"Traffic shadow range in camera-depth metres: Low 60, Medium 90 or High 120 (default: High on Switch, Medium elsewhere), with a smooth fade over its outer half. Requires traffic_shadows=1.",OnSwitch?"120":"90",true},
         b(Tweak::ParticleRenderingFix,"Grass and gravel particles at the console's size and place (0: as the PC)."),
         b(Tweak::DoubleSideShadingFix,"Correct shading on cutscene characters and some stage models (0: as the PC)."),
         b(Tweak::HiDefCharacters,"The detailed character models (0: the PC's models)."),
@@ -614,9 +619,9 @@ std::vector<KeyLine> key_lines(){
         b(Tweak::TvCamera,"A TV view after the three race views: fixed points on the course looking at the car (0: the PC's three views)."),
         b(Tweak::ExtraViews,"Two more of the game's chase views in the race view cycle: far and high (0: the PC's three views)."),
         b(Tweak::CustomView,"CUSTOM VIEW in the race view cycle, set in Options > Settings or the race pause (0: none)."),
-        {"custom_view_height","CUSTOM VIEW eye height in metres, 0.5..8.","2",true},
+        {"custom_view_height","CUSTOM VIEW eye height in metres, 0.5..8.","1.75",true},
         {"custom_view_distance","CUSTOM VIEW distance behind the car in metres, 2..16.","5.5",true},
-        {"custom_view_pitch","CUSTOM VIEW angle in degrees, -10 (up) .. 30 (down).","0",true},
+        {"custom_view_pitch","CUSTOM VIEW angle in degrees, -10 (up) .. 30 (down).","4",true},
         {"custom_view_fov","CUSTOM VIEW field of view in degrees, 45..110.","80",true},
         {"custom_view_start","A race starts in CUSTOM VIEW: Options > Settings > CAMERA Custom (0: the CAMERA view, as the PC).","1",false},
         b(Tweak::CdSwitcher,"In a race, X / Z (pad D-pad up) play the next / previous unlocked track (0: the race keeps its track, as the PC)."),
@@ -643,6 +648,7 @@ std::vector<KeyLine> key_lines(){
         b(Tweak::FireworksFix,"The Metropolis goal fireworks drawn properly (0: as the PC)."),
         {"debug_course","Check aid: every Time Attack race runs this stage (palm lake indu alpi snow clou cast ghos fore dese tuli metr ruin cape impe, SP: beac sequ niag lasv alas gran sanf amaz mach yose maya newy prin flor east, OutRun 2 Xbox bonus sections from xbox/data2.cvm: 6a 6b 6c 6d (Scud Race) 7a 7b 7c (Daytona USA 2); scud, dayt: every OutRun race runs that whole bonus course; off: the course chosen).","sequ",false},
         b(Tweak::WaterMipmaps,"Distant water without the white sparkle: the water wave maps get all their mipmap levels (0: the PC's 4)."),
+        b(Tweak::ReflectionFreezeFix,"The cars' reflection keeps updating in the Coast 2 Coast connectors between courses (0: it stays frozen there, as the PC)."),
         b(Tweak::WaterBackdropFix,"Fill the missing sky behind the water in Deep Lake when using PC models (0: original PC backdrop)."),
         b(Tweak::CourseGeometryFixes,"Repair authored course geometry defects in the loaded PC and arcade models."),
         b(Tweak::CourseTextureFixes,"Reduce the horizontal stretch on the Alpine slope when using arcade models."),

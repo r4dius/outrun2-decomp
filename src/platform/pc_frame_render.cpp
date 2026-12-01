@@ -33,7 +33,7 @@ void frame_clear_40ec70(PcFlushContext& c,const PcFrameState& s,std::uint32_t ta
     std::uint32_t colour=s.clear_colour_89bd5c;
     // Port: sky_glow (enhancements/sky_glow.hpp): with the glow record set (8A8C40), the sky
     // exposure (8A8C18) in the alpha.
-    if(enhancements::sky_glow_on()&&c.g.w(0x8a8c40)){float p;const std::uint32_t u=c.g.w(0x8a8c18);std::memcpy(&p,&u,4);colour=enhancements::sky_glow_clear_colour(colour,p);}
+    if(enhancements::glow_exposure_on()&&c.g.w(0x8a8c40)){float p;const std::uint32_t u=c.g.w(0x8a8c18);std::memcpy(&p,&u,4);colour=enhancements::sky_glow_clear_colour(colour,p);}
     const std::uint32_t flags=6u+(target!=0u?1u:0u);
     if(c.typed_destination){
         const auto& pass=*c.typed_destination;

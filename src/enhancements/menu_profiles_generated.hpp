@@ -128,6 +128,7 @@ inline constexpr MenuDefinition windows_tweaks{"tweaks","Tweaks","settings","RES
 inline constexpr MenuEntry windows_fixes_rows[]{
  {"wide-culling","WIDE CULLING","",0},
  {"lens-flare","LENS FLARE","",0},
+ {"sun-flare","SUN FLARE","",0},
  {"particles","PARTICLES","",0},
  {"2-sided-light","2-SIDED LIGHT","",0},
  {"fireworks","FIREWORKS","",0},
@@ -137,6 +138,7 @@ inline constexpr MenuEntry windows_fixes_rows[]{
  {"pegasus-sound","PEGASUS SOUND","",0},
  {"rear-scenery","REAR SCENERY","",0},
  {"water-backdrop","WATER BACKDROP","",0},
+ {"reflection-freeze","REFLECTION FREEZE","",0},
  {"course-geometry","COURSE GEOMETRY","",0},
  {"course-textures","COURSE TEXTURES","",0},
 };
@@ -287,6 +289,7 @@ inline constexpr MenuDefinition linux_tweaks{"tweaks","Tweaks","settings","RESET
 inline constexpr MenuEntry linux_fixes_rows[]{
  {"wide-culling","WIDE CULLING","",0},
  {"lens-flare","LENS FLARE","",0},
+ {"sun-flare","SUN FLARE","",0},
  {"particles","PARTICLES","",0},
  {"2-sided-light","2-SIDED LIGHT","",0},
  {"fireworks","FIREWORKS","",0},
@@ -296,6 +299,7 @@ inline constexpr MenuEntry linux_fixes_rows[]{
  {"pegasus-sound","PEGASUS SOUND","",0},
  {"rear-scenery","REAR SCENERY","",0},
  {"water-backdrop","WATER BACKDROP","",0},
+ {"reflection-freeze","REFLECTION FREEZE","",0},
  {"course-geometry","COURSE GEOMETRY","",0},
  {"course-textures","COURSE TEXTURES","",0},
 };
@@ -443,6 +447,7 @@ inline constexpr MenuDefinition macos_tweaks{"tweaks","Tweaks","settings","RESET
 inline constexpr MenuEntry macos_fixes_rows[]{
  {"wide-culling","WIDE CULLING","",0},
  {"lens-flare","LENS FLARE","",0},
+ {"sun-flare","SUN FLARE","",0},
  {"particles","PARTICLES","",0},
  {"2-sided-light","2-SIDED LIGHT","",0},
  {"fireworks","FIREWORKS","",0},
@@ -452,6 +457,7 @@ inline constexpr MenuEntry macos_fixes_rows[]{
  {"pegasus-sound","PEGASUS SOUND","",0},
  {"rear-scenery","REAR SCENERY","",0},
  {"water-backdrop","WATER BACKDROP","",0},
+ {"reflection-freeze","REFLECTION FREEZE","",0},
  {"course-geometry","COURSE GEOMETRY","",0},
  {"course-textures","COURSE TEXTURES","",0},
 };
@@ -597,6 +603,7 @@ inline constexpr MenuDefinition ps5_tweaks{"tweaks","Tweaks","settings","RESET",
 inline constexpr MenuEntry ps5_fixes_rows[]{
  {"wide-culling","WIDE CULLING","",0},
  {"lens-flare","LENS FLARE","",0},
+ {"sun-flare","SUN FLARE","",0},
  {"particles","PARTICLES","",0},
  {"2-sided-light","2-SIDED LIGHT","",0},
  {"fireworks","FIREWORKS","",0},
@@ -606,6 +613,7 @@ inline constexpr MenuEntry ps5_fixes_rows[]{
  {"pegasus-sound","PEGASUS SOUND","",0},
  {"rear-scenery","REAR SCENERY","",0},
  {"water-backdrop","WATER BACKDROP","",0},
+ {"reflection-freeze","REFLECTION FREEZE","",0},
  {"course-geometry","COURSE GEOMETRY","",0},
  {"course-textures","COURSE TEXTURES","",0},
 };
@@ -750,6 +758,7 @@ inline constexpr MenuDefinition ps4_tweaks{"tweaks","Tweaks","settings","RESET",
 inline constexpr MenuEntry ps4_fixes_rows[]{
  {"wide-culling","WIDE CULLING","",0},
  {"lens-flare","LENS FLARE","",0},
+ {"sun-flare","SUN FLARE","",0},
  {"particles","PARTICLES","",0},
  {"2-sided-light","2-SIDED LIGHT","",0},
  {"fireworks","FIREWORKS","",0},
@@ -759,6 +768,7 @@ inline constexpr MenuEntry ps4_fixes_rows[]{
  {"pegasus-sound","PEGASUS SOUND","",0},
  {"rear-scenery","REAR SCENERY","",0},
  {"water-backdrop","WATER BACKDROP","",0},
+ {"reflection-freeze","REFLECTION FREEZE","",0},
  {"course-geometry","COURSE GEOMETRY","",0},
  {"course-textures","COURSE TEXTURES","",0},
 };
@@ -903,6 +913,7 @@ inline constexpr MenuDefinition switch_docked_tweaks{"tweaks","Tweaks","settings
 inline constexpr MenuEntry switch_docked_fixes_rows[]{
  {"wide-culling","WIDE CULLING","",0},
  {"lens-flare","LENS FLARE","",0},
+ {"sun-flare","SUN FLARE","",0},
  {"particles","PARTICLES","",0},
  {"2-sided-light","2-SIDED LIGHT","",0},
  {"fireworks","FIREWORKS","",0},
@@ -912,6 +923,7 @@ inline constexpr MenuEntry switch_docked_fixes_rows[]{
  {"pegasus-sound","PEGASUS SOUND","",0},
  {"rear-scenery","REAR SCENERY","",0},
  {"water-backdrop","WATER BACKDROP","",0},
+ {"reflection-freeze","REFLECTION FREEZE","",0},
  {"course-geometry","COURSE GEOMETRY","",0},
  {"course-textures","COURSE TEXTURES","",0},
 };
@@ -1056,6 +1068,7 @@ inline constexpr MenuDefinition switch_handheld_tweaks{"tweaks","Tweaks","settin
 inline constexpr MenuEntry switch_handheld_fixes_rows[]{
  {"wide-culling","WIDE CULLING","",0},
  {"lens-flare","LENS FLARE","",0},
+ {"sun-flare","SUN FLARE","",0},
  {"particles","PARTICLES","",0},
  {"2-sided-light","2-SIDED LIGHT","",0},
  {"fireworks","FIREWORKS","",0},
@@ -1065,6 +1078,7 @@ inline constexpr MenuEntry switch_handheld_fixes_rows[]{
  {"pegasus-sound","PEGASUS SOUND","",0},
  {"rear-scenery","REAR SCENERY","",0},
  {"water-backdrop","WATER BACKDROP","",0},
+ {"reflection-freeze","REFLECTION FREEZE","",0},
  {"course-geometry","COURSE GEOMETRY","",0},
  {"course-textures","COURSE TEXTURES","",0},
 };
@@ -1210,6 +1224,7 @@ inline constexpr MenuDefinition vita_tweaks{"tweaks","Tweaks","settings","RESET"
 inline constexpr MenuEntry vita_fixes_rows[]{
  {"wide-culling","WIDE CULLING","",0},
  {"lens-flare","LENS FLARE","",0},
+ {"sun-flare","SUN FLARE","",0},
  {"particles","PARTICLES","",0},
  {"2-sided-light","2-SIDED LIGHT","",0},
  {"fireworks","FIREWORKS","",0},
@@ -1219,6 +1234,7 @@ inline constexpr MenuEntry vita_fixes_rows[]{
  {"pegasus-sound","PEGASUS SOUND","",0},
  {"rear-scenery","REAR SCENERY","",0},
  {"water-backdrop","WATER BACKDROP","",0},
+ {"reflection-freeze","REFLECTION FREEZE","",0},
  {"course-geometry","COURSE GEOMETRY","",0},
  {"course-textures","COURSE TEXTURES","",0},
 };
@@ -1365,6 +1381,7 @@ inline constexpr MenuDefinition vita_opt_tweaks{"tweaks","Tweaks","settings","RE
 inline constexpr MenuEntry vita_opt_fixes_rows[]{
  {"wide-culling","WIDE CULLING","",0},
  {"lens-flare","LENS FLARE","",0},
+ {"sun-flare","SUN FLARE","",0},
  {"particles","PARTICLES","",0},
  {"2-sided-light","2-SIDED LIGHT","",0},
  {"fireworks","FIREWORKS","",0},
@@ -1374,6 +1391,7 @@ inline constexpr MenuEntry vita_opt_fixes_rows[]{
  {"pegasus-sound","PEGASUS SOUND","",0},
  {"rear-scenery","REAR SCENERY","",0},
  {"water-backdrop","WATER BACKDROP","",0},
+ {"reflection-freeze","REFLECTION FREEZE","",0},
  {"course-geometry","COURSE GEOMETRY","",0},
  {"course-textures","COURSE TEXTURES","",0},
 };
@@ -1519,6 +1537,7 @@ inline constexpr MenuDefinition xbox_tweaks{"tweaks","Tweaks","settings","RESET"
 inline constexpr MenuEntry xbox_fixes_rows[]{
  {"wide-culling","WIDE CULLING","",0},
  {"lens-flare","LENS FLARE","",0},
+ {"sun-flare","SUN FLARE","",0},
  {"particles","PARTICLES","",0},
  {"2-sided-light","2-SIDED LIGHT","",0},
  {"fireworks","FIREWORKS","",0},
@@ -1528,6 +1547,7 @@ inline constexpr MenuEntry xbox_fixes_rows[]{
  {"pegasus-sound","PEGASUS SOUND","",0},
  {"rear-scenery","REAR SCENERY","",0},
  {"water-backdrop","WATER BACKDROP","",0},
+ {"reflection-freeze","REFLECTION FREEZE","",0},
  {"course-geometry","COURSE GEOMETRY","",0},
  {"course-textures","COURSE TEXTURES","",0},
 };

@@ -17,8 +17,8 @@ ORDERS={
  'interface':['language','button-icons','hd-pack','hud','speedometer','outrun-miles','hud-toggle','menu-wrap','skippable-logos'],
  'online':['upnp','online-chat','online-notices','hide-online-text'],
  'tweaks':['i-want-all-cars','i-want-all-courses','no-timer','add-holly-2-missions','psp-stages','fork-animations','jp-clarissa','hd-characters','render-core','log-file'],
- 'fixes':['course-geometry','course-textures','wide-culling','near-plane','draw-order','rear-scenery','water-backdrop',
-          '2-sided-light','lens-flare','particles','fireworks','right-fork','pegasus-sound'],
+ 'fixes':['course-geometry','course-textures','wide-culling','near-plane','draw-order','rear-scenery','water-backdrop','reflection-freeze',
+          '2-sided-light','lens-flare','sun-flare','particles','fireworks','right-fork','pegasus-sound'],
 }
 
 def build(catalog,saved):

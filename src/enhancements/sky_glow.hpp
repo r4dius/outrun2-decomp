@@ -9,6 +9,10 @@
 
 namespace outrun::enhancements {
 bool sky_glow_on();
+// The scenery writes its exposure alpha (the mask the glare's bright pass reads) whenever a glow is
+// drawn: the console's (sky_glow) or the PC's own glare (BLOOM PC). The PC links an empty exposure
+// fragment, so its glare alone takes the whole image as bright.
+bool glow_exposure_on();
 // 40B200: the HDR exposure alpha op (alpha table entry 0, key 0x10101230 / 0x4C00) whose EXE
 // fragment is empty (61ED30 ps_1_1, 61F184 ps_1_4).
 bool sky_glow_exposure_op(std::uint32_t op,std::uint32_t arg);
@@ -45,6 +49,7 @@ constexpr float SkyGlowBlurWidth=640.f;
 #if !OR2_ENHANCEMENTS
 // The original game: the PC's glare only.
 inline bool sky_glow_on(){return false;}
+inline bool glow_exposure_on(){return false;}
 inline SkyGlowTarget sky_glow_target(){return {};}
 inline SkyGlowTarget sky_glow_target_for_extent(std::uint32_t,std::uint32_t,GlowQuality){return {};}
 inline SkyGlowTarget sky_glow_reduce(const SkyGlowTarget& t){return {t.width*2u,t.height*2u};}

@@ -1382,6 +1382,12 @@
           "kind": 0
         },
         {
+          "id": "sun-flare",
+          "label": "SUN FLARE",
+          "opens": "",
+          "kind": 0
+        },
+        {
           "id": "particles",
           "label": "PARTICLES",
           "opens": "",
@@ -1432,6 +1438,12 @@
         {
           "id": "water-backdrop",
           "label": "WATER BACKDROP",
+          "opens": "",
+          "kind": 0
+        },
+        {
+          "id": "reflection-freeze",
+          "label": "REFLECTION FREEZE",
           "opens": "",
           "kind": 0
         },

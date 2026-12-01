@@ -862,7 +862,9 @@ void map_pad(GameHost& s,platform::NativeInputState& out,std::uint64_t held,std:
             // Port: a window's RESET button (Triangle / Y / X, F1, 48F5F0 action 6) in the pause too.
             (in_race?0u:(((down&PadL)?0x10u:0u)|((down&PadR)?0x20u:0u)))|
             ((down&face_left)?0x8000u:0u)|((down&face_top)?0x4000u:0u)|
-            ((down&face_left)?0x40000u:0u);   // view change (484A40: feature 0x40000; the PC device view button 0x10)
+            // View change (484A40: feature 0x40000; the PC device view button 0x10): the left face button in the
+            // menus, the top one in a race (user 2026-12-01: the left one, Y on the Switch, also brakes there).
+            ((down&(in_race?face_top:face_left))?0x40000u:0u);
         // PC device bits 0x1000 / 0x2000 (4536C0, 407930 +8) are buttons of their own, not the
         // D-pad: 0x2000 toggles the car class (4C9290) and the music list (4C9940). They were
         // mapped to Left/Right, so Right also changed the class. ZL / ZR now (not used in menus).
@@ -883,7 +885,9 @@ void map_pad(GameHost& s,platform::NativeInputState& out,std::uint64_t held,std:
             d.axes_94[0x0e]=std::int16_t(std::clamp<std::int32_t>(left.x,-32768,32767));
             d.axes_94[0x0d]=std::int16_t(out.accelerator);
             d.axes_94[0x0c]=std::int16_t(out.brake);
-            d.buttons_04=((held&PadPlus)?0x1u:0u)|((held&PadR)?0x2u:0u)|((held&PadL)?0x8u:0u)|
+            // The race-end prompts (modes 34/35) take the face buttons only: R / L (shift up / down) answered them too.
+            const bool race_end=s.runtime&&(s.runtime->mode_state.current==34u||s.runtime->mode_state.current==35u);
+            d.buttons_04=((!race_end&&(held&PadR))?0x2u:0u)|((!race_end&&(held&PadL))?0x8u:0u)|((held&PadPlus)?0x1u:0u)|
                 ((held&(direct_race?face_top:PadX))?0x10u:0u)|((held&PadRight)?0x80u:0u)|((held&PadLeft)?0x100u:0u);
             // Race-end prompts (modes 34/35: 4536F0 masks 4 and 8 = device
             // bits 0x2 and 0x4): B is device 0x4 (no race role in 5A7B50[0]);
@@ -1484,10 +1488,14 @@ void input_sample(void* user,pf::NativeInputState& out){
     // only in the "Honk the Horn!" requests; their voice 0x1BC, looped while held (0x9BC as
     // 509010 plays it), stopped on release (0x81BC) or when the race leaves mode 16.
     if(s.runtime){
-        static bool honking=false;
+        static bool honking=false,horn_armed=false;
         auto& c=*s.runtime;auto& w=c.race.car_world;
+        // A button still held from the pause menu (A on RETURN TO GAME) does not honk: the horn waits for
+        // its release after the race resumes (user 2026-12-01).
+        const bool horn_bit=(w.switch_7d6770.held&0x10u)!=0u;
+        if(c.mode_state.current!=16u)horn_armed=false;else if(!horn_bit)horn_armed=true;
         const bool held_horn=enhancements::tweak_on(enhancements::Tweak::AllowHorn)&&c.mode_state.current==16u&&
-            (w.switch_7d6770.held&0x10u)!=0u;
+            horn_armed&&horn_bit;
         // Port diagnostic: OR2_HORN_TRACE, the race switch bits and the pad each time they change.
         if(static const bool trace=std::getenv("OR2_HORN_TRACE")!=nullptr;trace&&c.mode_state.current==16u){
             static std::uint32_t last=~0u;static std::uint64_t last_pad=~0ull;

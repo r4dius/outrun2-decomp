@@ -117,6 +117,7 @@
 //                            list in place of 630001 drawn without one (fireworks.hpp); 0 = the PC
 //   water_mipmaps=1          a water bump map (layer 0 of a mode-5 material) gets its whole mip chain
 //                            (pc_pmt_loader): distant water no longer sparkles; 0 = the PC's 4 levels
+//   reflection_freeze_fix=1  the cars' reflection keeps updating in the Coast 2 Coast connectors (0: frozen there, as the PC)
 //   water_backdrop_fix=1     fill the missing lower sky behind the water in Deep Lake's PC scenery
 //   scenery_behind_fix=1     stage objects also draw the node lists of the track sections just
 //                            behind the car (draw_distance.hpp scenery_behind_sections), so
@@ -129,7 +130,7 @@
 #include <vector>
 
 namespace outrun::enhancements {
-enum class Tweak : std::uint8_t { ScreenEdgeCullFix, SkipLogos, ProtectLoginData, LensFlarePathFix, SkyGlow, CarBaseShadow, ParticleRenderingFix, DoubleSideShadingFix, HiDefCharacters, RestoreJpClarissa, Vibration, FileLoadSliceFix, PegasusClopFix, RightBunkiAnimFix, ZPrecisionFix, StableDrawSort, SteeringCurveBypass, RandomHighwayAnimSets, MusicWav, DisableStageCulling, DisableVehicleLods, MenuSelectionWrap, FireworksFix, HudToggle, TvCamera, ExtraViews, CustomView, CdSwitcher, SunFlare, XboxLighting, AllowHorn, SmoothViewBlend, PspStagePack, ArcadeTextures, ArcadeModels, RenderWorker, LookAround, OutRunMiles, NoCountdown, C2cManual, HideOnlineText, CdSwitcherTitle, CdSwitcherShuffle, HollyCourse2, Upnp, ServerNotifications, OnlineChat, UnlockAllCars, UnlockAllCourses, LogFile, CarLightingPc, WaterMipmaps, SceneryBehindFix, ArcadeHud, WaterBackdropFix, CourseGeometryFixes, CourseTextureFixes, TrafficShadows, Count };
+enum class Tweak : std::uint8_t { ScreenEdgeCullFix, SkipLogos, ProtectLoginData, LensFlarePathFix, SkyGlow, CarBaseShadow, ParticleRenderingFix, DoubleSideShadingFix, HiDefCharacters, RestoreJpClarissa, Vibration, FileLoadSliceFix, PegasusClopFix, RightBunkiAnimFix, ZPrecisionFix, StableDrawSort, SteeringCurveBypass, RandomHighwayAnimSets, MusicWav, DisableStageCulling, DisableVehicleLods, MenuSelectionWrap, FireworksFix, HudToggle, TvCamera, ExtraViews, CustomView, CdSwitcher, SunFlare, XboxLighting, AllowHorn, SmoothViewBlend, PspStagePack, ArcadeTextures, ArcadeModels, RenderWorker, LookAround, OutRunMiles, NoCountdown, C2cManual, HideOnlineText, CdSwitcherTitle, CdSwitcherShuffle, HollyCourse2, Upnp, ServerNotifications, OnlineChat, UnlockAllCars, UnlockAllCourses, LogFile, CarLightingPc, WaterMipmaps, SceneryBehindFix, ArcadeHud, WaterBackdropFix, CourseGeometryFixes, CourseTextureFixes, TrafficShadows, ReflectionFreezeFix, Count };
 enum class TransparencyAa : std::uint8_t { Off, Sample };
 // The per-sample alpha test where the device has sample shading, else the original pixel alpha
 // test (exposure_alpha: Sky Glow's materials, kept as a parameter for the callers).

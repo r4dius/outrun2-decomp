@@ -1394,7 +1394,7 @@ bool PcSceneRenderer::flush_typed_models(PcFlushContext& flush,const PcRenderQue
     Profile profile{{globals_.pass(0),globals_.pass(1)},z_enable,alpha_enable,*z_compare,*alpha_compare,
         enhancements::tweak_anisotropy(),std::max(tail.colour_count,tail.alpha_count),
         car_lighting_pc_,tweak_on(Tweak::WaterMipmaps),
-        tweak_on(Tweak::XboxLighting),tweak_on(Tweak::ArcadeTextures),enhancements::sky_glow_on(),globals_.pixel_shader_14(),
+        tweak_on(Tweak::XboxLighting),tweak_on(Tweak::ArcadeTextures),enhancements::glow_exposure_on(),globals_.pixel_shader_14(),
         tweak_on(Tweak::DoubleSideShadingFix),tweak_on(Tweak::CourseGeometryFixes)};
     profile.arcade_light_range=enhancements::arcade_light_range();
     profile.stencil=*stencil;

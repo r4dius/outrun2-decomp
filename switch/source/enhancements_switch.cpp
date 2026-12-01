@@ -15,7 +15,7 @@ std::vector<std::uint32_t> SwitchVideoBackend::heights()const{
 std::vector<en::Antialiasing> SwitchVideoBackend::antialiasing_modes()const{
     std::vector<en::Antialiasing> modes{en::Antialiasing::Off};
     if(!hooks_.fxaa_ready||hooks_.fxaa_ready())modes.push_back(en::Antialiasing::Fxaa);
-    modes.push_back(en::Antialiasing::Msaa2x);   // no MSAA 4x on the Switch (user, 2026-10-09: far too heavy in handheld)
+    // Off or FXAA only (user, 2026-12-01): MSAA is too heavy on the console (MSAA 4x was dropped 2026-10-09).
     return modes;
 }
 std::vector<std::uint32_t> SwitchVideoBackend::handheld_gpu_clocks()const{
@@ -31,8 +31,9 @@ en::VideoSettings SwitchVideoBackend::current()const{
     return s;
 }
 std::optional<en::VideoSettings> SwitchVideoBackend::default_settings()const{
-    // 4:3, 100% of the current output, no AA, 384 MHz handheld profile.
-    en::VideoSettings s;s.resolution=en::resolution_at(frame_height(),false);
+    // 16:9, 100% of the current output, FXAA, 384 MHz handheld profile (user defaults, 2026-12-01).
+    en::VideoSettings s;s.widescreen=true;s.resolution=en::resolution_at(frame_height(),true);
+    s.antialiasing=en::Antialiasing::Fxaa;
     s.gpu_handheld_mhz=DefaultHandheldGpuMhz;
     return s;
 }

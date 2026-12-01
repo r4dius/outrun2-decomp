@@ -605,7 +605,10 @@ void car_reflection_frame_414340(PcFlushContext& c,PcMatrixStack& s,PcRenderView
                                  const PcCarReflectionInputs& in,const PcCarReflectionServices& sv,PcCarReflectionStats& st){
     OR2_PERF_ZONE("car reflection frame");
     if((in.player_flags_79fb50&3u)!=2u)return;
-    if(in.final_stage_7d33d0!=0u&&in.car.u32(0x5c)!=0u)return;
+    // 414340 skips the cube while the car is in a Coast 2 Coast connector ([7D33D0] and car +5C): the cars kept
+    // the last area's reflection, frozen, for the whole corridor. Port (reflection_freeze_fix, FIXES >
+    // REFLECTION FREEZE, on by default): the faces keep their cadence there (the environment model stays resident).
+    if(in.final_stage_7d33d0!=0u&&in.car.u32(0x5c)!=0u&&!enhancements::tweak_on(enhancements::Tweak::ReflectionFreezeFix))return;
     if constexpr(render::typed::native_renderer_required){
         if(!c.owned_reflection||render_worker_running())return;
     }

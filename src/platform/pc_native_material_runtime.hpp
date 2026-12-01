@@ -21,7 +21,7 @@ inline std::shared_ptr<PcNativeMaterialPublication> pc_native_material_publish(P
     auto& globals=context.g;const auto fog=globals.material().saved_fog_enable;
     const auto aniso=enhancements::tweak_anisotropy();
     PcNativePixelContext pixel;pixel.tail={pipeline.stage[3],pipeline.stage[4]};pixel.stage3_bound=pipeline.texture[3].bound;
-    pixel.pixel14=globals.pixel_shader_14();pixel.glow=enhancements::sky_glow_on();pixel.xbox_lighting=enhancements::tweak_on(enhancements::Tweak::XboxLighting);
+    pixel.pixel14=globals.pixel_shader_14();pixel.glow=enhancements::glow_exposure_on();pixel.xbox_lighting=enhancements::tweak_on(enhancements::Tweak::XboxLighting);
     pixel.arcade_light_range=enhancements::arcade_light_range();
     std::uint64_t key=0xcbf29ce484222325ull;const auto word=[&](std::uint32_t value){key=(key^value)*0x100000001b3ull;};
     word(pass);word(pixel.pixel14);word(pixel.glow);word(pixel.xbox_lighting);word(pixel.arcade_light_range);

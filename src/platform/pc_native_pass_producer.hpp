@@ -21,7 +21,7 @@
 
 namespace outrun::platform {
 inline PcNativePassTraversalOptions pc_native_pass_capture_traversal_options(){
-    return {enhancements::sky_glow_on(),enhancements::tweak_on(enhancements::Tweak::XboxLighting),
+    return {enhancements::glow_exposure_on(),enhancements::tweak_on(enhancements::Tweak::XboxLighting),
         enhancements::tweak_on(enhancements::Tweak::CourseGeometryFixes),
         OR2_ENV_ON("OR2_ARCADE_LEGACY_COMBINER_BYTE255"),enhancements::tweak_anisotropy()};
 }
@@ -236,7 +236,7 @@ class PcNativePassProducer {
     static PcSceneCompilePolicy policy(PcRenderGlobals& g){
         const auto& pixel=g.pixel_for_native_inputs();PcSceneCompilePolicy out;
         out.pixel.tail={pixel.stage[3],pixel.stage[4]};out.pixel.stage3_bound=pixel.texture[3].bound;
-        out.pixel.pixel14=g.pixel_shader_14();out.pixel.glow=(pc_native_pass_traversal_options_current?pc_native_pass_traversal_options_current->glow:enhancements::sky_glow_on());
+        out.pixel.pixel14=g.pixel_shader_14();out.pixel.glow=(pc_native_pass_traversal_options_current?pc_native_pass_traversal_options_current->glow:enhancements::glow_exposure_on());
         out.pixel.xbox_lighting=(pc_native_pass_traversal_options_current?pc_native_pass_traversal_options_current->xbox_lighting:enhancements::tweak_on(enhancements::Tweak::XboxLighting));
         out.pixel.arcade_light_range=enhancements::arcade_light_range();
         out.course_geometry_fixes=(pc_native_pass_traversal_options_current?pc_native_pass_traversal_options_current->course_geometry_fixes:enhancements::tweak_on(enhancements::Tweak::CourseGeometryFixes));

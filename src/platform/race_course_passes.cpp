@@ -1032,7 +1032,7 @@ void sun_flare_40cbc0(CoursePass& p,std::uint32_t object){
             driving::pc_matrix_push(s);
             sun.scale(st(X(bright)*X(0.1f)));
             // Port: SUN STRENGTH (enhancements::sun_strength) scales the glow and flare sprites' alpha.
-            const float strength=enhancements::tweak_on(enhancements::Tweak::SunFlare)?float(enhancements::sun_strength())*0.01f:1.0f;
+            const float strength=float(enhancements::sun_strength())*0.01f;
             sun.draw_40c980(0x570006u,st(X(bright)*X(g.f(0x95aef8))*X(strength)));
             driving::pc_matrix_pop(s);
             sun.face_40cae0(glow_dir);

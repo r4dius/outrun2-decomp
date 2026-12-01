@@ -81,6 +81,15 @@ std::vector<std::uint16_t> atlas_from_rom(const Buffer& bank,Program& p){
     }return atlas;
 }
 }
+bool scud_f40_archive_current(const std::vector<std::uint8_t>& archive_sz){
+    try{
+        Program p{inflate(ScudRecipe,sizeof(ScudRecipe),ScudRecipeSize)};if(p.word()!=0x31434653)return false;
+        const auto raw_size=p.word(),expected=p.word();
+        Buffer out(raw_size);uLongf size=raw_size;
+        if(::uncompress(out.data(),&size,archive_sz.data(),uLong(archive_sz.size()))!=Z_OK||size!=raw_size)return false;
+        return checksum(out)==expected;
+    }catch(const std::exception&){return false;}
+}
 bool convert_scud_f40(const std::string& rom_zip,const std::vector<std::uint8_t>& donor_sz,std::vector<std::uint8_t>& output_sz,std::string& error){
     output_sz.clear();error.clear();try{
         Program p{inflate(ScudRecipe,sizeof(ScudRecipe),ScudRecipeSize)};require(p.word()==0x31434653,"Scud recipe version");const auto raw_size=p.word(),expected=p.word(),donor_size=p.word(),donor_crc=p.word();
