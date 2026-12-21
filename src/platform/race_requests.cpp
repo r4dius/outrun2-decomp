@@ -360,7 +360,9 @@ struct Q {
             call(0x44fe30u,{0x1770u});
         }else banner_4fdf20();
         p32(B+0x150u,0u);
-        p32(stage_rec()+0x3a20u,0u);p32(stage_rec()+0x3a24u,0u);p32(stage_rec()+0x3a80u,0u);
+        if(u32(B+0x170u)>=u32(B+0x16cu)){
+            p32(stage_rec()+0x3a20u,0u);p32(stage_rec()+0x3a24u,0u);p32(stage_rec()+0x3a80u,0u);
+        }
         if(u32(B+0x154u)&&u32(B+0x15cu)==u32(B+0x140u))p32(B+0x160u,u32(B+0x160u)+0x1388u);
         p32(B+0x7678u,0u);pf(B+0x767cu,0.0f);pf(B+0x7680u,0.0f);
     }
@@ -1438,10 +1440,13 @@ struct Q {
             const std::uint32_t e=Specials+k*0x2cu;
             const std::uint32_t pc=u32(u32(o+4u)+0x7660u);
             if(m.i16(pc+0x64u)>std::int32_t(u32(e))+4&&std::int32_t(u32(e+0x10u))>=0){
-                const std::uint32_t at=call(0x43f370u,{special_car(e)+0x40u})&0xffffu;
-                const std::uint32_t kind=u32(e+0xcu);
-                const std::int32_t gap=(kind==8u||kind==10u)?0x1e:4;
-                if(m.i16(pc+0x64u)>std::int32_t(at)+gap){call(0x4401d0u,{u32(e+0x10u)});p32(e+0x10u,0xfffffffeu);}
+                const std::uint32_t car=special_car(e);
+                if(car){
+                    const std::uint32_t at=call(0x43f370u,{car+0x40u})&0xffffu;
+                    const std::uint32_t kind=u32(e+0xcu);
+                    const std::int32_t gap=(kind==8u||kind==10u)?0x1e:4;
+                    if(m.i16(pc+0x64u)>std::int32_t(at)+gap){call(0x4401d0u,{u32(e+0x10u)});p32(e+0x10u,0xfffffffeu);}
+                }
             }
             const std::int32_t ahead=u32(e+0xcu)==9u?0x28:0x32;
             if(m.i16(pc+0x64u)>std::int32_t(u32(e))-ahead&&u32(e+0x10u)==0xffffffffu){
@@ -1468,6 +1473,7 @@ struct Q {
             if(slot<0||u32(e+0xcu)!=0xau)continue;
             const std::uint32_t car=special_car(e);
             if(!u32(e+0x1cu)){if((m.u8(0x79fb48u+std::uint32_t(slot))&3u)==2u)p32(e+0x1cu,1u);continue;}
+            if(!car)continue;
             const std::uint32_t cnt=o+0x2cu+k*0x20u;
             if(!u32(car+0x400u))m.put16(cnt,std::uint16_t(m.u16(cnt)+1u));
             if(u32(car+0x3f8u)&&u32(car+0x3fcu)==8u){
@@ -3167,7 +3173,7 @@ struct Q {
             const std::int32_t slot=std::int32_t(u32(e+0x10u));
             if(slot<0||u32(e+0xcu)!=8u)continue;
             const std::uint32_t car=u32(0x799b38u+std::uint32_t(slot)*0x3cu);
-            if(u32(car+0x400u))continue;
+            if(!car||u32(car+0x400u))continue;
             if(!u32(o+0x10u)){
                 const std::int32_t at=std::int32_t(call(0x43f370u,{car+0x40u})&0xffffu);
                 const std::int32_t seg=m.i16(u32(u32(o+4u)+0x7660u)+0x64u);
@@ -5108,12 +5114,14 @@ struct Q {
         float f=f32(g+0x18u),seg=float(std::int32_t(u32(g+0x10u)));
         if(u32(g+0xcu))seg=float(std::int32_t(m.i16(row)))+seg;
         for(std::int32_t i=0;i<n;++i){
-            const std::uint32_t k=u32(0x85b350u),R=0x85b358u+k*0x2cu;
+            const std::uint32_t k=u32(0x85b350u);
+            if(std::int32_t(k)>=0xfa)break;
+            const std::uint32_t R=0x85b358u+k*0x2cu;
             p32(R+0x10u,u32(g+4u));p32(R+0x18u,u32(g+8u));p32(R+0x14u,0xffffffffu);
             p32(R+4u,std::uint32_t(cvtt(seg)));pf(R,f);p32(R+0xcu,0u);
             f+=df;seg+=ds;
             p32(0x85b350u,k+1u);
-            if(std::int32_t(k+1u)>0xfa)break;
+            if(std::int32_t(k+1u)>=0xfa)break;
         }
     }
     // 521890(n): an effect by the player's car class (+11: 2/3/5 and 8/9 use 5EA2F0, the rest
@@ -5872,8 +5880,18 @@ struct Q {
             headline_move(c,0x5e0c78u,0xc2480000u,0x3e4ccccdu);headline_move(d,0x5e0c78u,0xc2480000u,0x3e4ccccdu);
             p32(B+0x759cu,2u);return;
         case 3:
+            if(u32(a+8u)!=0xffffffffu||u32(b+8u)!=0xffffffffu){
+                call(0x465250u,{},a);call(0x465250u,{},b);
+                call(0x465970u,{},c);call(0x465970u,{},d);
+                call(0x465310u,{0x3f800000u,0x3f800000u,0u,0u},c);call(0x465310u,{0x3f800000u,0x3f800000u,0u,0u},d);
+            }
             headline_move(c,0x5e0c88u,0xc2c80000u,0x3f000000u);headline_move(d,0x5e0c88u,0xc2c80000u,0x3f000000u);return;
         case 4:{
+            if(u32(a+8u)!=0xffffffffu||u32(b+8u)!=0xffffffffu){
+                call(0x465250u,{},a);call(0x465250u,{},b);
+                call(0x465970u,{},c);call(0x465970u,{},d);
+                call(0x465310u,{0x3f800000u,0x3f800000u,0u,0u},c);call(0x465310u,{0x3f800000u,0x3f800000u,0u,0u},d);
+            }
             if(u32(B+0x188u)){
                 if(u32(B+0x5b50u)!=0xffffffffu&&!u32(B+0x5b68u))call(0x465290u,{1u},c);
                 if(u32(B+0x5bf0u)!=0xffffffffu&&!u32(B+0x5c08u))call(0x465290u,{1u},d);
@@ -5891,6 +5909,7 @@ struct Q {
             call(0x465770u,{(((l&0xffu)|(l<<8))<<8)|0xff0000ffu},c);
             return;}
         case 5:
+            call(0x465250u,{},a);call(0x465250u,{},b);
             call(0x465250u,{},c);call(0x465250u,{},d);p32(B+0x759cu,5u);return;
         default:return;
         }
