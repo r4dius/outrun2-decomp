@@ -799,6 +799,17 @@ struct Run {
             m().putf(a[1],p.x);m().putf(a[1]+4,p.y);m().putf(a[1]+8,p.z);
             if(a[2])m().put32(a[2],polygon);if(a[3])m().put32(a[3],special);if(a[4])m().put32(a[4],kind);
             return r;}
+        case 0x43f370u:{   // 43F370(p) (43EB60(0x100, &copy, &arg slot, 0, 0)): course length word (C2C special requests 50EE60 / 508590 / 521AE0)
+            routed(pc);
+            const auto tables=c.start_mode.scene_owner_course_world.tables_or_empty();
+            driving::CourseProbe point{m().f32(a[0]),m().f32(a[0]+4),m().f32(a[0]+8)};
+            std::uint32_t polygon=a[0];
+            driving::CourseWorldQuery q{tables,matrices,c.event_function36.car_select.race_prediction};
+            const std::uint32_t type=driving::get_y_position_prog(q,0x100u,point,&polygon,nullptr,nullptr);
+            if(polygon==0xffffffffu||type>3u||!tables.courses[type].runs.present)return 0u;
+            const auto& lengths=tables.courses[type].runs.lengths;
+            if(std::size_t(polygon)*2u+2u>lengths.size())return 0u;
+            return std::uint32_t(std::uint16_t(lengths.i16(std::size_t(polygon)*2u)));}
         case 0x43f110u:{   // 43F110(-, mode, point, &polygon, special, &kind): the racer-branch course query
             routed(pc);
             auto svc=[&](std::uint32_t f,std::uint32_t arg){PcRaceCall q{};q.pc=f;q.argc=1;q.args[0]=arg;return (*this)(q);};
@@ -1049,6 +1060,14 @@ struct Run {
             FrontendSpriteTiming s{};
             if(!c.event_function36.frontend_sprites.bank_scene(a[0],s))return 0xffffffffu;
             m().putf(a[1],float(std::int16_t(s.width))*0.5f);m().putf(a[2],float(std::int16_t(s.height))*0.5f);return 0u;}
+        case 0x42ca60u:case 0x42cc00u:case 0x42cc60u:case 0x42ccb0u:case 0x42cce0u:{   // C2C section negative-total sign (4FDF90): replayed by the NAVI display
+            if(!heart||!heart->display||!heart->draws)missing(pc,"Heart Attack 2D text outside its display");
+            routed(pc);RaceHudDraw d;d.pc=pc;
+            if(pc==0x42cce0u){
+                char text[24]{};for(unsigned q=0;q<23u;++q){text[q]=char(m().u8(a[0]+q));if(!text[q])break;}
+                std::memcpy(&d.args[1],text,24);
+            }else{d.args[0]=a[0];d.args[1]=a[1];}
+            heart->draws->push_back(d);return 0u;}
         case 0x4295d0u:case 0x4bc990u:case 0x4bb9e0u:{   // 3D sprite / NAVI digits / request row: replayed by the NAVI display in order
             if(!heart||!heart->display||!heart->draws)missing(pc,"Heart Attack 2D submission outside its display");
             routed(pc);RaceHudDraw d;d.pc=pc;
@@ -1324,8 +1343,8 @@ template<class F> bool run_traffic(NativeRuntimeContext& c,driving::PcMatrixStac
         traffic_map_done(c,t);
         return true;
     }catch(const TrafficUnported& e){fault_log("%s: %s","race traffic",e.what());t.fault=e.pc;t.error=e.what();}
-    catch(const PcRaceUnmapped& e){OR2_PORT_FAULT();t.fault=e.address;t.error=std::string("unmapped PC address: ")+e.what();}
-    catch(const std::exception& e){OR2_PORT_FAULT();t.fault=0x47ec00u;t.error=e.what();}
+    catch(const PcRaceUnmapped& e){OR2_PORT_FAULT();t.fault=e.address;t.error=std::string("unmapped PC address: ")+e.what();fault_log("race traffic unmapped: 0x%x %s",unsigned(e.address),t.error.c_str());}
+    catch(const std::exception& e){OR2_PORT_FAULT();t.fault=0x47ec00u;t.error=e.what();fault_log("race traffic exception: %s",t.error.c_str());}
     while(matrices.depth>depth)driving::pc_matrix_pop(matrices);
     t.latched=true;
     std::fprintf(stderr,"race traffic latched: %s\n",t.error.c_str());
@@ -1412,8 +1431,10 @@ void native_race_requests_map(NativeRuntimeContext& c,PcRaceMemory& m){
     if(!t.requests_heap)t.requests_heap=std::make_unique<GuestHeap>(NativeRaceTraffic::RequestsHeapBase,NativeRaceTraffic::RequestsHeapSize);
     t.requests_heap->map(m);
     if(t.requests_cells.empty()){
-        static constexpr std::pair<std::uint32_t,std::uint32_t> Cells[]{{0x84d900u,0x80u},{0x850b80u,0x20u},{0x854d00u,0x40u},
-            {0x856940u,0x10u},{0x8572a0u,0x28u},{0x85b320u,0x1a0u}};
+        // Full .bss extents: 854D20 (300 x 0x18 horn zones), 856948 (299 x 8 line samples),
+        // 85B358 (250 x 0x2C special cars / gates, ending at rob_osage 85DE50).
+        static constexpr std::pair<std::uint32_t,std::uint32_t> Cells[]{{0x84d900u,0x80u},{0x850b80u,0x20u},{0x854d00u,0x1c40u},
+            {0x856940u,0x960u},{0x8572a0u,0x28u},{0x85b320u,0x2b30u}};
         std::vector<std::uint8_t> data(0x100u);
         if(exe_image_loaded())std::memcpy(data.data(),exe_image_bytes(0x64f000u,0x100u),0x100u);   // .data (zero without an image: tests without OR2_EXE)
         t.requests_cells.emplace_back(0x64f000u,std::move(data));
@@ -1540,8 +1561,8 @@ bool native_race_score(NativeRuntimeContext& c,driving::PcMatrixStack& matrices,
         racers_out(c,t);ints_out(c,t);
         return true;
     }catch(const TrafficUnported& e){fault_log("%s: %s","race traffic",e.what());t.score_fault=e.pc;t.score_error=e.what();}
-    catch(const PcRaceUnmapped& e){OR2_PORT_FAULT();t.score_fault=e.address;t.score_error=std::string("unmapped PC address: ")+e.what();}
-    catch(const std::exception& e){OR2_PORT_FAULT();t.score_fault=pc;t.score_error=e.what();}
+    catch(const PcRaceUnmapped& e){OR2_PORT_FAULT();t.score_fault=e.address;t.score_error=std::string("unmapped PC address: ")+e.what();fault_log("race score unmapped: 0x%x %s",unsigned(e.address),t.score_error.c_str());}
+    catch(const std::exception& e){OR2_PORT_FAULT();t.score_fault=pc;t.score_error=e.what();fault_log("race score exception (pc=0x%x): %s",unsigned(pc),t.score_error.c_str());}
     while(matrices.depth>depth)driving::pc_matrix_pop(matrices);
     t.score_latched=true;
     std::fprintf(stderr,"race score latched: %s (pc %x arg %x, mode %u variant %u, last service %x)\n",t.score_error.c_str(),
@@ -1569,8 +1590,8 @@ bool native_race_traffic_heart(NativeRuntimeContext& c,driving::PcMatrixStack& m
         racers_out(c,t);ints_out(c,t);
         return true;
     }catch(const TrafficUnported& e){fault_log("%s: %s","race traffic",e.what());t.heart_fault=e.pc;t.heart_error=e.what();}
-    catch(const PcRaceUnmapped& e){OR2_PORT_FAULT();t.heart_fault=e.address;t.heart_error=std::string("unmapped PC address: ")+e.what();}
-    catch(const std::exception& e){OR2_PORT_FAULT();t.heart_fault=pc;t.heart_error=e.what();}
+    catch(const PcRaceUnmapped& e){OR2_PORT_FAULT();t.heart_fault=e.address;t.heart_error=std::string("unmapped PC address: ")+e.what();fault_log("heart unmapped: 0x%x %s",unsigned(e.address),t.heart_error.c_str());}
+    catch(const std::exception& e){OR2_PORT_FAULT();t.heart_fault=pc;t.heart_error=e.what();fault_log("heart exception (pc=0x%x): %s",unsigned(pc),t.heart_error.c_str());}
     while(matrices.depth>depth)driving::pc_matrix_pop(matrices);
     t.heart_latched=true;
     std::fprintf(stderr,"heart attack latched: %s\n",t.heart_error.c_str());
@@ -1611,8 +1632,8 @@ template<class F> bool run_objects(NativeRuntimeContext& c,driving::PcMatrixStac
         traffic_map_done(c,t);
         return true;
     }catch(const TrafficUnported& e){fault_log("%s: %s","race traffic",e.what());t.object_fault=e.pc;t.object_error=e.what();}
-    catch(const PcRaceUnmapped& e){OR2_PORT_FAULT();t.object_fault=e.address;t.object_error=std::string("unmapped PC address: ")+e.what();}
-    catch(const std::exception& e){OR2_PORT_FAULT();t.object_fault=0x4a8a90u;t.object_error=e.what();}
+    catch(const PcRaceUnmapped& e){OR2_PORT_FAULT();t.object_fault=e.address;t.object_error=std::string("unmapped PC address: ")+e.what();fault_log("objects unmapped: 0x%x %s",unsigned(e.address),t.object_error.c_str());}
+    catch(const std::exception& e){OR2_PORT_FAULT();t.object_fault=0x4a8a90u;t.object_error=e.what();fault_log("objects exception: %s",t.object_error.c_str());}
     while(matrices.depth>depth)driving::pc_matrix_pop(matrices);
     t.objects_latched=true;
     std::fprintf(stderr,"course objects latched: %s (mode %u variant %u, last service %x)\n",t.object_error.c_str(),
@@ -1785,10 +1806,16 @@ std::uint32_t requests_stage_script_4829d0(NativeRuntimeContext& c,PcRaceContext
             std::uint32_t id;std::memcpy(&id,tables.primary[i].data,4);return id;}
         throw TrafficUnported(0x4829d0u,"stage descriptor token not in the course tables");};
     if(m.u32(B+0x168u)==0xffffffffu){
-        std::uint32_t key=0xfu;if(rt.selected_copy_active)std::memcpy(&key,rt.selected_7d30a8.data()+4u,4);   // 44C830
+        const std::uint32_t sel=(m.mapped(0x7d3188u,4u)?m.u32(0x7d3188u):0u);
+        std::uint32_t key=0xfu;
+        if(sel&&m.mapped(sel+4u,4u))key=m.u32(sel+4u);
+        else if(rt.selected_copy_active)std::memcpy(&key,rt.selected_7d30a8.data()+4u,4);   // 44C830
         m.put32(B+0x13cu,key);
         if(key==0xfu){std::uint32_t k2;std::memcpy(&k2,rt.selected_7d2de0.data()+4u,4);m.put32(B+0x13cu,k2);m.put32(B+0x140u,course_id(rt.selected_7d2de0));}
-        else m.put32(B+0x140u,course_id(rt.selected_7d30a8));
+        else{
+            const std::uint32_t desc=(sel&&m.mapped(sel+0x14u,4u))?m.u32(sel+0x14u):0u;
+            m.put32(B+0x140u,(desc&&m.mapped(desc,4u))?m.u32(desc):course_id(rt.selected_7d30a8));
+        }
     }else{
         const std::uint32_t v=m.u32(B+0x168u);
         m.put32(B+0x13cu,v);m.put32(B+0x16cu,service(0x44c940u,{v})-1u);
@@ -1919,8 +1946,8 @@ bool native_race_requests_photo(NativeRuntimeContext& c,PcSceneRenderer& r){
         racers_out(c,t);ints_out(c,t);
         ++t.photo.shots;
     }catch(const TrafficUnported& e){fault_log("%s: %s","race traffic",e.what());t.fault=e.pc;t.error=e.what();}
-    catch(const PcRaceUnmapped& e){OR2_PORT_FAULT();t.fault=e.address;t.error=std::string("unmapped PC address: ")+e.what();}
-    catch(const std::exception& e){OR2_PORT_FAULT();t.fault=0x4819c0u;t.error=e.what();}
+    catch(const PcRaceUnmapped& e){OR2_PORT_FAULT();t.fault=e.address;t.error=std::string("unmapped PC address: ")+e.what();fault_log("photo unmapped: 0x%x %s",unsigned(e.address),t.error.c_str());}
+    catch(const std::exception& e){OR2_PORT_FAULT();t.fault=0x4819c0u;t.error=e.what();fault_log("photo exception: %s",t.error.c_str());}
     if(!t.error.empty()){
         while(matrices.depth>depth)driving::pc_matrix_pop(matrices);
         t.latched=true;std::fprintf(stderr,"race traffic latched: %s\n",t.error.c_str());return false;}
@@ -1946,8 +1973,8 @@ bool native_race_requests_display(NativeRuntimeContext& c,PcSceneRenderer& r){
             (void)bulk_call(ctx.m,ctx.service,k,&matrices,&c.event_function36.pc_crt_random_state,&bulk_pure_callees());
         racers_out(c,t);ints_out(c,t);
     }catch(const TrafficUnported& e){fault_log("%s: %s","race traffic",e.what());t.fault=e.pc;t.error=e.what();}
-    catch(const PcRaceUnmapped& e){OR2_PORT_FAULT();t.fault=e.address;t.error=std::string("unmapped PC address: ")+e.what();}
-    catch(const std::exception& e){OR2_PORT_FAULT();t.fault=0x481810u;t.error=e.what();}
+    catch(const PcRaceUnmapped& e){OR2_PORT_FAULT();t.fault=e.address;t.error=std::string("unmapped PC address: ")+e.what();fault_log("requests display unmapped: 0x%x %s",unsigned(e.address),t.error.c_str());}
+    catch(const std::exception& e){OR2_PORT_FAULT();t.fault=0x481810u;t.error=e.what();fault_log("requests display exception: %s",t.error.c_str());}
     if(!t.error.empty()){
         while(matrices.depth>depth)driving::pc_matrix_pop(matrices);
         t.latched=true;std::fprintf(stderr,"race traffic latched: %s\n",t.error.c_str());return true;}
