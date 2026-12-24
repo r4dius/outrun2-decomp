@@ -1830,6 +1830,9 @@ bool load_game_data(pf::NativeRuntimeContext& context,pf::RetailAssetStore& reta
 // ---------------------------------------------------------------- PC scene
 void attach_pc_scene(GameHost& host,pf::NativeRuntimeContext& context,pf::RetailAssetStore& retail,pf::PcSceneServices& device){
     pf::pc_config_ini_load(retail.root);   // 418080: 40E4D0(".\outrun2006.ini") before the device
+    // Port: no LANGUAGE in the ini, the system's language when the port gives one (else the PC's default).
+    if(const auto language=enhancements::language_default();language&&!pf::pc_config_ini().language_set)
+        pf::pc_config_set_language(std::int32_t(*language));
     // [740CA0] from the ini's LANGUAGE (bind_runtime ran before the ini was read): 4493D0
     // stores it into [7D2698] when the platform init runs.
     context.platform_init_state.resource_token_740ca0=std::uint32_t(pf::pc_config_ini().language_740ca0);

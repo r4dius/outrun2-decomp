@@ -1,4 +1,5 @@
 #include "enhancements/language.hpp"
+#include <algorithm>
 #include <fstream>
 #include <iterator>
 #include <utility>
@@ -18,6 +19,29 @@ const char* language_label(std::uint32_t language){
     static constexpr const char* Labels[LanguageCount]{"English","French","German","Italian","Spanish"};
     return language<LanguageCount?Labels[language]:"English";
 }
+namespace {
+// The game's language for a locale name's language part, none when it has no such language.
+std::optional<std::uint32_t> known_language(const std::string& locale){
+    static constexpr const char* Codes[LanguageCount]{"en","fr","de","it","es"};
+    const auto code=locale.substr(0,locale.find_first_of("_.@-"));
+    for(std::uint32_t i=0;i<LanguageCount;++i)if(code==Codes[i])return i;
+    return std::nullopt;
+}
+std::optional<std::uint32_t>& default_language(){static std::optional<std::uint32_t> l;return l;}
+}
+std::uint32_t language_from_locale(const std::string& locale){return known_language(locale).value_or(0u);}
+std::uint32_t language_from_environment(const std::string& locale,const std::string& preferred){
+    const auto name=locale.substr(0,locale.find('.'));
+    if(name.empty()||name=="C"||name=="POSIX")return 0u;
+    for(std::size_t at=0;at<preferred.size();){
+        const auto end=std::min(preferred.find(':',at),preferred.size());
+        if(const auto l=known_language(preferred.substr(at,end-at)))return *l;
+        at=end+1;
+    }
+    return language_from_locale(locale);
+}
+void set_language_default(std::uint32_t language){default_language()=language<LanguageCount?language:0u;}
+std::optional<std::uint32_t> language_default(){return default_language();}
 void set_language_target(std::string ini_path,std::uint32_t running,std::function<void(std::uint32_t)> apply){
     // Without the host's call there is nothing to switch: no row.
     auto& t=target();t.ini=std::move(ini_path);t.selected=running<LanguageCount?running:0u;t.apply=std::move(apply);t.set=bool(t.apply);

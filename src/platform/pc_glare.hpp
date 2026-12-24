@@ -31,6 +31,7 @@ struct PcConfigIni {
     std::int32_t fog_740c88{};bool fog_set{};// DX/FOG
     std::int32_t antialiasing_95af04{};     // DX/ANTIALIASING
     std::int32_t language_740ca0{1};        // LANGUAGE (0..5, else 0); .data 1 when the ini has none
+    bool language_set{};                    // the ini has a LANGUAGE
     std::uint32_t windowed_95af08{};        // DX/WINDOWED (atoi, dword)
     std::uint8_t glare_95af09()const{return std::uint8_t(windowed_95af08>>8);}
 };
