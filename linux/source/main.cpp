@@ -23,6 +23,7 @@
 #include <pthread.h>
 #include <sched.h>
 #include "enhancements/arcade_models.hpp"   // arcade_set_worker_setup
+#include "enhancements/language.hpp"         // the system language
 #include "pack_http.hpp"
 #include "input/runtime_adapter.hpp"
 
@@ -301,6 +302,10 @@ int or2_linux_main(int argc,char** argv){
     g_options.video.frame_rate=60u;
     g_options.video.aspect_screen=true;   // ASPECT RATIO default: the screen's shape (an aspect= line chooses another)
     load_options();
+    // LANGUAGE default: the system's (outrun2006.ini, Options > Settings LANGUAGE, overrides).
+    {const auto env=[](const char* name){const char* v=std::getenv(name);return std::string(v?v:"");};
+     std::string locale;for(const char* name:{"LC_ALL","LC_MESSAGES","LANG"})if(locale=env(name);!locale.empty())break;
+     outrun::enhancements::set_language_default(outrun::enhancements::language_from_environment(locale,env("LANGUAGE")));}
     // The game window for the shared Vulkan back end; OR2_LINUX_OFFSCREEN=1 draws
     // off screen (checks without a display). Pipelines are cached in the game folder.
     if(!std::getenv("OR2_LINUX_OFFSCREEN")){

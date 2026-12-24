@@ -586,7 +586,7 @@ PcConfigIni pc_config_parse_40e4d0(const std::string& text){
         else if(key=="DX/RES/HEIGHT"){if(!value(v))return o;o.height_740c90=float(std::atof(v.c_str()));o.height_set=true;}
         else if(key=="DX/FOG"){if(!value(v))return o;o.fog_740c88=std::atoi(v.c_str());o.fog_set=true;}
         else if(key=="DX/ANTIALIASING"){if(!value(v))return o;o.antialiasing_95af04=std::atoi(v.c_str());}
-        else if(key=="LANGUAGE"){if(!value(v))return o;o.language_740ca0=std::atoi(v.c_str());if(o.language_740ca0<0||o.language_740ca0>=6)o.language_740ca0=0;}
+        else if(key=="LANGUAGE"){if(!value(v))return o;o.language_set=true;o.language_740ca0=std::atoi(v.c_str());if(o.language_740ca0<0||o.language_740ca0>=6)o.language_740ca0=0;}
         else if(key=="DX/WINDOWED"){if(!value(v))return o;o.windowed_95af08=std::uint32_t(std::atoi(v.c_str()));}
     }
     o.complete=true;

@@ -27,7 +27,9 @@ matched without case, so the folder can stay on a case-sensitive file system.
 
 The game folder also receives `options.ini`, `SaveGame/`,
 `OutRun2006-Linux.log` and, after a crash, `crash.txt`; the log goes to the
-terminal. `outrun2006.ini` (language, glare) is read as the original game does.
+terminal. `outrun2006.ini` (language, glare) is read as the original game does. Without a
+`LANGUAGE` in it, the game starts in the system's language (`LANG`, `LANGUAGE`), English when it has no such
+language; Options > Settings > LANGUAGE changes it.
 
 The game reads and writes only in the executable's folder (options, saves, caches, logs); no other folder is used.
 
