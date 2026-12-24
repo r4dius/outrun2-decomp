@@ -167,7 +167,13 @@ int main(){
             const auto got=context.readback(copied->image);
             check(std::memcmp(got.data()+(1u*64u+1u)*4u,corner,3)==0,"resolve copied the clear colour");
             r.destination.target=resources.back_buffer();
-            check(frame.resolve(r).status==t::SubmitStatus::InvalidResource,"resolve into the back buffer refused");
+            // The back buffer is a valid destination (pc_appearance_transition): without a back_buffer hook the
+            // operation is accepted, then dropped. Back buffer to back buffer has nothing to copy: refused.
+            const auto dropped=frame.stats().dropped;
+            check(bool(frame.resolve(r)),"resolve into the back buffer accepted");
+            check(frame.stats().dropped==dropped+1u,"resolve into the back buffer dropped without a hook");
+            r.source.target=resources.back_buffer();
+            check(frame.resolve(r).status==t::SubmitStatus::InvalidResource,"back buffer to back buffer refused");
         }
         // Glare effect programs (pc_glare typed_glow): the bright pass over a uniform source, then the blur twice from the
         // same source, first with the blend constant 0 (ONE + BLENDFACTOR: the result replaces), then 1 (it adds): the
