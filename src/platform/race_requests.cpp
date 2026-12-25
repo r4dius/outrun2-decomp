@@ -2228,8 +2228,8 @@ struct Q {
     }
     // 50ADA0 (+10): the loads' models: falling, 0x1EE0005 at +40 (y + [6280B0]) turned along its
     // velocity (449800, pitch less [628260]); waiting, 0x1EE0003 at the 520BD0 point, scale 0.75,
-    // turned by +84. A load whose car is gone ends the pass (slot -2, the matrix and states left
-    // as they are, as the original).
+    // turned by +84. A load whose car is gone clears its slot (-2) and continues so 4052C0 /
+    // 4044C0 / 40A010 always balance (avoiding matrix/LOD stack & render-queue mode leaks).
     void req_f_draw_50ada0(std::uint32_t o){
         (void)o;
         call(0x409f30u,{});call(0x4044a0u,{});call(0x4044e0u,{9u});call(0x409df0u,{6u});call(0x4052b0u,{});
@@ -2238,7 +2238,7 @@ struct Q {
             const std::uint32_t e=Specials+k*0x2cu+0x10u;
             const std::int32_t s=std::int32_t(u32(e));
             if(s<0||u32(e-4u)!=9u||u32(e+0xcu)!=1u)continue;
-            if((m.u8(0x79fb48u+std::uint32_t(s))&3u)!=2u){p32(e,0xfffffffeu);return;}
+            if((m.u8(0x79fb48u+std::uint32_t(s))&3u)!=2u){p32(e,0xfffffffeu);continue;}
             const std::uint32_t car=u32(0x799b38u+std::uint32_t(s)*0x3cu);
             if(!car||u32(car+0x5cu)!=0x3du||!u32(car+0xc0u))continue;
             if(u32(car+0xbcu)){

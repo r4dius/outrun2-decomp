@@ -1740,11 +1740,12 @@ void native_commit_prepare(void* user,std::uint32_t pc_entry,driving::Bytes obje
     }
     start.course_preset=ps.primary_mode_78024c;c.game_mode.game_variant=ps.route_state_780258;
     start.selection_active_836374=ps.selection_active_836374!=0u;
+    c.mission.manager.selection_836374=start.selection_active_836374?1u:0u;
     start.frontend_prepare=ps;++start.frontend_prepare_calls;
 }
 void native_commit_global(void* user,std::uint32_t pc_entry,std::uint32_t a0,std::uint32_t,std::uint32_t){
     auto& st=*static_cast<NativeEventFunction36State*>(user);
-    if(pc_entry==0x4957e0u&&st.runtime){st.runtime->start_mode.selection_active_836374=false;return;}  // 836374 = 0
+    if(pc_entry==0x4957e0u&&st.runtime){st.runtime->start_mode.selection_active_836374=false;st.runtime->mission.manager.selection_836374=0u;return;}  // 836374 = 0
     // 43F870(0) (mode 2, OUTRUN2SP): [780260] = 0, the PC game rather than SUMO_FE.
     if(pc_entry==0x43f870u&&st.runtime){st.runtime->start_mode.frontend_prepare.game_flag_780260=std::uint8_t(a0);return;}
     // 44DA00 (mode 3) commit is not bound here.
@@ -2639,6 +2640,7 @@ void native_frontend_menu_update(NativeRuntimeContext& context){
                 start.scene_owner_race_sub_key=sub_key;
                 start.scene_owner_race_key_known=true;
                 start.selection_active_836374=true;
+                context.mission.manager.selection_836374=1u;
             }
         }
         state.frontend_menu_committed=true;

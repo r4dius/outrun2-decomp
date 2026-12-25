@@ -235,6 +235,7 @@ void map_memory_into(NativeRuntimeContext& c,NativeRaceTraffic& t,PcRaceMemory& 
     arm_events(c,t,m);   // the event records 799B30 and flags 79FB48: copied at their first access (events_filled)
     put32(t.cell_799d18.data(),c.event_state.slots[8].work_token);m.map(0x799d18u,t.cell_799d18.data(),4);
     if(const auto car=c.event_state.slots[8].work_token)m.map(car,c.event_function36.car_select.car_799d18.data(),c.event_function36.car_select.car_799d18.size());
+    m.map(0x82e7f0u,c.event_function36.car_select.body_82e7f0.data(),c.event_function36.car_select.body_82e7f0.size());
     put32(t.cell_79f574.data(),c.event_state.slots[385].work_token);m.map(0x79f574u,t.cell_79f574.data(),4);
     if(const auto cam=c.event_state.slots[385].work_token)m.map(cam,c.event_function36.car_select.camera_79fe10.data(),0x3d0u);
     m.map(0x8367c0u,c.start_mode.scene_owner_models_8367c0.data(),c.start_mode.scene_owner_models_8367c0.size());
@@ -1975,8 +1976,8 @@ bool native_race_requests_display(NativeRuntimeContext& c,PcSceneRenderer& r){
     }catch(const TrafficUnported& e){fault_log("%s: %s","race traffic",e.what());t.fault=e.pc;t.error=e.what();}
     catch(const PcRaceUnmapped& e){OR2_PORT_FAULT();t.fault=e.address;t.error=std::string("unmapped PC address: ")+e.what();fault_log("requests display unmapped: 0x%x %s",unsigned(e.address),t.error.c_str());}
     catch(const std::exception& e){OR2_PORT_FAULT();t.fault=0x481810u;t.error=e.what();fault_log("requests display exception: %s",t.error.c_str());}
+    while(matrices.depth>depth)driving::pc_matrix_pop(matrices);
     if(!t.error.empty()){
-        while(matrices.depth>depth)driving::pc_matrix_pop(matrices);
         t.latched=true;std::fprintf(stderr,"race traffic latched: %s\n",t.error.c_str());return true;}
     try{(void)native_race_draw_list_execute(c,r,draws);}
     catch(const std::exception& e){OR2_PORT_FAULT();++t.request_draw_faults;if(t.request_draw_error.empty())t.request_draw_error=std::string("481810 draw list: ")+e.what();}
