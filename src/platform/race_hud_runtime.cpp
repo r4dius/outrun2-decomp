@@ -678,6 +678,7 @@ bool native_race_hud_mission_control(NativeRuntimeContext& c,MissionManagerServi
     r.release_car_4763d0=[](void* u,std::uint32_t id){   // 4763D0 on the traffic module (its racer table 80FB00)
         std::array<std::uint8_t,0x40> mb{};driving::PcMatrixStack st{driving::Bytes(mb.data(),mb.size())};
         return native_race_score(*static_cast<NativeRuntimeContext*>(u),st,0x4763d0u,id);};
+    m.manager.selection_836374=c.start_mode.selection_active_836374?1u:0u;
     bool ok=false;
     try{ok=mission_manager_control_496a30(m.manager,ms,r);}
     catch(const std::exception& e){OR2_PORT_FAULT();o.last_error="496A30: "+what(e);}
