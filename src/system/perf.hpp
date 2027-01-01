@@ -30,7 +30,11 @@ inline void pc_perf_reset(){
     cpu_attribution::reset();
 }
 #if defined(__aarch64__)
+#if defined(__linux__)   // Linux traps the physical counter in user space (SIGILL); the virtual one is allowed.
+inline std::uint64_t pc_perf_now(){std::uint64_t t;__asm__ volatile("mrs %0, cntvct_el0":"=r"(t));return t;}
+#else
 inline std::uint64_t pc_perf_now(){std::uint64_t t;__asm__ volatile("mrs %0, cntpct_el0":"=r"(t));return t;}
+#endif
 inline std::uint64_t pc_perf_freq(){std::uint64_t f;__asm__ volatile("mrs %0, cntfrq_el0":"=r"(f));return f;}
 #else
 inline std::uint64_t pc_perf_now(){return std::uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count());}
