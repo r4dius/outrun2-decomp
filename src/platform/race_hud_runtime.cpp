@@ -589,6 +589,8 @@ bool native_race_hud_display(NativeRuntimeContext& c,PcSceneRenderer& r,std::uin
                 tr.object_draws.clear();
             }
             HeartUser hu{&c,&o,&st,&s,&r};s.heart_user=&hu;s.heart=heart_run;
+            // 688B3C: 495B90 clears it through 4B8DE0(0); the mission manager keeps its own copy, 4B9D80 (position) reads this one.
+            std::memcpy(o.navi.g688b00.data()+0x3c,&c.mission.manager.v688b3c,4);
             const bool ok=navi_pub_display_4beb00(s);
             if(!ok){note(o,s.missing?s.missing:0x4beb00u);if(s.fault)++o.unmapped[s.fault];st.depth=depth;st.current_offset=offset;}
             queue_cd_switcher_title(o);
