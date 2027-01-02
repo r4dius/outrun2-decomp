@@ -339,12 +339,16 @@ target_sources(outrun_native_runtime PRIVATE src/platform/music_stream.cpp src/p
 # links the distribution's runtime libraries.
 find_path(OR2_VORBIS_HEADERS vorbis/vorbisfile.h PATHS
   $ENV{DEVKITPRO}/portlibs/switch/include /opt/devkitpro/portlibs/switch/include /mnt/c/devkitPro/portlibs/switch/include)
-if(EXISTS ${OR2_VORBIS_HEADERS}/vorbis/vorbisfile.h AND EXISTS /usr/lib/x86_64-linux-gnu/libvorbisfile.so.3)
+set(OR2_HOST_LIBDIR /usr/lib/x86_64-linux-gnu)
+if(CMAKE_LIBRARY_ARCHITECTURE)   # e.g. aarch64-linux-gnu
+  set(OR2_HOST_LIBDIR /usr/lib/${CMAKE_LIBRARY_ARCHITECTURE})
+endif()
+if(EXISTS ${OR2_VORBIS_HEADERS}/vorbis/vorbisfile.h AND EXISTS ${OR2_HOST_LIBDIR}/libvorbisfile.so.3)
   file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/vorbis_include)
   file(COPY ${OR2_VORBIS_HEADERS}/vorbis ${OR2_VORBIS_HEADERS}/ogg DESTINATION ${CMAKE_BINARY_DIR}/vorbis_include)
   target_include_directories(outrun_native_runtime PRIVATE ${CMAKE_BINARY_DIR}/vorbis_include)
   target_compile_definitions(outrun_native_runtime PRIVATE OR2_HAVE_VORBIS=1)
-  target_link_libraries(outrun_native_runtime PUBLIC /usr/lib/x86_64-linux-gnu/libvorbisfile.so.3 /usr/lib/x86_64-linux-gnu/libvorbis.so.0 /usr/lib/x86_64-linux-gnu/libogg.so.0)
+  target_link_libraries(outrun_native_runtime PUBLIC ${OR2_HOST_LIBDIR}/libvorbisfile.so.3 ${OR2_HOST_LIBDIR}/libvorbis.so.0 ${OR2_HOST_LIBDIR}/libogg.so.0)
   set(OR2_HOST_VORBIS ON)
 endif()
 target_sources(outrun_native_runtime PRIVATE src/platform/frontend_fixed_choice.cpp src/platform/frontend_network_menus.cpp)
@@ -937,7 +941,7 @@ endif()
 if(OR2_HOST_VORBIS)
   target_include_directories(host_nro PRIVATE ${CMAKE_BINARY_DIR}/vorbis_include)
   target_compile_definitions(host_nro PRIVATE OR2_HAVE_VORBIS=1)
-  target_link_libraries(host_nro PRIVATE /usr/lib/x86_64-linux-gnu/libvorbisfile.so.3 /usr/lib/x86_64-linux-gnu/libvorbis.so.0 /usr/lib/x86_64-linux-gnu/libogg.so.0)
+  target_link_libraries(host_nro PRIVATE ${OR2_HOST_LIBDIR}/libvorbisfile.so.3 ${OR2_HOST_LIBDIR}/libvorbis.so.0 ${OR2_HOST_LIBDIR}/libogg.so.0)
 endif()
 add_test(NAME host_nro_menu_to_game COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/host_nro_menu_to_game.sh
   $<TARGET_FILE:host_nro> "${OR2_PC_ASSET_ROOT}")
